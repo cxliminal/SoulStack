@@ -1,7 +1,7 @@
 {
   "name": "soul-stack",
   "version": "0.1.0",
-  "description": "Local-first personal workspace for macOS with tasks, notes, focus and optional AI assistants.",
+  "description": "Connect local agent CLIs to manage tasks, Markdown notes and projects through chat on macOS.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/cxliminal/SoulStack.git"

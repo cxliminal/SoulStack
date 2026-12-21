@@ -1,40 +1,496 @@
 # SoulStack
 
-**A local-first Mac workspace for tasks, Markdown notes, projects and optional AI assistants.**
+**Connect your local agent CLI and manage tasks, notes and projects through chat on your Mac.**
 
-[中文](README.md) · [Feature tour](#tour) · [Run from source](#run-from-source) · [User guide in Chinese](docs/guide.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+[中文](README.md) · [Connect a CLI](#connect) · [From notes to tasks](#example) · [Feature tour](#tour) · [Run from source](#run-from-source) · [User guide in Chinese](docs/guide.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 [![CI](https://github.com/cxliminal/SoulStack/actions/workflows/ci.yml/badge.svg)](https://github.com/cxliminal/SoulStack/actions/workflows/ci.yml)
 [![MIT](https://img.shields.io/badge/license-MIT-297563)](LICENSE)
 
-![Today with a weekly calendar, reminders, tasks and a persistent composer for quick notes, chat and voice](docs/images/home-today.webp)
+SoulStack works with **Codex, Antigravity, DeepSeek Harness, Doubao and CodeBuddy** through their local CLIs. Ask your agent to [compare notes](#example), turn [meeting decisions](#tour-meetings) into tasks or [check project progress every week](#tour-schedule). Your notes, tasks and projects stay on your Mac and remain available when you switch engines.
 
-Take an exhibition from a meeting to opening day. Turn agreed actions into tasks, sync a checklist in your notes, reserve an open calendar slot for proofing, then trace the weekly report back to the work you finished.
+> Make checking the kite exhibition route a priority for tomorrow. The day after, remind me to send volunteers the meeting point.
 
-This single-user macOS source preview uses a local database. The planner, notebook, projects and focus timer work without a model account. Connect a model CLI to ask about authorized material and review proposed changes. The interface is primarily in Simplified Chinese. Dates and reminders use Beijing time (Asia/Shanghai).
+In this demo the agent proposes two tasks with dates and priorities. Approve either one or both. SoulStack adds the approved tasks to your workspace and keeps a [record of each change](#tour-records).
+
+![Two task proposals from Codex CLI in SoulStack with separate dates, priorities, evidence and approval controls](docs/images/chat-proposals.webp)
+
+<a name="connect"></a>
+
+## Connect a local agent CLI
+
+1. **Choose one CLI.** Install Codex (`codex`), Antigravity (`agy`), DeepSeek Harness (`dsh`), Doubao (`doubao`) or CodeBuddy (`codebuddy`). Run it in Terminal and sign in or configure credentials.
+2. **Select the engine in SoulStack.** [Start the app](#run-from-source), open More → Model settings (更多 → 模型设置), then refresh the local catalog (刷新本机目录). Choose an available model and reasoning effort. Save the defaults (保存默认设置). These settings apply only to SoulStack.
+3. **Send a request from Today or Chat.** The default read-only assistant can consult permitted sources and propose changes. Text chat starts with manual approval. You can [allow automatic updates to existing tasks](#tour-approval) and still review creation, completion and deletion.
+
+![The five local CLI engines, their executable names, available models, reasoning effort and default settings](docs/images/agent-engines.webp)
+
+<details>
+<summary>Switch models for one request · 1 screenshot</summary>
+
+Click the model name beside the composer. The one-time option (仅本次对话使用) resets after the next model request. Save a global default (设为全局默认) for future chats, meeting summaries and memory tags. [Scheduled tasks](#tour-schedule) can use their own model. Options depend on [your CLI configuration](docs/guide.md#模型与推理强度).
+
+![Selecting an engine, model and reasoning effort for the next request](docs/images/chat-model.webp)
+
+</details>
+
+**Where your data goes**
+
+The CLI runs on your Mac. If you select an online model, its provider may receive your prompt, relevant records, permitted note excerpts and attachments. Native agents use the CLI’s own tools and permissions. [Compare assistant modes](#tour-agents).
+
+<a name="example"></a>
+
+## Try it with two notes and a follow-up task
+
+A book club plans to host 24 readers. The venue offers two rooms. Use the [sample notebook](docs/notes-example) to see how your agent checks the options.
+
+**Choose the sources.** Import `docs/notes-example` via 笔记库操作 → 导入笔记库. Imported notes start private. Open 管理本次导入的权限 and allow access only to the event plan (活动筹备) and the venue reply (场地回信). Paste this question into Chat.
+
+```text
+/问笔记 [[读书会示例/活动筹备]] [[读书会示例/场地回信]] Which room fits everyone? What do I still need to confirm?
+```
+
+**Check the evidence.** The reading room seats 18. The larger hall seats 30, but the venue has yet to confirm whether the furniture can move. Click a citation to open the original note. The `/问笔记` command is read-only.
+
+![A comparison of the two rooms with references to the plan and venue reply, unresolved questions and the Wednesday deadline](docs/images/notes-chat.webp)
+
+**Keep the conclusion and schedule the next step.** Save the reply as a note (存为笔记). Then send a separate message such as “Remind me at 9 tomorrow morning to ask if we can move the furniture in the larger hall.” Review and approve the proposal to add it to [Tasks](#tour-tasks). In the [note editor](#tour-asknotes), you can also accept revisions paragraph by paragraph or submit one line of an answer for approval.
 
 <a name="tour"></a>
 
 ## Feature tour
 
-**222 screenshots grouped by action.** Jump to a section, expand its walkthroughs and click any image for full size. These are captures of the running interface in isolated fictional workspaces. Model replies, external services, delivery results and recordings use demo data. Narrow windows show the responsive web layout.
+**222 screenshots throughout this guide.** Jump to a section, expand its walkthroughs and click any image for full size. These are captures of the running interface in isolated fictional workspaces. Model replies, external services, delivery results and recordings use demo data. Narrow windows show the responsive web layout.
 
 | Area | Walkthroughs |
 | --- | --- |
-| Planning | [Today](#tour-home) · [Tasks](#tour-tasks) · [Calendar and scheduling](#tour-calendar) · [Projects](#tour-projects) |
-| Notebook | [Writing and journals](#tour-writing) · [Links and tasks](#tour-links) · [Collections](#tour-collections) · [Note Q&A](#tour-asknotes) · [Note privacy and migration](#tour-vault) |
-| Assistants | [Chat and files](#tour-chat) · [Approvals](#tour-approval) · [Modes and models](#tour-agents) · [Voice](#tour-voice) · [Memory](#tour-memory) |
-| Learning and meetings | [Learning and review](#tour-learn) · [Focus and music](#tour-focus) · [Meetings](#tour-meetings) · [People and birthdays](#tour-people) |
-| Automation | [Scheduled tasks](#tour-schedule) · [Reminders and routing](#tour-notify) |
-| Optional modules | [Extensions](#tour-extensions) · [Data Studio](#tour-db) · [MCP](#tour-mcp) · [GitHub Stars](#tour-stars) · [Media archives](#tour-media) |
+| Getting started | [Connect a local CLI](#connect) · [From notes to tasks](#example) · [Run from source](#run-from-source) |
+| Working with agents | [Assistant modes and files](#tour-agents) · [Chat and attachments](#tour-chat) · [Note Q&A and edits](#tour-asknotes) · [Approvals](#tour-approval) · [MCP tools](#tour-mcp) |
+| Ongoing work | [Memory](#tour-memory) · [Voice](#tour-voice) · [Meetings and follow-up](#tour-meetings) · [Scheduled tasks and reports](#tour-schedule) |
+| Tasks and projects | [Today](#tour-home) · [Tasks](#tour-tasks) · [Projects](#tour-projects) · [Calendar and scheduling](#tour-calendar) · [Reminders and routing](#tour-notify) |
+| Notebook | [Writing and journals](#tour-writing) · [Links and tasks](#tour-links) · [Collections](#tour-collections) · [Note access and migration](#tour-vault) |
+| Learning and contacts | [Learning and review](#tour-learn) · [Focus and music](#tour-focus) · [People and birthdays](#tour-people) |
+| Extensions | [Extensions](#tour-extensions) · [Data Studio](#tour-db) · [GitHub Stars](#tour-stars) · [Media archives](#tour-media) |
 | Mac and data | [Navigation and themes](#tour-personal) · [Mac quick capture](#tour-mac) · [History and undo](#tour-records) · [Backup and export](#tour-tools) |
 
-## A workflow to try
+<a name="tour-agents"></a>
 
-1. Import the [sample book club folder](docs/notes-example) into Notes. Open 活动筹备 and follow the link to the venue reply.
-2. Turn a checklist item into a task and schedule it in the task calendar. Standard tasks get reminders one day and 15 minutes ahead.
-3. Start a focus session from Today. Draft the host's introduction, then add selected activities to your daily note.
-4. Grant access to the relevant notes if you want the assistant to check capacity. Search locally with `/笔记 读书会`, or use `/问笔记` and type `[[` to choose notes for a model. [Note access](docs/notes.md#权限和存储).
+## Choose an agent mode for each conversation
+
+[Model settings](#connect) select the CLI that answers. The [mode in the conversation header](docs/agent-modes.md) determines what it can access and how it can act.
+
+| Mode | Example work | Who controls execution |
+| --- | --- | --- |
+| Read-only assistant (default) | Read permitted notes, search mounted folders or turn a four-week plan into a project and tasks | Proposes changes for manual approval by default. Cannot edit files directly. |
+| Work assistant | Organize files, run commands, use skills, call external MCP tools or delegate to read-only subagents | Tool calls and changes to workspace records have separate permissions. |
+| Native agent | Open the interactive CLI terminal or the local DeepSeek Harness interface inside SoulStack | The CLI manages its own permissions and approvals. It can access files beyond the starting folder. |
+
+![Choose a mode](docs/images/chat-modes.webp)
+
+<details>
+<summary>Folders, local search, file approval and native agents · 4 screenshots</summary>
+
+**Manage folders**
+
+Register a folder for new conversations or mount it in an individual thread. Scope changes start a fresh context.
+
+![Manage folders](docs/images/agent-folders.webp)
+
+**Find the original line**
+
+Use `/搜索` to find matching lines and `/读取` to read a file locally. Use `/问资料` to involve the model.
+
+![Find the original line](docs/images/chat-lookup.webp)
+
+**Check a file change**
+
+Compare the path, existing text and replacement. One-time tool approval is separate from record approval.
+
+![Check a file change](docs/images/chat-work.webp)
+
+**Launch a native agent**
+
+Check the engine and starting folder. The native CLI or local interface retains its own login, file access and network permissions.
+
+![Launch a native agent](docs/images/chat-native.webp)
+
+</details>
+
+[↑ Feature index](#tour)
+
+<a name="tour-chat"></a>
+
+## Chat with an agent, find sources and attach files
+
+Use `/笔记` to search permitted notes and `/读笔记` to read one locally. Ask the model to [compare notes with `/问笔记`](#example).
+
+Keep a thread with its project and also group it into a section for follow-up. Search messages and filenames, reorder, pin, archive and restore threads. Organizing conversations leaves file permissions unchanged.
+
+**Attach files or folders**
+
+Use the paperclip, paste or drag files. Review content before sending. Each turn accepts up to 500 files, 64 MB each and 128 MB combined.
+
+![Attach files or folders](docs/images/chat-attachment.webp)
+
+<details>
+<summary>Preview before sending · 1 screenshot</summary>
+
+**Preview before sending**
+
+Check a draft. Text, code, spreadsheets, PDFs with text and common images can be shared with a model. Audio and video can be previewed locally.
+
+![Preview before sending](docs/images/chat-preview.webp)
+
+</details>
+
+<details>
+<summary>Threads, ordering, bulk actions and activity · 4 screenshots</summary>
+
+**Organize a thread**
+
+Rename, pin, copy a local link, mark unread or change the project and section.
+
+![Organize a thread](docs/images/chat-sidebar.webp)
+
+**Order conversations**
+
+Sort by activity, creation date or title. Drag a thread within a group to switch to manual order.
+
+![Order conversations](docs/images/chat-sort.webp)
+
+**Bulk organization**
+
+Move or archive multiple threads. A section such as “Follow up this week” can span projects.
+
+![Bulk organization](docs/images/chat-multi.webp)
+
+**Activity inbox**
+
+Press ⌘⌥U to filter running, pending, failed, unread and scheduled threads. Marking all read leaves approvals untouched.
+
+![Activity inbox](docs/images/chat-activity.webp)
+
+</details>
+
+[↑ Feature index](#tour)
+
+<a name="tour-asknotes"></a>
+
+## Notes · Asking the assistant
+
+You can [cite notes in Chat](#example) or work directly in the editor. Open the event plan (活动筹备), choose 问这篇笔记 → 添加来源 and add the venue reply (场地回信). Select 提取行动项 to extract action items, then ask the agent (向 Agent 提问).
+
+**Ask across notes**
+
+Ask about a selection, chapter or several notes, then check the cited versions and lines.
+
+![Ask across notes](docs/images/notes-agent.webp)
+
+<details>
+<summary>Sources, context review, selective edits, proposals and clips · 5 screenshots</summary>
+
+**Choose sources**
+
+Find permitted notes by link, folder or recency and add project records, tasks, meeting excerpts or files.
+
+![Choose sources](docs/images/notes-sources.webp)
+
+**Inspect before sending**
+
+Check the provider and exact excerpts that an online model will receive.
+
+![Inspect before sending](docs/images/notes-inspect.webp)
+
+**Accept by paragraph**
+
+Edit and select passages to insert, append, replace or save as a private draft.
+
+![Accept by paragraph](docs/images/notes-review-ai.webp)
+
+**Submit a proposal**
+
+Choose 提议待办、项目或记忆, select a line from the reply and pick 新增待办. Check the task and deadline, submit it for review (提交审批), then approve it in Chat to create the task.
+
+![Submit a proposal](docs/images/notes-propose.webp)
+
+**Save an excerpt**
+
+Save a reply privately, append to a note or link the source without copying it.
+
+![Save an excerpt](docs/images/notes-clip.webp)
+
+</details>
+
+[↑ Feature index](#tour)
+
+<a name="tour-approval"></a>
+
+## Proposals and approvals
+
+Text proposals start with manual review. You can allow updates to existing tasks while keeping creation and deletion manual. New settings apply prospectively. Voice, native agents, schedules, meetings, notes and external MCP have separate rules.
+
+**Grant individual actions**
+
+Expand a module and select specific actions. The all-automatic option includes currently listed deletions, commands and external tools.
+
+![Grant individual actions](docs/images/chat-grant.webp)
+
+<details>
+<summary>Permissions, evidence, batch review and receipts · 5 screenshots</summary>
+
+**Confirm the scope**
+
+Check the proposed permissions. Existing proposals stay pending and future action types start with manual review.
+
+![Confirm the scope](docs/images/chat-grant-confirm.webp)
+
+**Inspect the evidence**
+
+Compare the proposal with the original message, affected record and dates. Reject it to leave that change unapplied.
+
+![Inspect the evidence](docs/images/chat-evidence.webp)
+
+**Review across threads**
+
+Collect pending items from several threads. Long plans can be generated in batches and reviewed together.
+
+![Review across threads](docs/images/chat-inbox.webp)
+
+**Check a batch**
+
+Expand individual changes before approval or rejection. Dependencies run in order and stale items can be skipped.
+
+![Check a batch](docs/images/chat-batch.webp)
+
+**Follow a receipt**
+
+Inspect field changes, open the new task or trace it back to the original proposal.
+
+![Follow a receipt](docs/images/data-approval.webp)
+
+</details>
+
+[↑ Feature index](#tour)
+
+<a name="tour-mcp"></a>
+
+## MCP services and tools
+
+Expose selected SoulStack features to clients or add external tools to the work assistant. Configure the two directions independently. MCP access policies are separate from chat approvals.
+
+**Limit client access**
+
+Choose local HTTP or Stdio and a read-only, proposal-based or direct-write policy. Contact details and note access have separate controls. Keep HTTP credentials private.
+
+![Limit client access](docs/images/mcp-access.webp)
+
+<details>
+<summary>Tools, playground, external services and audit · 4 screenshots</summary>
+
+**Browse capabilities**
+
+Inspect tools, resources, prompts and arguments. Note access is restricted to authorized content.
+
+![Browse capabilities](docs/images/mcp-tools.webp)
+
+**Try a request**
+
+Call the daily overview with sample parameters and inspect the JSON-RPC response.
+
+![Try a request](docs/images/mcp-play.webp)
+
+**Register an external service**
+
+Configure a process with an environment allowlist or an HTTP endpoint. Probe the tools before enabling them.
+
+![Register an external service](docs/images/mcp-external.webp)
+
+**Audit calls**
+
+Inspect origin, method, outcome and timing for each call.
+
+![Audit calls](docs/images/mcp-audit.webp)
+
+</details>
+
+[↑ Feature index](#tour)
+
+<a name="tour-memory"></a>
+
+## Memory and preferences
+
+Pin lasting preferences and put an expiry date on temporary context. Conflicts are flagged. Confirming a preference guides future requests and leaves existing plans intact.
+
+**Pinned context**
+
+Keep up to 12 core memories. Other confirmed entries are retrieved by topic and candidates await review.
+
+![Pinned context](docs/images/memory-library.webp)
+
+<details>
+<summary>Scope, categories, evidence and retrieval · 4 screenshots</summary>
+
+**Scope a memory**
+
+Set tags, category, scope and dates. Tag manually or request model suggestions.
+
+![Scope a memory](docs/images/memory-create.webp)
+
+**Filter the library**
+
+Browse identity, preferences, routines, principles and time-limited context by category or tag.
+
+![Filter the library](docs/images/memory-tags.webp)
+
+**Inspect a suggestion**
+
+Compare three reminder changes behind an 8 pm suggestion. Confirm, ignore or restore it. Observations also cover focus, priorities and learning.
+
+![Inspect a suggestion](docs/images/memory-observe.webp)
+
+**Preview retrieval**
+
+Try a question and compare pinned context with keyword and semantic matches.
+
+![Preview retrieval](docs/images/memory-search.webp)
+
+</details>
+
+[↑ Feature index](#tour)
+
+<a name="tour-voice"></a>
+
+## Voice conversations
+
+Continue a thread or start a call. See your words, the reply and any proposed action together. Type or correct a phrase when speaking is inconvenient.
+
+**From speech to a proposal**
+
+Review the proposed time and task before approval. Turn history and receipts stay visible.
+
+![From speech to a proposal](docs/images/voice-talk.webp)
+
+<details>
+<summary>Recognition, speech and approval settings · 1 screenshot</summary>
+
+**Recognition and playback**
+
+Choose browser or offline macOS recognition, hands-free or push-to-talk, playback speed and interruption. Optional spoken codes apply only to single low-risk proposals.
+
+![Recognition and playback](docs/images/voice-settings.webp)
+
+</details>
+
+[↑ Feature index](#tour)
+
+<a name="tour-meetings"></a>
+
+## Meetings, transcripts and follow-up
+
+Link a meeting to its task, check each conclusion against the transcript, save minutes to notes and send actions for approval. Live transcription depends on browser speech support. Consider what transcript data may be sent before requesting an online summary.
+
+**Meeting workspace**
+
+Review audio, speakers and transcript beside decisions, proposed actions, discussion points and open questions.
+
+![Meeting workspace](docs/images/meeting-studio.webp)
+
+<details>
+<summary>Meeting list, consent, recording and import · 4 screenshots</summary>
+
+**Meeting archive**
+
+Search titles, notes or summaries, check links and counts, and restore deleted meetings before their audio is permanently removed.
+
+![Meeting archive](docs/images/meeting-list.webp)
+
+**Recording consent**
+
+Select a language, link a task, add context and confirm you have permission before recording.
+
+![Recording consent](docs/images/meeting-consent.webp)
+
+**Recording controls**
+
+Return from the status bar, select the speaker and language, resume or stop, and retry saving locally buffered audio after service interruptions.
+
+![Recording controls](docs/images/meeting-record.webp)
+
+**Import audio or text**
+
+Upload a local recording or paste a timestamped bilingual transcript, SRT or VTT subtitles.
+
+![Import audio or text](docs/images/meeting-import.webp)
+
+</details>
+
+<details>
+<summary>Speakers, corrections, playback, notes and approval · 5 screenshots</summary>
+
+**Identify speakers manually**
+
+Rename neutral speaker labels or link them to contacts yourself. The app does not infer identities from voices.
+
+![Identify speakers manually](docs/images/meeting-speaker.webp)
+
+**Transcript corrections**
+
+Search by speaker or phrase, correct a line or speaker and retain the original wording alongside the edit.
+
+![Transcript corrections](docs/images/meeting-edit.webp)
+
+**Trace a decision**
+
+Jump from a summary item to the original line, seek to its timestamp or download the recording.
+
+![Trace a decision](docs/images/meeting-evidence.webp)
+
+**Minutes in notes**
+
+Create a note, append to an existing one or link it, keeping checkboxes and links to the source remarks.
+
+![Minutes in notes](docs/images/meeting-notes.webp)
+
+**Approve follow-up actions**
+
+Send proposed tasks, projects, study plans or contacts for review individually or in bulk, then check the source and dates in chat.
+
+![Approve follow-up actions](docs/images/meeting-approval.webp)
+
+</details>
+
+[↑ Feature index](#tour)
+
+<a name="tour-schedule"></a>
+
+## Schedule agent check-ins and reports
+
+Start the day with a brief, review the week or check stalled learning plans. The local service computes metrics from actual completion times before a model summarizes selected records. Jobs need the service running and AI reports need a configured model.
+
+**Trace a weekly report**
+
+Review completed work, delays and study time in the inbox. Follow a source back to its record and archive the report when done.
+
+![Trace a weekly report](docs/images/auto-report.webp)
+
+<details>
+<summary>Templates, recurrence and data scope · 2 screenshots</summary>
+
+**Start with a template**
+
+Choose daily, weekly, monthly or annual reporting, a workday brief or a learning check. Create a custom job, pause it or run it now.
+
+![Start with a template](docs/images/auto-rules.webp)
+
+**Define scope and frequency**
+
+Set a recurrence or RRULE. Cron opens new threads and Heartbeat follows one. Choose read-only reporting or proposals for review, holiday handling, models, alerts and archiving.
+
+![Define scope and frequency](docs/images/auto-edit.webp)
+
+</details>
+
+[↑ Feature index](#tour)
 
 <a name="tour-home"></a>
 
@@ -45,6 +501,8 @@ See the next reminder, pending approvals and the day's work in one place. Long t
 **Your daily workspace**
 
 Capture a task, check it off, switch dates or start a focus session.
+
+![Today with a weekly calendar, reminders, tasks and a persistent composer for quick notes, chat and voice](docs/images/home-today.webp)
 
 <details>
 <summary>Calendar, capture, search and narrow windows · 5 screenshots</summary>
@@ -239,6 +697,125 @@ Select a day, open filters and use the plus button to create a task for that dat
 
 [↑ Feature index](#tour)
 
+<a name="tour-projects"></a>
+
+## Projects
+
+Plan an exhibition by setting milestones, then break each delivery into tasks for proofreading, purchasing and print proofs. Progress reflects completed tasks across Projects, Today and Tasks. Moving a project to Trash preserves its tasks.
+
+**Project workspace**
+
+Track the goal, dates and completion ratio, inspect milestones, start a conversation or write a linked note.
+
+![Project workspace](docs/images/projects-detail.webp)
+
+<details>
+<summary>Goals, milestones, tasks and attachments · 4 screenshots</summary>
+
+**Project settings**
+
+Set the goal, description, status, category and dates, then review reminders.
+
+![Project settings](docs/images/projects-edit.webp)
+
+**Milestones**
+
+Track milestones independently and receive default reminders three days and one day before each deadline at 09:00 Beijing time.
+
+![Milestones](docs/images/projects-milestone.webp)
+
+**Linked tasks**
+
+Switch among all seven task views and keep separate sort settings for each project.
+
+![Linked tasks](docs/images/projects-linked.webp)
+
+**Project files**
+
+Preserve folder structure while previewing, downloading or replacing project documents independently of task files.
+
+![Project files](docs/images/projects-attachments.webp)
+
+</details>
+
+<details>
+<summary>Lists, cards, boards, Gantt, calendar and table · 6 screenshots</summary>
+
+**List**
+
+Filter by status and search names, goals or categories to compare project progress.
+
+![List](docs/images/projects-list.webp)
+
+**Cards**
+
+Compare goals, dates and progress side by side, then open a card or its action menu.
+
+![Cards](docs/images/projects-cards.webp)
+
+**Board**
+
+Group projects by status or category and drag cards across columns to update them.
+
+![Board](docs/images/projects-board.webp)
+
+**Gantt chart**
+
+Spot overlapping delivery periods and overdue projects across a week, month or quarter.
+
+![Gantt chart](docs/images/projects-gantt.webp)
+
+**Project calendar**
+
+Check project starts, deadlines and milestones by date or use the task calendar to see other activities alongside them.
+
+![Project calendar](docs/images/projects-calendar.webp)
+
+**Table**
+
+Sort by date or progress and edit categories and status directly in the table.
+
+![Table](docs/images/projects-table.webp)
+
+</details>
+
+<details>
+<summary>Category tree, organization and narrow windows · 5 screenshots</summary>
+
+**Category tree**
+
+Expand nested categories and inspect a project's milestones and tasks while search keeps matching branches in context.
+
+![Category tree](docs/images/projects-tree.webp)
+
+**Category management**
+
+Rename, recolor, nest, reorder, disable or delete categories using drag and drop or keyboard controls.
+
+![Category management](docs/images/projects-categories.webp)
+
+**Context menu**
+
+Right-click to recategorize a project, update its status or add a task or milestone.
+
+![Context menu](docs/images/projects-menu.webp)
+
+**Narrow screens**
+
+Browse status and category filters at the top and switch views below the search field.
+
+<a href="docs/images/projects-mobile.webp"><img src="docs/images/projects-mobile.webp" width="320" alt="Narrow screens"></a>
+
+**Compact directory**
+
+Tap the current project's name to expand the directory and switch projects.
+
+<a href="docs/images/projects-mobile-tree.webp"><img src="docs/images/projects-mobile-tree.webp" width="320" alt="Compact directory"></a>
+
+</details>
+
+[↑ Feature index](#tour)
+
 <a name="tour-calendar"></a>
 
 ## Calendar and scheduling
@@ -369,120 +946,61 @@ Switch dates, check unscheduled work and filter calendar layers in a compact bro
 
 [↑ Feature index](#tour)
 
-<a name="tour-projects"></a>
+<a name="tour-notify"></a>
 
-## Projects
+## Reminders and notification channels
 
-Plan an exhibition by setting milestones, then break each delivery into tasks for proofreading, purchasing and print proofs. Progress reflects completed tasks across Projects, Today and Tasks. Moving a project to Trash preserves its tasks.
+Keep personal alerts on the Mac and route work reminders to a team. Select several accounts per scenario and override them on one task or job. Reminders require the local service and notification permissions even when the browser is closed.
 
-**Project workspace**
+| Item | Default reminders |
+| --- | --- |
+| Standard task | 24 hours and 15 minutes before |
+| Standard daily or workday recurrence | 15 minutes before |
+| Meeting, interview or appointment tasks and standalone time blocks | 1 hour and 10 minutes before |
+| Tasks linked to a learning plan | 30 minutes and 5 minutes before |
+| Projects and milestones | 09:00 three days and one day before the deadline |
+| Birthdays | 08:00 seven days and one day before |
 
-Track the goal, dates and completion ratio, inspect milestones, start a conversation or write a linked note.
+A Friday 15:00 task triggers Thursday 15:00 and Friday 14:45 alerts. A date-only task uses 18:00 on its due date or, if there is no deadline, 09:00 on its planned date. Undated items have no automatic alerts. You can turn them off per item and keep manual reminders. [Timing and deduplication rules](docs/mac-app.md#自动提醒).
 
-![Project workspace](docs/images/projects-detail.webp)
+**Check upcoming alerts**
 
-<details>
-<summary>Goals, milestones, tasks and attachments · 4 screenshots</summary>
+Today shows the next alert per item. Inspect the full timeline for later alerts. Rescheduling recalculates automatic alerts. Completion, cancellation and deletion stop them.
 
-**Project settings**
-
-Set the goal, description, status, category and dates, then review reminders.
-
-![Project settings](docs/images/projects-edit.webp)
-
-**Milestones**
-
-Track milestones independently and receive default reminders three days and one day before each deadline at 09:00 Beijing time.
-
-![Milestones](docs/images/projects-milestone.webp)
-
-**Linked tasks**
-
-Switch among all seven task views and keep separate sort settings for each project.
-
-![Linked tasks](docs/images/projects-linked.webp)
-
-**Project files**
-
-Preserve folder structure while previewing, downloading or replacing project documents independently of task files.
-
-![Project files](docs/images/projects-attachments.webp)
-
-</details>
+![Check upcoming alerts](docs/images/home-remind.webp)
 
 <details>
-<summary>Lists, cards, boards, Gantt, calendar and table · 6 screenshots</summary>
+<summary>Accounts, routing, quiet hours and delivery logs · 5 screenshots</summary>
 
-**List**
+**Separate work and personal accounts**
 
-Filter by status and search names, goals or categories to compare project progress.
+Label destinations, link a contact and test or disable each account independently.
 
-![List](docs/images/projects-list.webp)
+![Separate work and personal accounts](docs/images/notify-accounts.webp)
 
-**Cards**
+**Pick a destination**
 
-Compare goals, dates and progress side by side, then open a card or its action menu.
+Use macOS, WeChat push, WeCom, Feishu, DingTalk, SMTP, Bark, Telegram, Slack, Discord or a custom webhook. External services receive alert content.
 
-![Cards](docs/images/projects-cards.webp)
+![Pick a destination](docs/images/notify-add.webp)
 
-**Board**
+**Route by scenario**
 
-Group projects by status or category and drag cards across columns to update them.
+Set different destinations for tasks, birthdays, focus, revision and scheduled jobs. Mute or test one scenario at a time.
 
-![Board](docs/images/projects-board.webp)
+![Route by scenario](docs/images/notify-rules.webp)
 
-**Gantt chart**
+**Quiet hours**
 
-Spot overlapping delivery periods and overdue projects across a week, month or quarter.
+Set a quiet window in Beijing time and allow selected channels to bypass it.
 
-![Gantt chart](docs/images/projects-gantt.webp)
+![Quiet hours](docs/images/notify-quiet.webp)
 
-**Project calendar**
+**Inspect delivery logs**
 
-Check project starts, deadlines and milestones by date or use the task calendar to see other activities alongside them.
+Filter sent, failed and suppressed deliveries. Check the destination, time, latency and scenario.
 
-![Project calendar](docs/images/projects-calendar.webp)
-
-**Table**
-
-Sort by date or progress and edit categories and status directly in the table.
-
-![Table](docs/images/projects-table.webp)
-
-</details>
-
-<details>
-<summary>Category tree, organization and narrow windows · 5 screenshots</summary>
-
-**Category tree**
-
-Expand nested categories and inspect a project's milestones and tasks while search keeps matching branches in context.
-
-![Category tree](docs/images/projects-tree.webp)
-
-**Category management**
-
-Rename, recolor, nest, reorder, disable or delete categories using drag and drop or keyboard controls.
-
-![Category management](docs/images/projects-categories.webp)
-
-**Context menu**
-
-Right-click to recategorize a project, update its status or add a task or milestone.
-
-![Context menu](docs/images/projects-menu.webp)
-
-**Narrow screens**
-
-Browse status and category filters at the top and switch views below the search field.
-
-<a href="docs/images/projects-mobile.webp"><img src="docs/images/projects-mobile.webp" width="320" alt="Narrow screens"></a>
-
-**Compact directory**
-
-Tap the current project's name to expand the directory and switch projects.
-
-<a href="docs/images/projects-mobile-tree.webp"><img src="docs/images/projects-mobile-tree.webp" width="320" alt="Compact directory"></a>
+![Inspect delivery logs](docs/images/notify-log.webp)
 
 </details>
 
@@ -687,61 +1205,6 @@ Limit a session to selected notes and defer items to a chosen day without adding
 
 [↑ Feature index](#tour)
 
-<a name="tour-asknotes"></a>
-
-## Notes · Asking the assistant
-
-Will a room with 18 seats fit 24 readers? Compare the plan with the venue reply. These screenshots use a simulated answer to show how to verify sources and act on the result.
-
-**Ask across notes**
-
-Ask about a selection, chapter or several notes, then check the cited versions and lines.
-
-![Ask across notes](docs/images/notes-agent.webp)
-
-<details>
-<summary>Sources, context review, selective edits, proposals and clips · 6 screenshots</summary>
-
-**Choose sources**
-
-Find permitted notes by link, folder or recency and add project records, tasks, meeting excerpts or files.
-
-![Choose sources](docs/images/notes-sources.webp)
-
-**Inspect before sending**
-
-Check the provider and exact excerpts that an online model will receive.
-
-![Inspect before sending](docs/images/notes-inspect.webp)
-
-**Accept by paragraph**
-
-Edit and select passages to insert, append, replace or save as a private draft.
-
-![Accept by paragraph](docs/images/notes-review-ai.webp)
-
-**Submit a proposal**
-
-Turn a suggestion into a task, project or memory proposal for approval while note Q&A stays read-only.
-
-![Submit a proposal](docs/images/notes-propose.webp)
-
-**Cite notes in chat**
-
-Use `/笔记` to search or `/读笔记` to read locally, and `/问笔记` with links to ask a model.
-
-![Cite notes in chat](docs/images/notes-chat.webp)
-
-**Save an excerpt**
-
-Save a reply privately, append to a note or link the source without copying it.
-
-![Save an excerpt](docs/images/notes-clip.webp)
-
-</details>
-
-[↑ Feature index](#tour)
-
 <a name="tour-vault"></a>
 
 ## Notes · Access, migration and recovery
@@ -788,243 +1251,6 @@ Compare or restore up to 60 versions per note, reconcile conflicting edits or re
 Export Markdown or PDF, or download a ZIP including active private notes and attachments. Use a database backup for history and permissions.
 
 ![Export and backup](docs/images/notes-export.webp)
-
-</details>
-
-[↑ Feature index](#tour)
-
-<a name="tour-chat"></a>
-
-## AI conversations and attachments
-
-Keep a thread with its project and also group it into a section for follow-up. Search messages and filenames, reorder, pin, archive and restore threads. Organizing conversations leaves file permissions unchanged.
-
-**Turn a message into two tasks**
-
-Ask for a route check tomorrow and a volunteer reminder the next day. Review dates and priorities on separate proposal cards.
-
-![Turn a message into two tasks](docs/images/chat-proposals.webp)
-
-<details>
-<summary>Attachments and preview · 2 screenshots</summary>
-
-**Attach files or folders**
-
-Use the paperclip, paste or drag files. Review content before sending. Each turn accepts up to 500 files, 64 MB each and 128 MB combined.
-
-![Attach files or folders](docs/images/chat-attachment.webp)
-
-**Preview before sending**
-
-Check a draft. Text, code, spreadsheets, PDFs with text and common images can be shared with a model. Audio and video can be previewed locally.
-
-![Preview before sending](docs/images/chat-preview.webp)
-
-</details>
-
-<details>
-<summary>Threads, ordering, bulk actions and activity · 4 screenshots</summary>
-
-**Organize a thread**
-
-Rename, pin, copy a local link, mark unread or change the project and section.
-
-![Organize a thread](docs/images/chat-sidebar.webp)
-
-**Order conversations**
-
-Sort by activity, creation date or title. Drag a thread within a group to switch to manual order.
-
-![Order conversations](docs/images/chat-sort.webp)
-
-**Bulk organization**
-
-Move or archive multiple threads. A section such as “Follow up this week” can span projects.
-
-![Bulk organization](docs/images/chat-multi.webp)
-
-**Activity inbox**
-
-Press ⌘⌥U to filter running, pending, failed, unread and scheduled threads. Marking all read leaves approvals untouched.
-
-![Activity inbox](docs/images/chat-activity.webp)
-
-</details>
-
-[↑ Feature index](#tour)
-
-<a name="tour-approval"></a>
-
-## Proposals and approvals
-
-Text proposals start with manual review. You can allow updates to existing tasks while keeping creation and deletion manual. New settings apply prospectively. Voice, native agents, schedules, meetings, notes and external MCP have separate rules.
-
-**Grant individual actions**
-
-Expand a module and select specific actions. The all-automatic option includes currently listed deletions, commands and external tools.
-
-![Grant individual actions](docs/images/chat-grant.webp)
-
-<details>
-<summary>Permissions, evidence, batch review and receipts · 5 screenshots</summary>
-
-**Confirm the scope**
-
-Check the proposed permissions. Existing proposals stay pending and future action types start with manual review.
-
-![Confirm the scope](docs/images/chat-grant-confirm.webp)
-
-**Inspect the evidence**
-
-Compare the proposal with the original message, affected record and dates. Reject it to leave that change unapplied.
-
-![Inspect the evidence](docs/images/chat-evidence.webp)
-
-**Review across threads**
-
-Collect pending items from several threads. Long plans can be generated in batches and reviewed together.
-
-![Review across threads](docs/images/chat-inbox.webp)
-
-**Check a batch**
-
-Expand individual changes before approval or rejection. Dependencies run in order and stale items can be skipped.
-
-![Check a batch](docs/images/chat-batch.webp)
-
-**Follow a receipt**
-
-Inspect field changes, open the new task or trace it back to the original proposal.
-
-![Follow a receipt](docs/images/data-approval.webp)
-
-</details>
-
-[↑ Feature index](#tour)
-
-<a name="tour-agents"></a>
-
-## Assistant modes and local files
-
-Choose a mode per conversation. Use local commands to find sources. Check mounted folders and permissions before enabling file changes or other tools.
-
-**Choose a mode**
-
-The default assistant reads files and drafts record changes. Work mode adds file writes, commands, skills, external MCP and read-only subagents.
-
-![Choose a mode](docs/images/chat-modes.webp)
-
-<details>
-<summary>Folders, local search, file approval and native agents · 4 screenshots</summary>
-
-**Manage folders**
-
-Register a folder for new conversations or mount it in an individual thread. Scope changes start a fresh context.
-
-![Manage folders](docs/images/agent-folders.webp)
-
-**Find the original line**
-
-Use `/搜索` to find matching lines and `/读取` to read a file locally. Use `/问资料` to involve the model.
-
-![Find the original line](docs/images/chat-lookup.webp)
-
-**Check a file change**
-
-Compare the path, existing text and replacement. One-time tool approval is separate from record approval.
-
-![Check a file change](docs/images/chat-work.webp)
-
-**Launch a native agent**
-
-Check the engine and starting folder. The native CLI or local interface retains its own login, file access and network permissions.
-
-![Launch a native agent](docs/images/chat-native.webp)
-
-</details>
-
-<details>
-<summary>Model defaults and overrides · 2 screenshots</summary>
-
-**Connect a model CLI**
-
-Choose Codex, Antigravity, DeepSeek Harness, Doubao or CodeBuddy. Model availability depends on installation and sign-in.
-
-![Connect a model CLI](docs/images/agent-engines.webp)
-
-**Override a model**
-
-Select the engine, model and effort for one request or save global defaults. Scheduled jobs can override them.
-
-![Override a model](docs/images/chat-model.webp)
-
-</details>
-
-[↑ Feature index](#tour)
-
-<a name="tour-voice"></a>
-
-## Voice conversations
-
-Continue a thread or start a call. See your words, the reply and any proposed action together. Type or correct a phrase when speaking is inconvenient.
-
-**From speech to a proposal**
-
-Review the proposed time and task before approval. Turn history and receipts stay visible.
-
-![From speech to a proposal](docs/images/voice-talk.webp)
-
-<details>
-<summary>Recognition, speech and approval settings · 1 screenshot</summary>
-
-**Recognition and playback**
-
-Choose browser or offline macOS recognition, hands-free or push-to-talk, playback speed and interruption. Optional spoken codes apply only to single low-risk proposals.
-
-![Recognition and playback](docs/images/voice-settings.webp)
-
-</details>
-
-[↑ Feature index](#tour)
-
-<a name="tour-memory"></a>
-
-## Memory and preferences
-
-Pin lasting preferences and put an expiry date on temporary context. Conflicts are flagged. Confirming a preference guides future requests and leaves existing plans intact.
-
-**Pinned context**
-
-Keep up to 12 core memories. Other confirmed entries are retrieved by topic and candidates await review.
-
-![Pinned context](docs/images/memory-library.webp)
-
-<details>
-<summary>Scope, categories, evidence and retrieval · 4 screenshots</summary>
-
-**Scope a memory**
-
-Set tags, category, scope and dates. Tag manually or request model suggestions.
-
-![Scope a memory](docs/images/memory-create.webp)
-
-**Filter the library**
-
-Browse identity, preferences, routines, principles and time-limited context by category or tag.
-
-![Filter the library](docs/images/memory-tags.webp)
-
-**Inspect a suggestion**
-
-Compare three reminder changes behind an 8 pm suggestion. Confirm, ignore or restore it. Observations also cover focus, priorities and learning.
-
-![Inspect a suggestion](docs/images/memory-observe.webp)
-
-**Preview retrieval**
-
-Try a question and compare pinned context with keyword and semantic matches.
-
-![Preview retrieval](docs/images/memory-search.webp)
 
 </details>
 
@@ -1209,84 +1435,6 @@ Keep the elapsed time or save results, reflections and files to a study plan. Yo
 
 [↑ Feature index](#tour)
 
-<a name="tour-meetings"></a>
-
-## Meetings, transcripts and follow-up
-
-Link a meeting to its task, check each conclusion against the transcript, save minutes to notes and send actions for approval. Live transcription depends on browser speech support. Consider what transcript data may be sent before requesting an online summary.
-
-**Meeting workspace**
-
-Review audio, speakers and transcript beside decisions, proposed actions, discussion points and open questions.
-
-![Meeting workspace](docs/images/meeting-studio.webp)
-
-<details>
-<summary>Meeting list, consent, recording and import · 4 screenshots</summary>
-
-**Meeting archive**
-
-Search titles, notes or summaries, check links and counts, and restore deleted meetings before their audio is permanently removed.
-
-![Meeting archive](docs/images/meeting-list.webp)
-
-**Recording consent**
-
-Select a language, link a task, add context and confirm you have permission before recording.
-
-![Recording consent](docs/images/meeting-consent.webp)
-
-**Recording controls**
-
-Return from the status bar, select the speaker and language, resume or stop, and retry saving locally buffered audio after service interruptions.
-
-![Recording controls](docs/images/meeting-record.webp)
-
-**Import audio or text**
-
-Upload a local recording or paste a timestamped bilingual transcript, SRT or VTT subtitles.
-
-![Import audio or text](docs/images/meeting-import.webp)
-
-</details>
-
-<details>
-<summary>Speakers, corrections, playback, notes and approval · 5 screenshots</summary>
-
-**Identify speakers manually**
-
-Rename neutral speaker labels or link them to contacts yourself. The app does not infer identities from voices.
-
-![Identify speakers manually](docs/images/meeting-speaker.webp)
-
-**Transcript corrections**
-
-Search by speaker or phrase, correct a line or speaker and retain the original wording alongside the edit.
-
-![Transcript corrections](docs/images/meeting-edit.webp)
-
-**Trace a decision**
-
-Jump from a summary item to the original line, seek to its timestamp or download the recording.
-
-![Trace a decision](docs/images/meeting-evidence.webp)
-
-**Minutes in notes**
-
-Create a note, append to an existing one or link it, keeping checkboxes and links to the source remarks.
-
-![Minutes in notes](docs/images/meeting-notes.webp)
-
-**Approve follow-up actions**
-
-Send proposed tasks, projects, study plans or contacts for review individually or in bulk, then check the source and dates in chat.
-
-![Approve follow-up actions](docs/images/meeting-approval.webp)
-
-</details>
-
-[↑ Feature index](#tour)
-
 <a name="tour-people"></a>
 
 ## Contacts, relationship graph and birthdays
@@ -1354,97 +1502,6 @@ Enter a Gregorian or Chinese lunar birthday with an optional year, including lea
 Reminders default to 08:00 Beijing time seven days and one day in advance, and changing defaults preserves individual overrides.
 
 ![Default birthday alerts](docs/images/people-alert.webp)
-
-</details>
-
-[↑ Feature index](#tour)
-
-<a name="tour-schedule"></a>
-
-## Scheduled tasks and reports
-
-Start the day with a brief, review the week or check stalled learning plans. The local service computes metrics from actual completion times before a model summarizes selected records. Jobs need the service running and AI reports need a configured model.
-
-**Trace a weekly report**
-
-Review completed work, delays and study time in the inbox. Follow a source back to its record and archive the report when done.
-
-![Trace a weekly report](docs/images/auto-report.webp)
-
-<details>
-<summary>Templates, recurrence and data scope · 2 screenshots</summary>
-
-**Start with a template**
-
-Choose daily, weekly, monthly or annual reporting, a workday brief or a learning check. Create a custom job, pause it or run it now.
-
-![Start with a template](docs/images/auto-rules.webp)
-
-**Define scope and frequency**
-
-Set a recurrence or RRULE. Cron opens new threads and Heartbeat follows one. Choose read-only reporting or proposals for review, holiday handling, models, alerts and archiving.
-
-![Define scope and frequency](docs/images/auto-edit.webp)
-
-</details>
-
-[↑ Feature index](#tour)
-
-<a name="tour-notify"></a>
-
-## Reminders and notification channels
-
-Keep personal alerts on the Mac and route work reminders to a team. Select several accounts per scenario and override them on one task or job. Reminders require the local service and notification permissions even when the browser is closed.
-
-| Item | Default reminders |
-| --- | --- |
-| Standard task | 24 hours and 15 minutes before |
-| Standard daily or workday recurrence | 15 minutes before |
-| Meeting, interview or appointment tasks and standalone time blocks | 1 hour and 10 minutes before |
-| Tasks linked to a learning plan | 30 minutes and 5 minutes before |
-| Projects and milestones | 09:00 three days and one day before the deadline |
-| Birthdays | 08:00 seven days and one day before |
-
-A Friday 15:00 task triggers Thursday 15:00 and Friday 14:45 alerts. A date-only task uses 18:00 on its due date or, if there is no deadline, 09:00 on its planned date. Undated items have no automatic alerts. You can turn them off per item and keep manual reminders. [Timing and deduplication rules](docs/mac-app.md#自动提醒).
-
-**Check upcoming alerts**
-
-Today shows the next alert per item. Inspect the full timeline for later alerts. Rescheduling recalculates automatic alerts. Completion, cancellation and deletion stop them.
-
-![Check upcoming alerts](docs/images/home-remind.webp)
-
-<details>
-<summary>Accounts, routing, quiet hours and delivery logs · 5 screenshots</summary>
-
-**Separate work and personal accounts**
-
-Label destinations, link a contact and test or disable each account independently.
-
-![Separate work and personal accounts](docs/images/notify-accounts.webp)
-
-**Pick a destination**
-
-Use macOS, WeChat push, WeCom, Feishu, DingTalk, SMTP, Bark, Telegram, Slack, Discord or a custom webhook. External services receive alert content.
-
-![Pick a destination](docs/images/notify-add.webp)
-
-**Route by scenario**
-
-Set different destinations for tasks, birthdays, focus, revision and scheduled jobs. Mute or test one scenario at a time.
-
-![Route by scenario](docs/images/notify-rules.webp)
-
-**Quiet hours**
-
-Set a quiet window in Beijing time and allow selected channels to bypass it.
-
-![Quiet hours](docs/images/notify-quiet.webp)
-
-**Inspect delivery logs**
-
-Filter sent, failed and suppressed deliveries. Check the destination, time, latency and scenario.
-
-![Inspect delivery logs](docs/images/notify-log.webp)
 
 </details>
 
@@ -1565,49 +1622,6 @@ Follow references in the ER diagram and open a table for details.
 Generate, explain or diagnose SQL and analyze plans. Check the schema and prompt you share. Generated SQL goes to the editor for review before execution.
 
 ![Ask the SQL assistant](docs/images/db-ai.webp)
-
-</details>
-
-[↑ Feature index](#tour)
-
-<a name="tour-mcp"></a>
-
-## MCP services and tools
-
-Expose selected SoulStack features to clients or add external tools to the work assistant. Configure the two directions independently. MCP access policies are separate from chat approvals.
-
-**Limit client access**
-
-Choose local HTTP or Stdio and a read-only, proposal-based or direct-write policy. Contact details and note access have separate controls. Keep HTTP credentials private.
-
-![Limit client access](docs/images/mcp-access.webp)
-
-<details>
-<summary>Tools, playground, external services and audit · 4 screenshots</summary>
-
-**Browse capabilities**
-
-Inspect tools, resources, prompts and arguments. Note access is restricted to authorized content.
-
-![Browse capabilities](docs/images/mcp-tools.webp)
-
-**Try a request**
-
-Call the daily overview with sample parameters and inspect the JSON-RPC response.
-
-![Try a request](docs/images/mcp-play.webp)
-
-**Register an external service**
-
-Configure a process with an environment allowlist or an HTTP endpoint. Probe the tools before enabling them.
-
-![Register an external service](docs/images/mcp-external.webp)
-
-**Audit calls**
-
-Inspect origin, method, outcome and timing for each call.
-
-![Audit calls](docs/images/mcp-audit.webp)
 
 </details>
 
@@ -1860,6 +1874,8 @@ Chinese public holidays and make-up workdays inform recurring tasks, planning, s
 
 ## Run from source
 
+This single-user macOS source preview uses Simplified Chinese for most of the interface and Beijing time (Asia/Shanghai) for scheduling and reminders.
+
 Use macOS 14.5 or newer, Xcode Command Line Tools, Node.js 24 with npm, and PostgreSQL 17. Install [Postgres.app](https://postgresapp.com/) with version 17 or use `brew install postgresql@17`. There is no need to start a global database server. The source includes offline audio and a screenshot gallery.
 
 ```sh
@@ -1871,6 +1887,8 @@ npm start
 ```
 
 Open [127.0.0.1:4761](http://127.0.0.1:4761). The first setup initializes a private database cluster and compiles the native helpers. If needed, set `SOULSTACK_PG_BIN` to the absolute path of your PostgreSQL 17 bin directory. Check discovery with `bash scripts/db.sh --print-bin`.
+
+Open More → Model settings (更多 → 模型设置) to [connect a local CLI](#connect), then try the [book club example](#example).
 
 Press Ctrl+C to stop the foreground service. Run `bash scripts/db.sh stop` when no other instance needs the database. For a login service, stop the foreground process first, then run `npm run service -- install`. Remove the login service with `npm run service -- uninstall`. This leaves your data in place.
 
@@ -1888,7 +1906,7 @@ This creates a locally signed, unnotarized build. The desktop app reuses an exis
 
 Personal data defaults to `~/.local/share/soulstack/`. The service is for a single user on a trusted Mac. Keep it on loopback. Back up before upgrades and keep backups private.
 
-The core planner and notebook work without a model account. Imported notes and quick captures start private. New handwritten notes allow explicit lookup by default. Review access in the notebook before connecting an assistant. Online models may receive prompts, relevant records, authorized notes and attachments. Native CLI tools and MCP servers have separate permissions. Review automatic approvals and external notification destinations before enabling them.
+You can also manage tasks, notes and projects manually without a model account. Imported notes and quick captures start private. New handwritten notes allow explicit lookup by default. Review access in the notebook before connecting an assistant. Online models may receive prompts, relevant records, authorized notes and attachments. Native CLI tools and MCP servers have separate permissions. Review automatic approvals and external notification destinations before enabling them.
 
 See [contribution and test instructions](CONTRIBUTING.md), [community guidelines](CODE_OF_CONDUCT.md) and [private reporting](SECURITY.md).
 
