@@ -1,0 +1,87 @@
+.shell .task-layout .status-legend button {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 1px;
+}
+.shell .task-layout .status-legend button:is(:hover, [aria-pressed='true']) {
+  color: var(--lens-ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.shell .task-panel .source-events {
+  flex: none;
+  overflow: auto;
+  overscroll-behavior: contain;
+  max-height: 30%;
+  padding: 0 6px;
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--lens-ink);
+  scrollbar-width: thin;
+}
+.shell .task-panel .source-events.standalone {
+  max-height: none;
+  min-height: 0;
+  flex: 1;
+}
+.source-events summary,
+.source-events h2 {
+  padding: 6px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.source-events summary {
+  cursor: pointer;
+}
+.source-event,
+.source-event button,
+.source-event a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: inherit;
+  min-width: 0;
+}
+.source-event {
+  border-top: 1px solid var(--lens-line);
+  gap: 0;
+}
+.source-event button {
+  flex: 1;
+  text-align: left;
+  padding: 12px 6px;
+  font-size: 14px;
+}
+.source-event time {
+  color: var(--lens-muted);
+  font-size: 12px;
+  flex: none;
+}
+.source-event span {
+  overflow-wrap: anywhere;
+  flex: 1;
+}
+.source-event a {
+  padding: 12px;
+  flex: none;
+}
+.source-event :is(button, a):hover {
+  color: var(--lens-blue);
+}
+@media (max-width: 680px) {
+  .shell .task-layout .collection-nav .filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .source-event time {
+    max-width: 77px;
+  }
+}
+
+/* A scale animation on a grid ancestor changes the drag origin mid-gesture.
+   Keep the grid frame still on entry and when changing calendar periods. */
+.shell main .task-panel:has(> [data-task-view='calendar']),
+.shell main .task-panel > [data-task-view='calendar'],
+.shell main .task-panel .cal-page :is(.cal-day-panel, .cal-grid-wrap, .cal-agenda) {
+  animation: none;
+}

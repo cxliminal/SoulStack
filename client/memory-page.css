@@ -1,0 +1,379 @@
+/* Memory 2.0 Hub (#memory): Core Persona, Hybrid Recall Lab, Conflicts & Multi-Dim Observations */
+
+main.page-memory {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  min-height: 100dvh;
+  background: #fafafe;
+}
+
+.mem-page {
+  width: 100%;
+  min-height: 100%;
+}
+
+.mem-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.mem-section-head h2 {
+  margin: 0;
+  font-size: 16.5px;
+  font-weight: 650;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+/* Conflict Panel */
+.mem-conflict-panel {
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 16px;
+  padding: 18px 20px;
+  margin-bottom: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.mem-conflict-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.mem-conflict-head h2 {
+  margin: 0;
+  font-size: 16px;
+  color: #92400e;
+}
+
+.mem-conflict-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mem-conflict-card {
+  background: #ffffff;
+  border: 1px solid #f5d88a;
+  border-radius: 13px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mem-conflict-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.mem-conflict-reason {
+  font-size: 13px;
+  color: #6b5320;
+}
+
+.mem-conflict-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 12px;
+  align-items: stretch;
+}
+
+.mem-conflict-side {
+  background: #fafafe;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mem-conflict-side strong {
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.mem-conflict-side-actions {
+  margin-top: auto;
+  padding-top: 8px;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.mem-conflict-side-actions button {
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 12.2px;
+}
+
+.mem-conflict-vs {
+  align-self: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: #b45309;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: #fef3c7;
+}
+
+.mem-conflict-foot {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.mem-conflict-foot button {
+  min-height: 28px;
+  font-size: 12.2px;
+  color: var(--muted);
+}
+
+/* Hybrid Recall Lab */
+.mem-lab-card {
+  margin-bottom: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mem-lab-head h3 {
+  margin: 0 0 3px;
+  font-size: 15.5px;
+}
+
+.mem-lab-head p {
+  margin: 0;
+  font-size: 13px;
+}
+
+.mem-lab-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mem-lab-results {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 10px;
+  border-top: 1px solid #f0f0f6;
+}
+
+.mem-lab-group-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 6px;
+}
+
+.mem-lab-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.mem-lab-core-chip {
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: 9px;
+  background: #f3f1ff;
+  border: 1px solid #d9d3fa;
+  color: #4b3bc4;
+  font-size: 12.8px;
+  text-align: left;
+}
+
+.mem-lab-hits {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mem-lab-hit {
+  width: 100%;
+  text-align: left;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 11px 14px;
+  border-radius: 11px;
+  background: #fafafe;
+  border: 1px solid var(--line);
+}
+
+.mem-lab-hit:hover {
+  border-color: #cfcbe8;
+  background: #f6f4ff;
+}
+
+.mem-lab-hit-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13.8px;
+}
+
+.mem-lab-hit-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* Always-On Core Persona Section */
+.mem-core-section {
+  margin-bottom: 26px;
+}
+
+.mem-core-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.mem-core-card {
+  background: linear-gradient(180deg, #f9f8ff 0%, #ffffff 45%);
+  border: 1px solid #d6d0f8;
+  border-radius: 14px;
+  padding: 15px 17px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.mem-core-card:hover {
+  border-color: var(--purple);
+  box-shadow: 0 4px 14px rgba(102, 83, 223, 0.08);
+}
+
+.mem-core-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mem-core-card h3 {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+/* Library List */
+.mem-library-section {
+  margin-top: 8px;
+}
+
+.mem-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mem-item-card {
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 15px 18px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: border-color 0.15s;
+}
+
+.mem-item-card:hover {
+  border-color: #d2cef0;
+}
+
+.mem-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.mem-item-card h3 {
+  margin: 0;
+  font-size: 14.8px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.mem-pin-btn {
+  min-height: 28px;
+  padding: 0 9px;
+  font-size: 12px;
+  color: var(--muted);
+  gap: 4px;
+}
+
+.mem-pin-btn.active {
+  color: var(--purple);
+  background: #f2efff;
+}
+
+.mem-pin-btn:hover {
+  background: #ece9ff;
+  color: var(--purple);
+}
+
+/* Chat proposal conflict banner */
+.mem-proposal-conflicts {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  color: #92400e;
+  font-size: 12.8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mem-proposal-conflicts strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.mem-proposal-conflicts ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+@media (max-width: 860px) {
+  .mem-conflict-pair,
+  .mem-core-grid {
+    grid-template-columns: 1fr;
+  }
+  .mem-conflict-vs {
+    justify-self: center;
+  }
+}

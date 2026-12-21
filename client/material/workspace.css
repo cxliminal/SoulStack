@@ -1,0 +1,172 @@
+/* A popover inside another backdrop-filter cannot sample what's behind
+   its parent. Add a denser wash so text underneath never competes. */
+.shell .attach-popover,
+.ctx-menu .ctx-submenu {
+  background: linear-gradient(142deg, #f8fbfff5, #e7f2ffea);
+  color: var(--ink);
+  border: var(--rim);
+  border-radius: 20px;
+  box-shadow:
+    var(--wet-edge),
+    0 15px 34px #05264b25;
+  -webkit-backdrop-filter: blur(24px) saturate(138%);
+  backdrop-filter: blur(24px) saturate(138%);
+  max-height: min(62dvh, 490px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.shell .attach-popover button {
+  color: var(--ink);
+  border-radius: 14px;
+}
+.shell .attach-popover button:hover,
+.shell .attach-popover button:focus-visible {
+  background: #fff9;
+  color: var(--deep);
+}
+.shell .home-compose .attachment-draft {
+  border-color: var(--lens-line);
+}
+.shell .home-compose .attachment-draft :is(.attachment-row, .attachment-folder) {
+  background: #e6f2ffdc;
+  color: var(--ink);
+  border-radius: 15px;
+}
+.shell .home-compose .attachment-draft :is(.file-summary, .file-summary .subtle, .attachment-notice, .meta) {
+  color: var(--lens-ink);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .shell .attach-popover {
+    transform-origin: 10% 100%;
+    animation: bob-in 0.4s var(--spring);
+  }
+  .shell .record-attachments .attach-popover {
+    transform-origin: 90% 0;
+  }
+}
+
+/* A common working area for the full collection of pages. */
+:root {
+  --inset: clamp(20px, 3.35vw, 66px);
+  --bottom: clamp(16px, 2.7vh, 36px);
+  --work-height: calc(100dvh - var(--bar) - var(--bottom) - 5px);
+}
+
+.shell main:not(.page-today, .page-chat) {
+  margin: 5px auto var(--bottom);
+  width: min(100% - 2 * var(--inset), 1280px);
+  min-height: var(--work-height);
+  border-radius: var(--pane);
+}
+.shell main:not(.page-today, .page-chat)::before,
+.shell .chat-page,
+.shell .thread-pane,
+body .soul-subpage > .soul-page-shell {
+  box-shadow: var(--wet-edge);
+  border-radius: var(--pane);
+  border-color: #fffc;
+}
+.shell main.page-db:not(.page-today, .page-chat) {
+  height: var(--work-height);
+  width: calc(100% - 2 * var(--inset));
+}
+.shell main > .loading {
+  height: auto;
+  min-height: min(48dvh, var(--work-height));
+  gap: 12px;
+  color: var(--ink);
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* A warm route usually resolves before this delay. */
+  .shell main:not(.page-today, .page-chat) > .loading[role='status'] {
+    animation: surface-in 0.28s var(--curve) 0.15s backwards;
+  }
+}
+.shell .page-chat {
+  width: min(100% - 2 * var(--inset), 1360px);
+  height: calc(100dvh - var(--bar));
+  padding: 5px 0 var(--bottom);
+}
+body .soul-subpage:not(.attachment-preview),
+body .soul-subpage.attachment-preview {
+  inset: var(--bar) 0 0;
+  padding: 5px var(--inset) var(--bottom);
+}
+body .soul-subpage > .soul-page-shell {
+  width: min(100%, 1350px);
+  margin: auto;
+}
+.shell main .soul-page-header {
+  top: var(--bar);
+}
+.shell .soul-page-header,
+.soul-subpage .soul-page-header {
+  border-start-start-radius: var(--pane);
+  border-start-end-radius: var(--pane);
+}
+.shell main :is(.segmented, .view-switcher) {
+  border-radius: 30px;
+  border: 1px solid #ffffff52;
+  padding: 4px;
+  gap: 3px;
+  background: #326baf13;
+  box-shadow: inset 0 1px 3px #0323480d;
+}
+.shell main :is(.segmented, .view-switcher) button {
+  position: relative;
+  isolation: isolate;
+  border-radius: 28px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+  padding: 8px 14px;
+  min-height: 34px;
+}
+.shell main :is(.segmented, .view-switcher) button:is(.chosen, .active) {
+  background: none;
+  color: var(--accent);
+  box-shadow: none;
+}
+.shell main :is(.segmented, .view-switcher) button:not(.chosen, .active):hover {
+  background: #fff5;
+  color: var(--ink);
+}
+.shell main :is(.segmented, .view-switcher) button:after {
+  display: none;
+}
+.shell main :is(.segmented, .view-switcher) button > .liquid-selection {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  width: auto;
+  height: auto;
+  background: linear-gradient(156deg, #ffffff, #f2f8ffe6);
+  box-shadow: var(--float);
+}
+
+/* A date swipe moves the numbers and events inside a stationary pane. */
+.date-window {
+  overflow: clip;
+  height: calc(var(--date-height) * 1px);
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.date-track {
+  position: relative;
+}
+.date-preview {
+  position: absolute;
+  top: 0;
+  width: 100%;
+  left: calc(100% + var(--date-gap));
+  pointer-events: none;
+}
+.date-preview[data-side='-1'] {
+  left: auto;
+  right: calc(100% + var(--date-gap));
+}
+.shell .cal-page .date-preview .cal-grid {
+  animation: none;
+}

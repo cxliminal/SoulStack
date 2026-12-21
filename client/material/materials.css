@@ -1,0 +1,136 @@
+/* Liquid Glass-inspired web material. A single wallpaper behind the content,
+   a thin optical edge and glancing light on the controls. */
+:root {
+  --accent: #1464cb;
+  --deep: #114ea5;
+  --accent-2: #3990f9;
+  --accent-line: #87baf060;
+  --accent-line-strong: #388aebe3;
+  --soft: #d9ecffaa;
+  --ink: #142640;
+  --ink-2: #243a57;
+  --muted: #3b506e;
+  --faint: #4a5c79;
+  --line: #19375419;
+  --curve: cubic-bezier(0.19, 1, 0.24, 1);
+  --spring: linear(
+    0,
+    0.024 0.8%,
+    0.102 2.6%,
+    0.376 7.1%,
+    0.662 12%,
+    0.858 17%,
+    0.973 22.5%,
+    1.027 28%,
+    1.035 34%,
+    1.023 41%,
+    1.005 53%,
+    0.998 66%,
+    1
+  );
+  --bar: 98px;
+  --pane: 32px;
+  --rim: 1px solid rgb(255 255 255/0.51);
+  --surface: rgb(255 255 255/0.6);
+  --lit: rgb(255 255 255/calc(var(--frost-alpha) + 0.21));
+  --veil: rgb(235 245 255/calc(var(--frost-alpha) + 0.12));
+  --clear: rgb(241 248 255/calc(var(--frost-alpha) + 0.035));
+  --milk: linear-gradient(145deg, #ffffff73, #ffffff3a 75%, #f8fcff52);
+  --light-edge:
+    inset 0 1px 0.7px #fff9, inset 1px 0 0.8px #fff4, inset 0 -1px 1px #fff6, inset 0 2px 8px #fff2;
+  --glow: var(--light-edge), 0 18px 36px -16px #031e4745, 0 3px 8px #0315350c;
+  --float: inset 0 1px 1px #fff8, inset 0 -1px 0.8px #fff4, 0 4px 12px -7px #16396233;
+  --wet-edge:
+    inset 0 1.4px 1.8px -1px #fff, inset 1px 0 1.6px -1px #ffffffdf, inset -1px 0 1.6px -1px #cdeaff8c,
+    inset 0 -1.5px 2px -1px #fff9, inset 0 2px 10px #ffffff1f, inset 0 -5px 15px -9px #d5eaff5c,
+    0 1px 3px #01173524, 0 12px 30px -14px #001e4055;
+  --wet-wash:
+    linear-gradient(132deg, #ffffff3d, #eaf5ff0a 36%, #ffffff08 74%, #ffffff22),
+    linear-gradient(rgb(230 243 255 / calc(var(--frost-alpha) - 0.025)) 0 100%);
+  --lens-ink: #112944;
+  --lens-muted: #304861;
+  --lens-blue: #0252a1;
+  --lens-line: #173c5d21;
+  --white-drop: rgb(255 255 255/0.48);
+  --ambient: 0 1px 8px #dcebff70;
+  --glass: blur(var(--frost-blur)) saturate(133%);
+}
+html:root {
+  background: #94aace;
+  scroll-padding-block: calc(var(--bar) + 12px) 28px;
+}
+html[data-tone='dark'] {
+  --wet-wash:
+    linear-gradient(138deg, #eaf6ff2b 0%, #ecf6ff0c 36%, #bedcff0a 70%, #d5f1ff18),
+    linear-gradient(rgb(6 30 61 / calc(var(--frost-alpha) - 0.055)) 0 100%);
+  --lens-ink: #fcfdff;
+  --lens-muted: #e9f4ffe8;
+  --lens-blue: #b8e6ff;
+  --lens-line: #e1f3ff38;
+  --white-drop: #e4f4ff29;
+  --ambient: 0 2px 12px #061a3f45;
+  --wet-edge:
+    inset 0 1.4px 1.9px -1px #fffffff5, inset 1px 0 1.6px -1px #ffffffaa, inset -1px 0 1.6px -1px #cdeaff95,
+    inset 0 -1.4px 2.1px -1px #ffffff99, inset 0 2px 12px #ffffff1c, inset 0 -5px 18px -9px #d5eaff46,
+    0 1px 3px #0117352e, 0 15px 34px -13px #00132f7d;
+}
+@keyframes liquid-sky {
+  0% {
+    opacity: 0.25;
+    transform: translate3d(-7%, 3%, 0);
+  }
+  50% {
+    opacity: 0.92;
+    transform: translate3d(5%, 0, 0);
+  }
+  100% {
+    opacity: 0.64;
+    transform: translate3d(0, -7%, 0);
+  }
+}
+.shell {
+  padding: 0;
+  min-height: 100dvh;
+  transition: none;
+}
+.shell.show {
+  height: auto;
+}
+.shell .lens {
+  color: var(--lens-ink);
+  background: var(--wet-wash), var(--diffusion);
+  border: 1px solid #ffffff4a;
+  box-shadow: var(--wet-edge);
+  -webkit-backdrop-filter: var(--glass);
+  backdrop-filter: var(--glass);
+}
+.shell .lens :is(svg, button) {
+  flex-shrink: 0;
+}
+.shell .lens :focus-visible,
+.workbar :focus-visible {
+  outline: 2px solid var(--lens-ink);
+  outline-offset: 3px;
+}
+.shell .work-tools button.lens:focus-visible {
+  color: var(--lens-ink);
+}
+.optical-edges {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 42;
+  pointer-events: none;
+  transition: opacity 0.32s;
+  opacity: 0;
+}
+.optical-edges[data-ready] {
+  opacity: 1;
+}
+body:has(.soul-subpage) .optical-edges {
+  z-index: 72;
+}
+body:has(.ctx-menu, .attach-popover, .show-threads) .optical-edges {
+  opacity: 0;
+}

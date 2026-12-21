@@ -1,0 +1,381 @@
+@font-face {
+  font-family: 'Bodoni Moda';
+  font-weight: 400 900;
+  font-display: swap;
+  src: url('@fontsource-variable/bodoni-moda/files/bodoni-moda-latin-wght-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Space Grotesk';
+  font-weight: 300 700;
+  font-display: swap;
+  src: url('@fontsource-variable/space-grotesk/files/space-grotesk-latin-wght-normal.woff2') format('woff2');
+}
+.shell .day-clock {
+  min-width: 0;
+  justify-items: center;
+  align-content: center;
+  gap: clamp(12px, 2.1vh, 22px);
+}
+.shell .day-clock .clock-face {
+  --clock-height: clamp(80px, 12.8vh, 124px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  width: 100%;
+  height: var(--clock-height);
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  user-select: none;
+  -webkit-user-select: none;
+  overflow: visible;
+  container-type: inline-size;
+  letter-spacing: 0;
+  color: var(--lens-ink);
+}
+.clock-layout {
+  display: flex;
+  align-items: center;
+  position: relative;
+  justify-content: center;
+  flex: none;
+  max-width: 100%;
+  height: 100%;
+  /* WebKit can retain the entry blur when switching to the glass face's
+     drop-shadow. Keep the filter static and release the layer after entry. */
+  animation: clock-in 0.65s var(--curve);
+}
+@keyframes clock-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+}
+.clock-display {
+  display: grid;
+  place-items: center;
+}
+.rolling-time {
+  display: flex;
+  align-items: center;
+}
+.digit-slot {
+  display: block;
+  position: relative;
+  width: 0.68em;
+  height: 1em;
+  perspective: 4em;
+}
+.clock-numeral {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  backface-visibility: hidden;
+  line-height: 1;
+}
+.clock-points {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.26em;
+  width: 0.32em;
+}
+.clock-points i {
+  display: block;
+  width: 0.114em;
+  height: 0.114em;
+  border-radius: 100%;
+  background: currentColor;
+  box-shadow: var(--float);
+  animation: clock-breathe 3.4s ease-in-out infinite;
+}
+.clock-points i + i {
+  animation-delay: -0.23s;
+}
+@keyframes clock-breathe {
+  0%,
+  100% {
+    opacity: 0.92;
+    scale: 1;
+  }
+  50% {
+    opacity: 0.57;
+    scale: 0.89;
+  }
+}
+.clock-glass {
+  font-size: min(25.7cqw, var(--clock-height));
+  gap: 0.15em;
+  filter: drop-shadow(0 4px 11px rgb(var(--tint) / 0.18));
+}
+.clock-glass .rolling-time {
+  gap: 0.026em;
+}
+.fluid-glyph {
+  width: 0.68em;
+  height: 1em;
+  overflow: visible;
+}
+.clock-glass .digit-slot:has(+ .clock-points) {
+  margin-right: -0.015em;
+}
+.second-bubble {
+  display: grid;
+  place-items: center;
+  position: relative;
+  align-self: flex-end;
+  width: 0.445em;
+  height: 0.445em;
+  border-radius: 50%;
+  margin-bottom: 0.04em;
+  background: linear-gradient(138deg, #ffffff27, #ffffff0b);
+  box-shadow: var(--float);
+  color: inherit;
+}
+.second-bubble svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+.second-bubble circle {
+  transition: stroke-dashoffset 0.65s var(--curve);
+}
+.second-bubble b {
+  font:
+    580 0.165em/1 'Space Grotesk',
+    sans-serif;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.clock-serif {
+  font:
+    510 min(37.3cqw, calc(var(--clock-height) * 1.27))/1 'Bodoni Moda',
+    'Bodoni 72',
+    Georgia,
+    serif;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.clock-serif .digit-slot {
+  width: 0.57em;
+}
+.clock-serif .clock-numeral {
+  top: -0.08em;
+}
+.clock-serif .clock-points {
+  width: 0.24em;
+  gap: 0.212em;
+}
+.clock-serif .clock-points i {
+  width: 0.083em;
+  height: 0.083em;
+  box-shadow: none;
+}
+.clock-serif .rolling-time {
+  padding-inline: 0.02em;
+}
+html[data-scene='ink'] .clock-serif .clock-points {
+  color: var(--accent);
+}
+.clock-dial {
+  font-size: min(28cqw, var(--clock-height));
+  gap: 0.165em;
+}
+.analog-dial {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  width: 1.035em;
+  height: 1.035em;
+  border: 1px solid #ffffffa6;
+  background: var(--wet-wash), var(--diffusion);
+  -webkit-backdrop-filter: var(--glass);
+  backdrop-filter: var(--glass);
+  box-shadow:
+    var(--wet-edge),
+    inset 0 -7px 15px #ffffff20;
+}
+.analog-dial svg {
+  width: 100%;
+  height: 100%;
+}
+.sweeping-hand {
+  transform-origin: 60px 60px;
+  color: #ff7756;
+  animation: sweep-hand 60s linear infinite;
+  animation-delay: var(--phase);
+}
+html[data-tone='light'] .sweeping-hand {
+  color: #d74922;
+}
+@keyframes sweep-hand {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.clock-dial .clock-display {
+  justify-items: start;
+  gap: 0.03em;
+  margin-top: 0.023em;
+}
+.dial-caption {
+  font:
+    560 max(12px, 0.137em)/1.5 -apple-system,
+    'PingFang SC',
+    system-ui,
+    sans-serif;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-left: 0.22em;
+  letter-spacing: 0.04em;
+}
+.dial-caption i {
+  width: 3px;
+  height: 3px;
+  background: currentColor;
+  opacity: 0.68;
+  border-radius: 50%;
+}
+.clock-dial .rolling-time {
+  font:
+    550 0.86em/1 'Space Grotesk',
+    system-ui,
+    sans-serif;
+  letter-spacing: -0.071em;
+}
+.clock-dial .digit-slot {
+  width: 0.562em;
+}
+.clock-dial .clock-points {
+  width: 0.236em;
+  margin-left: 0.05em;
+  gap: 0.17em;
+}
+.clock-dial .clock-points i {
+  height: 0.098em;
+  width: 0.098em;
+}
+.clock-orbit {
+  font:
+    440 min(34.2cqw, calc(var(--clock-height) * 1.11))/1 'Space Grotesk',
+    system-ui,
+    sans-serif;
+}
+.clock-orbit .clock-display {
+  position: relative;
+}
+.clock-orbit .digit-slot {
+  width: 0.595em;
+}
+.clock-orbit .clock-points {
+  gap: 0.21em;
+  width: 0.28em;
+}
+.clock-orbit .clock-points i {
+  width: 0.081em;
+  height: 0.081em;
+  box-shadow: none;
+}
+.tick-meter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 97%;
+  margin-top: -0.004em;
+  height: 0.096em;
+}
+.tick-meter i {
+  border-radius: 3px;
+  height: 0.043em;
+  width: max(1.5px, 0.014em);
+  background: currentColor;
+  opacity: 0.35;
+  transition:
+    opacity 0.32s,
+    height 0.59s var(--spring);
+}
+.tick-meter i:nth-child(5n + 1) {
+  height: 0.083em;
+}
+.tick-meter i[data-elapsed='true'] {
+  opacity: 1;
+}
+.tick-meter i[data-now='true'] {
+  width: 0.038em;
+  height: 0.09em;
+  box-shadow: 0 0 9px currentColor;
+}
+html[data-tone='dark'] .clock-orbit {
+  text-shadow:
+    0 2px 16px rgb(var(--tint) / 0.58),
+    0 1px 6px rgb(var(--tint) / 0.31);
+}
+html[data-scene='orbit'] .clock-orbit {
+  font-weight: 370;
+}
+html[data-scene='coast'] .shell .day-clock,
+html:is([data-scene='ink'], [data-scene='lake']) .shell .wordmark {
+  background: linear-gradient(138deg, #fff9, #fff4), rgb(var(--opal) / 0.34);
+  -webkit-backdrop-filter: var(--glass);
+  backdrop-filter: var(--glass);
+  box-shadow: var(--wet-edge);
+  border: 1px solid #ffffff80;
+  border-radius: var(--pane);
+}
+html:is([data-scene='ink'], [data-scene='lake']) .shell .wordmark {
+  padding: 4px 15px 4px 6px;
+  border-radius: 22px;
+}
+html[data-scene='coast'] .shell .day-clock {
+  padding-block: 17px;
+  margin-bottom: 0;
+}
+html[data-scene='coast'] .analog-dial {
+  background: linear-gradient(147deg, #fffae6, #ffffffa9);
+  color: var(--deep);
+}
+html[data-scene='coast'] .shell .day-clock .clock-detail {
+  background: #fffa;
+  border-color: #fff9;
+}
+html[data-scene='coast'] .shell .day-clock .focus-now {
+  background: var(--deep);
+  color: #fff;
+}
+html[data-scene='grove'] .analog-dial {
+  background: linear-gradient(145deg, #213f27b3, #0c2b2182);
+}
+@media (max-width: 860px) {
+  .shell .day-clock .clock-face {
+    --clock-height: clamp(67px, 22vw, 113px);
+  }
+  html[data-scene='coast'] .shell .day-clock {
+    padding: 13px 8px;
+  }
+}
+@media (max-height: 520px) {
+  .shell .day-clock .clock-face {
+    --clock-height: clamp(48px, 14vh, 70px);
+  }
+  html[data-scene='coast'] .shell .day-clock {
+    padding-block: 9px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sweeping-hand {
+    display: none;
+  }
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  html[data-tone] .analog-dial {
+    background: white;
+    color: #172332;
+  }
+}

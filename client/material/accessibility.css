@@ -1,0 +1,91 @@
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  html:root[data-scene] {
+    --glass: none;
+    --wet-wash: linear-gradient(#fff, #fff);
+    --lens-ink: #122748;
+    --lens-muted: #304861;
+    --lens-line: #1f4d7328;
+    --lens-blue: #0e53af;
+    --lit: white;
+    --clear: white;
+    --veil: white;
+    --wet-edge: 0 3px 18px #14284320;
+  }
+  .optical-edges {
+    display: none;
+  }
+  /* A theme also sets the accent, typography and clock. Keep that choice
+     available when the system requests opaque surfaces. */
+  html .appearance-panel :is(.scene-description, .material-ranges, .motion-note),
+  html .appearance-panel .appearance-row:has([aria-label='动态背景']) {
+    display: none;
+  }
+  html[data-scene] .shell :is(.clock-digit, .clock-colon) {
+    background: none;
+    -webkit-text-fill-color: currentColor;
+    -webkit-text-stroke: 0;
+    color: var(--lens-ink);
+  }
+  html[data-scene] .shell :is(.dock, .app-library, .appearance-panel, .lens),
+  html[data-scene] .workbar::before {
+    background: #fff;
+    color: var(--ink);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  html:root[data-scene] .shell .clock-detail,
+  html:root[data-scene] .shell .day-clock .focus-now,
+  html:root[data-scene] .shell .lens,
+  html:root[data-scene] .shell .soul-page-header {
+    background: white;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    color: var(--ink);
+  }
+  .focus-overlay .focus-card[data-lens] {
+    background: #153762;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  html[data-scene] .shell :is(.day-list, .collection-list) .badge {
+    color: var(--status, #18599a);
+    background: color-mix(in srgb, var(--status, #18599a) 9%, white);
+    border: 1px solid color-mix(in srgb, var(--status, #18599a) 15%, white);
+    box-shadow: none;
+  }
+  .shell .badge:is(.overdue, .delayed) {
+    --status: #a92c29;
+  }
+  .shell .badge.today {
+    --status: #8b4b00;
+  }
+  .shell .badge.completed {
+    --status: #00664d;
+  }
+  .shell .badge.cancelled {
+    --status: #475567;
+  }
+  html[data-scene] .shell .collection-panel.lens .collection-list .danger {
+    color: #a12828;
+  }
+  html[data-scene] .shell .dock .port.active {
+    color: #044ca8;
+  }
+  html[data-scene] .shell .liquid-selection {
+    background: #deedff;
+  }
+  html[data-scene] .shell .wordmark img {
+    filter: none;
+  }
+}

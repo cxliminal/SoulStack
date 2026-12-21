@@ -1,0 +1,273 @@
+/* Separate the explorer, SQL surface and inspector while keeping the
+   connection and its environment visible across all three. */
+.shell main.page-db:not(.page-today, .page-chat) {
+  padding: 0;
+  overflow: visible;
+  min-height: min(525px, 100svh);
+}
+.shell main.page-db .dbs-shell,
+.shell main.page-db .dbs-body {
+  gap: clamp(9px, 1.12vw, 18px);
+  background: none;
+  min-width: 0;
+  overflow: visible;
+}
+.shell .dbs-shell :is(.dbs-topbar, .dbs-main, .dbs-explorer, .dbs-drawer) {
+  background: var(--frost), var(--diffusion);
+  -webkit-backdrop-filter: var(--glass);
+  backdrop-filter: var(--glass);
+  border: var(--rim);
+  border-radius: clamp(19px, 1.8vw, 28px);
+  box-shadow: var(--wet-edge);
+  overflow: hidden;
+  min-width: 0;
+}
+.shell .dbs-shell .dbs-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  height: auto;
+  min-height: 58px;
+  gap: 9px;
+  padding: 11px 14px;
+}
+.shell .dbs-shell.is-prod .dbs-topbar {
+  border: 2px solid var(--env-c, #dc2626);
+}
+.shell .dbs-shell .dbs-topbar :is(button, .meta, .dbs-env-badge, .dbs-lock-badge) {
+  flex: none;
+  white-space: nowrap;
+}
+.shell
+  .dbs-shell
+  :is(
+    .dbs-top-right,
+    .dbs-top-left,
+    .dbs-editor-bar,
+    .dbs-tabbar,
+    .dbs-output-tabs,
+    .dbs-grid-bar,
+    .dbs-grid-foot,
+    .dbs-er-toolbar
+  ) {
+  overflow-x: auto;
+  scrollbar-width: thin;
+  flex-wrap: nowrap;
+  overscroll-behavior-x: contain;
+  min-width: 0;
+}
+.shell .dbs-shell .dbs-top-left {
+  padding: 1px;
+}
+.shell .dbs-shell .dbs-conn-picker {
+  padding: 3px 7px;
+  min-width: 0;
+  flex: 1;
+  border-radius: 16px;
+  background: var(--milk);
+  border: var(--rim);
+}
+.shell .dbs-shell .dbs-conn-picker select {
+  min-width: 82px;
+  text-overflow: ellipsis;
+  background: none;
+  color: var(--ink);
+}
+.shell .dbs-shell .dbs-back {
+  display: none;
+}
+.shell .dbs-shell .dbs-top-right {
+  padding: 2px;
+  gap: 7px;
+}
+.shell .dbs-shell .dbs-explorer-tabs {
+  padding: 9px;
+  gap: 6px;
+  background: transparent;
+}
+.shell .dbs-shell .dbs-explorer-tabs button,
+.shell .dbs-shell .dbs-output-tabs button {
+  border: 1px solid transparent;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  min-width: 0;
+  height: 32px;
+  flex: none;
+}
+.shell .dbs-shell .dbs-tabbar {
+  align-items: center;
+  padding: 7px 9px;
+  gap: 5px;
+  height: auto;
+  min-height: 48px;
+}
+.shell .dbs-shell .dbs-open-tabs {
+  display: flex;
+  gap: 5px;
+  flex: none;
+}
+.shell .dbs-shell .dbs-cm-host .cm-placeholder {
+  color: var(--muted);
+}
+.shell .dbs-shell .dbs-tab {
+  border-radius: 15px;
+  flex: none;
+  border: 1px solid transparent;
+  gap: 5px;
+}
+.shell .dbs-shell .dbs-tab-add {
+  margin: 0;
+  border-radius: 50%;
+}
+.shell .dbs-shell :is(.dbs-tab, .dbs-explorer-tabs button, .dbs-output-tabs button):hover {
+  background: var(--milk);
+}
+.shell .dbs-shell :is(.dbs-tab.active, .dbs-explorer-tabs button.active, .dbs-output-tabs button.active) {
+  color: var(--deep);
+  background: #ffffffc7;
+  box-shadow: var(--float);
+  border: var(--rim);
+}
+.shell .dbs-shell .dbs-search-row {
+  padding: 9px 10px;
+}
+.shell .dbs-shell .dbs-search-row input {
+  padding-inline: 12px;
+  border-radius: 17px;
+  background: #ffffff66;
+}
+.shell .dbs-shell .dbs-tree-scroll {
+  padding: 7px;
+}
+.shell .dbs-shell .dbs-tree-empty {
+  gap: 11px;
+  padding-inline: 5px;
+  overflow-wrap: anywhere;
+}
+.shell .dbs-shell .dbs-tree-empty svg {
+  color: var(--deep);
+}
+.shell .dbs-shell .dbs-tree-scroll :is(.dbs-tree-conn-row, .dbs-tree-table-row) {
+  border-radius: 12px;
+  padding: 5px 6px;
+  min-height: 33px;
+}
+.shell .dbs-shell .dbs-tree-scroll :is(.dbs-tree-conn-row, .dbs-tree-table-row):is(:hover, :focus-within) {
+  background: #fff7;
+}
+.shell .dbs-shell .dbs-tree-scroll :focus-within > .dbs-tree-actions {
+  opacity: 1;
+}
+.shell .dbs-shell .dbs-console-split {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(175px, 46%) minmax(145px, 1fr);
+  overflow: auto;
+}
+.shell .dbs-shell .dbs-editor-bar {
+  flex: none;
+  padding: 8px 10px;
+  background: none;
+  gap: 10px;
+}
+.shell .dbs-shell :is(.dbs-grid-bar, .dbs-editor-bar, .dbs-er-toolbar, .dbs-output-tabs) :is(.row, button),
+.shell .dbs-shell .dbs-grid-foot > * {
+  flex: none;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+.shell .dbs-shell :is(.dbs-main, .dbs-topbar) button.small {
+  height: 32px;
+  padding: 5px 10px;
+  font-size: 12.5px;
+  gap: 6px;
+}
+.shell .dbs-shell .dbs-output-tabs {
+  padding: 5px 9px;
+  height: 45px;
+}
+.shell .dbs-shell :is(.dbs-editor-pane, .dbs-output-pane) {
+  background: #ffffff21;
+}
+.shell .dbs-shell .dbs-empty-pane {
+  gap: 10px;
+  color: var(--muted);
+}
+.shell .dbs-shell .dbs-drawer {
+  width: clamp(295px, 24vw, 380px);
+}
+.shell .dbs-shell .dbs-drawer-head {
+  height: 48px;
+  background: none;
+}
+.shell .dbs-shell .dbs-drawer-head strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.shell .dbs-shell .dbs-privacy-banner {
+  border-radius: 16px;
+}
+@media (max-width: 1140px) {
+  .shell .dbs-body .dbs-explorer {
+    width: 234px;
+  }
+  .shell .dbs-shell .dbs-conn-picker select {
+    max-width: 180px;
+  }
+}
+@media (max-width: 900px) {
+  .shell .dbs-shell .dbs-topbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 5px;
+    padding: 8px;
+  }
+  .shell .dbs-shell .dbs-top-right {
+    scrollbar-width: none;
+  }
+  .shell .dbs-shell :is(.dbs-drawer, .dbs-explorer) {
+    width: 100%;
+  }
+  .shell .dbs-shell .dbs-back {
+    display: flex;
+    margin: 10px 10px 0;
+    align-self: flex-start;
+  }
+  .shell .dbs-body:has(.dbs-explorer, .dbs-drawer) .dbs-main {
+    display: none;
+  }
+  .shell .dbs-shell .dbs-tree-actions {
+    opacity: 1;
+  }
+  .shell .dbs-shell .dbs-editor-bar kbd {
+    display: none;
+  }
+  .shell .dbs-shell .dbs-output-tabs {
+    gap: 4px;
+  }
+}
+@media (max-width: 565px) {
+  .shell .dbs-shell .dbs-top-left:has(.dbs-conn-picker) button span {
+    display: none;
+  }
+  .shell .dbs-shell .dbs-conn-picker {
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+  .shell .dbs-shell .dbs-conn-picker select {
+    font-size: 12px;
+    flex: 1;
+    max-width: none;
+  }
+  .shell .dbs-shell .dbs-editor-bar .row {
+    gap: 5px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .shell .dbs-shell :is(.dbs-topbar, .dbs-explorer, .dbs-drawer, .dbs-main) {
+    animation: pane-arrive 0.38s var(--curve) backwards;
+  }
+}

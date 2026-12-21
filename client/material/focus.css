@@ -1,0 +1,261 @@
+/* Focus mode uses the same physical material as the rest of the workspace. */
+body:has(.focus-overlay) .optical-edges {
+  z-index: 251;
+}
+.shell .focus-presets {
+  gap: 6px;
+}
+.shell .focus-presets button {
+  border-radius: 17px;
+  position: relative;
+  isolation: isolate;
+  font-size: 13px;
+  padding: 8px 13px;
+}
+.shell .focus-presets button.chosen {
+  color: var(--accent);
+  background: none;
+  border-color: var(--accent-line);
+}
+.shell .focus-presets button:not(.chosen):hover {
+  background: #ffffffb8;
+}
+.shell .page-focus .tabs.segmented {
+  width: fit-content;
+  flex-wrap: nowrap;
+  max-width: 100%;
+}
+body .focus-preview-column .focus-preview {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 14px;
+  background: var(--wet-wash), var(--diffusion);
+  color: var(--lens-ink);
+  border-radius: var(--pane);
+  border: var(--rim);
+  box-shadow: var(--wet-edge);
+  -webkit-backdrop-filter: var(--glass);
+  backdrop-filter: var(--glass);
+  min-width: 0;
+  text-align: center;
+  padding: clamp(14px, 2.3vw, 25px);
+}
+.focus-instrument {
+  position: relative;
+  display: grid;
+  place-items: center;
+  container-type: inline-size;
+  width: clamp(140px, 22dvh, 200px);
+  max-width: 90%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 37% 6%, #ffffff38, transparent 51%), var(--white-drop);
+  border: var(--rim);
+  box-shadow:
+    var(--float),
+    inset 0 -7px 14px #ffffff14;
+}
+.focus-instrument svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+body .focus-preview .focus-instrument strong {
+  font:
+    520 min(22cqw, 46px)/1 'Space Grotesk',
+    sans-serif;
+  letter-spacing: -0.06em;
+  font-variant-numeric: tabular-nums;
+  color: inherit;
+}
+body .focus-preview .focus-instrument strong[data-long='true'] {
+  font-size: 15cqw;
+}
+.focus-preview-column .focus-preview > span {
+  line-height: 1.65;
+  text-wrap: balance;
+  color: var(--lens-muted);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .focus-preview-hand {
+    transform-origin: 50% 50%;
+    animation: preview-tick 32s linear infinite;
+  }
+  @keyframes preview-tick {
+    to {
+      rotate: 1turn;
+    }
+  }
+}
+.focus-overlay .focus-card[data-lens] {
+  background:
+    linear-gradient(145deg, #263e6263, #09244443), linear-gradient(rgb(2 29 63 / var(--frost-alpha)) 0 100%),
+    var(--diffusion);
+  -webkit-backdrop-filter: blur(calc(var(--frost-blur) + 6px)) saturate(133%);
+  backdrop-filter: blur(calc(var(--frost-blur) + 6px)) saturate(133%);
+  border: 1px solid #ffffff5a;
+  box-shadow:
+    var(--wet-edge),
+    0 12px 68px #00132d4d;
+  border-radius: 39px;
+}
+.focus-overlay .focus-card .focus-card-actions :is(.primary, .outline) {
+  border-radius: 24px;
+}
+.focus-overlay .focus-card .focus-card-actions .primary {
+  background: linear-gradient(145deg, white, #e4f1ffea);
+  color: #124476;
+}
+.focus-overlay .focus-card .focus-card-actions .outline {
+  background: #ffffff1b;
+  border-color: #ffffff4a;
+  color: white;
+}
+.focus-overlay .focus-card .focus-card-actions .outline:hover {
+  background: #ffffff31;
+}
+/* The workspace stays mounted so drafts survive focus mode, while the
+   live wallpaper continues behind the timer and its softly pulsing halo. */
+body:has(.focus-overlay) :is(.shell main, .workbar, .soul-subpage, .toast) {
+  visibility: hidden;
+}
+.shell .focus-overlay,
+.shell .focus-overlay.break {
+  background:
+    radial-gradient(ellipse at 50% 38%, transparent 7%, rgb(var(--tint) / 0.28) 110%),
+    linear-gradient(0deg, rgb(var(--tint) / 0.13), transparent);
+}
+.shell .focus-overlay.break {
+  --halo: rgb(var(--opal));
+}
+.shell .focus-overlay .focus-card[data-lens] {
+  background:
+    linear-gradient(147deg, #ffffff26, transparent 65%, rgb(var(--opal) / 0.08)),
+    linear-gradient(rgb(var(--tint) / max(0.54, var(--frost-alpha))) 0 100%), var(--diffusion);
+  border-radius: clamp(28px, 3.5vw, 42px);
+}
+.shell .focus-overlay .focus-ring-fg {
+  stroke: var(--light);
+}
+.shell .focus-overlay .focus-card .focus-card-actions .primary {
+  color: var(--deep);
+  background: linear-gradient(145deg, white, var(--light));
+}
+.shell .focus-overlay .focus-clock-big {
+  letter-spacing: -0.05em;
+  font-variant-numeric: tabular-nums;
+}
+.shell .focus-overlay .focus-ring-wrap {
+  container-type: inline-size;
+  width: clamp(150px, min(31dvh, 61vw), 245px);
+  height: auto;
+  aspect-ratio: 1;
+  background: radial-gradient(circle at 43% 33%, #fff2, transparent 62%);
+  box-shadow:
+    inset 0 1px 1px #ffffff62,
+    inset 0 -1px 2px #ffffff64,
+    0 10px 40px rgb(var(--tint) / 0.18);
+  border-radius: 50%;
+}
+.focus-overlay .focus-second {
+  transform-origin: 107px 107px;
+  transition: rotate 1s linear;
+  color: var(--light);
+}
+.shell .focus-overlay .focus-ring-wrap .focus-clock-big {
+  font:
+    480 min(22cqw, 52px)/1.05 'Space Grotesk',
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.034em;
+}
+.shell .focus-overlay .focus-clock-center {
+  max-width: 73%;
+  gap: 6px;
+}
+.shell .focus-overlay .focus-ring-wrap .focus-clock-big[data-long='true'] {
+  font-size: 15cqw;
+}
+.shell .focus-overlay .focus-card .focus-cancel-confirm {
+  width: 100%;
+  gap: 14px;
+  border-radius: 23px;
+  background: linear-gradient(134deg, #fff9, rgb(var(--opal) / 0.42)), rgb(var(--opal) / 0.65);
+  color: var(--ink);
+  box-shadow: var(--float);
+  border: var(--rim);
+  animation: menu-arrive 0.35s var(--curve);
+}
+.shell .focus-overlay .focus-cancel-confirm p {
+  color: var(--muted);
+  margin: 0;
+  text-wrap: balance;
+}
+.shell .focus-overlay .focus-cancel-confirm strong {
+  display: block;
+  color: var(--ink);
+  font-size: 16px;
+  margin-bottom: 5px;
+}
+.shell .focus-overlay .focus-cancel-confirm button {
+  min-height: 38px;
+  border-radius: 25px;
+  padding-inline: 17px;
+}
+.shell .focus-overlay .focus-cancel-confirm .destruct {
+  color: white;
+  background: linear-gradient(155deg, #d94a4b, #b42738);
+  box-shadow: var(--float);
+}
+.shell .focus-overlay .focus-card-brand,
+.shell .focus-overlay .focus-lock-note,
+.shell .focus-overlay .focus-clock-sub {
+  color: var(--light);
+}
+@media (max-height: 690px) {
+  .shell .focus-overlay .focus-card {
+    gap: 11px;
+  }
+  .shell .focus-overlay .focus-target-box {
+    padding: 4px;
+  }
+  .shell .focus-overlay .focus-card:has(.focus-cancel-confirm) {
+    gap: 9px;
+  }
+  .shell .focus-overlay .focus-card:has(.focus-cancel-confirm) .focus-ring-wrap {
+    width: clamp(118px, 25dvh, 172px);
+  }
+  .shell .focus-overlay .focus-cancel-confirm {
+    padding: 13px;
+    gap: 10px;
+  }
+  .shell .focus-overlay .focus-clock-sub {
+    font-size: 11px;
+  }
+}
+@media (max-width: 385px) {
+  .shell .focus-overlay .focus-card-actions button {
+    padding: 8px 7px;
+  }
+  .shell .focus-overlay .focus-cancel-confirm button {
+    padding-inline: 12px;
+  }
+}
+@media (max-width: 540px) {
+  .focus-card > .focus-fullscreen {
+    top: 10px;
+    right: 13px;
+    width: 39px;
+    height: 39px;
+  }
+  .shell .focus-overlay .focus-card-brand {
+    min-height: 24px;
+  }
+  .shell .focus-overlay .focus-phase-pill {
+    max-width: 100%;
+    padding: 7px 11px;
+    font-size: 13px;
+  }
+}

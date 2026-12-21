@@ -1,0 +1,773 @@
+/* Daily workspace */
+.shell .page-today {
+  --page-gap: clamp(18px, 2vw, 36px);
+  /* Reserve space for the controls even with both a long draft and files. */
+  --draft-limit: clamp(32px, (100dvh - var(--bar) - var(--bottom) - 120px) / 4, 180px);
+  --content: 100%;
+  width: min(1120px, calc(100% - clamp(70px, 12vw, 200px)));
+  margin: auto;
+  height: calc(100dvh - var(--bar));
+  display: flex;
+  flex-direction: column;
+  padding: clamp(26px, 4vh, 55px) 0 clamp(34px, 5vh, 72px);
+  gap: clamp(25px, 3.6vh, 62px);
+}
+.shell .page-today .overview {
+  /* The composer owns its actual height. Only the space above it can
+     scroll on a phone or when a large draft leaves very little room. */
+  flex: 1 1 0;
+  min-height: 0;
+  container: today / size;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--lens-line) transparent;
+  /* Give the card shadows room inside the scrollport. */
+  --bleed-x: min(24px, var(--inset));
+  --bleed-y: min(2dvh, 18px);
+  margin: calc(-1 * var(--bleed-y)) calc(-1 * var(--bleed-x));
+  padding: var(--bleed-y) var(--bleed-x);
+  display: grid;
+  width: auto;
+  grid-template-columns: minmax(328px, 0.68fr) minmax(0, 1fr);
+  --fold: clamp(139px, 17.1vh, 156px);
+  grid-template-rows: minmax(auto, 1fr) var(--fold) minmax(94px, 1fr);
+  gap: clamp(16px, 2.4vh, 26px) var(--page-gap);
+  align-items: stretch;
+  align-content: start;
+}
+.day-clock {
+  color: var(--lens-ink);
+  align-self: center;
+  display: grid;
+  gap: clamp(10px, 1.5vh, 18px);
+  justify-items: start;
+  padding-inline: 12px;
+  margin-bottom: 8px;
+  text-shadow: var(--ambient);
+}
+.clock-detail {
+  display: flex;
+  align-items: center;
+  gap: clamp(10px, 1.2vw, 21px);
+  flex-wrap: wrap;
+  max-width: 100%;
+  padding: 4px 4px 4px 15px;
+  border: 1px solid var(--lens-line);
+  border-radius: 28px;
+  background: #ffffff70;
+  -webkit-backdrop-filter: blur(14px) saturate(125%);
+  backdrop-filter: blur(14px) saturate(125%);
+  box-shadow: var(--float);
+}
+html[data-tone='dark'] .clock-detail {
+  background: #061e416b;
+}
+.clock-detail p {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 17px;
+  font-weight: 540;
+  line-height: 1.45;
+  letter-spacing: 0.015em;
+  flex-wrap: wrap;
+}
+.clock-detail p > svg {
+  fill: currentColor;
+  stroke-width: 1.35;
+}
+.shell .day-clock .focus-now {
+  margin: 0;
+  min-height: 38px;
+  padding: 8px 16px;
+  border-radius: 40px;
+  font-size: 14px;
+  font-weight: 550;
+  align-self: center;
+  transition:
+    box-shadow 0.35s,
+    background-color 0.22s;
+}
+.shell .day-clock .focus-now:hover {
+  color: var(--lens-ink);
+  background-color: #fff2;
+  box-shadow:
+    var(--wet-edge),
+    0 0 20px #d1f0ff4f;
+}
+.focus-now:hover svg {
+  transform: rotate(-18deg);
+}
+.focus-now svg {
+  transition: transform 0.58s var(--spring);
+}
+.shell .overview .week,
+.shell .overview .agenda,
+.shell .overview .day-list {
+  border-radius: var(--pane);
+  position: relative;
+  min-width: 0;
+}
+.shell .overview .week {
+  grid-column: 1;
+  padding: 20px 24px 18px;
+}
+.shell .week-heading {
+  gap: 5px;
+}
+.week-heading a {
+  font-weight: 610;
+  font-size: 16px;
+  gap: 9px;
+  font-variant-numeric: tabular-nums;
+}
+.shell .week-heading a:hover,
+.shell .week-arrows .link,
+.shell .day-list .subtle:hover {
+  color: var(--lens-ink);
+}
+.shell .week-arrows .link {
+  font-size: 12.5px;
+  padding: 4px 9px;
+  background: #ffffff20;
+  border-radius: 18px;
+}
+.shell .week .icon {
+  width: 29px;
+  height: 29px;
+  border-radius: 50%;
+  color: var(--lens-ink);
+}
+.shell .week .icon:hover {
+  color: var(--lens-ink);
+  background: #ffffff26;
+}
+.expand-month svg {
+  transition: rotate 0.46s var(--spring);
+}
+.month-open .expand-month svg {
+  rotate: 180deg;
+}
+.week-arrows {
+  gap: 5px;
+}
+.shell .week .weekday-names,
+.shell .week .week-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  text-align: center;
+}
+.weekday-names {
+  font-size: 12.5px;
+  font-weight: 480;
+  color: var(--lens-muted);
+  margin-top: 15px;
+}
+.shell .week .week-days {
+  margin-top: 5px;
+  touch-action: pan-y pinch-zoom;
+}
+.shell .week-days button {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: auto;
+  width: 100%;
+  max-width: 46px;
+  aspect-ratio: 1;
+  min-height: 34px;
+  color: var(--lens-ink);
+  border-radius: 100%;
+  padding: 0;
+  gap: 0;
+  font-size: 16px;
+  font-weight: 500;
+  background: none;
+  border: 0;
+  transition:
+    background-color 0.2s,
+    color 0.25s;
+}
+.shell .week-days button b {
+  font-size: 16.5px;
+  z-index: 1;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+.shell .week-days button.outside {
+  opacity: 0.5;
+}
+.shell .overview .week-days button[data-chosen] {
+  background: none;
+  box-shadow: none;
+  color: #102c50;
+}
+.week-days button > .liquid-selection {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
+  border-radius: 50%;
+  background: linear-gradient(150deg, #ffffff, #e2f1fff0);
+}
+.shell .week-days .has-tasks,
+.shell .week-days .task-dot {
+  width: 4px;
+  height: 4px;
+  position: absolute;
+  bottom: 9%;
+  left: calc(50% - 2px);
+}
+.shell .week-days .has-tasks {
+  background: var(--lens-blue);
+}
+.shell .week-days [data-chosen] .has-tasks {
+  background: #287de0;
+}
+.shell .overview .week-days button:not([data-chosen]):hover,
+.shell .overview .week-days button[data-today]:not([data-chosen]) {
+  background: #fcfdff30;
+  color: var(--lens-ink);
+}
+.shell .overview .agenda {
+  grid-column: 1;
+  grid-row: 3;
+  padding: 6px 24px;
+  display: block;
+}
+.shell .overview .agenda section,
+.shell .overview .agenda section + section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 15px 0;
+  margin: 0;
+  border-radius: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.shell .overview .agenda section + section {
+  border-top: 1px solid var(--lens-line);
+}
+.shell .agenda .subhead {
+  margin: 0;
+}
+.shell .agenda .subhead h2 {
+  font-size: 15.5px;
+  font-weight: 580;
+  gap: 10px;
+  color: var(--lens-ink);
+}
+.shell .overview .agenda .subhead h2 > svg {
+  color: var(--lens-ink);
+  filter: none;
+  width: 19px;
+  height: 19px;
+}
+.shell .agenda .icon {
+  width: 31px;
+  height: 31px;
+  border-radius: 50%;
+  background: #ffffff1f;
+  color: var(--lens-ink);
+}
+.shell .agenda .icon:hover {
+  background: #ffffff42;
+}
+.shell .agenda .rest {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--lens-muted);
+  font-size: 13px;
+  gap: 6px;
+  padding: 1px 0 0 29px;
+}
+.shell .agenda .rest .link,
+.shell .agenda .subtle {
+  font-size: 13px;
+  color: var(--lens-blue);
+  min-height: 26px;
+}
+.shell .agenda .count {
+  color: var(--lens-ink);
+  font-size: 12px;
+  border-radius: 20px;
+  background: #ffffff24;
+}
+.shell .agenda .alarm,
+.shell .agenda .preview {
+  padding: 10px 7px;
+  min-height: 38px;
+  flex-wrap: wrap;
+  gap: 6px;
+  line-height: 1.45;
+  color: var(--lens-ink);
+  font-size: 14px;
+}
+.shell .agenda .alarm b,
+.shell .agenda .alarm span:first-child,
+.shell .agenda .preview span {
+  color: var(--lens-muted);
+  font-size: 13px;
+}
+.shell .agenda .alarm span + span {
+  flex: 1;
+  min-width: 0;
+}
+.shell .agenda .alarm:hover,
+.shell .agenda .preview:hover {
+  background: #fff2;
+}
+.shell .day-list {
+  grid-column: 2;
+  grid-row: 1/4;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  padding: clamp(22px, 2.15vw, 33px);
+  padding-bottom: 24px;
+  gap: 16px;
+}
+.day-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+}
+.day-progress {
+  display: grid;
+  place-items: center;
+  position: relative;
+  flex-shrink: 0;
+}
+.day-progress svg {
+  grid-area: 1/1;
+}
+.day-progress svg:first-child {
+  transform: rotate(-90deg);
+}
+.day-head h1 {
+  font-size: clamp(23px, 1.9vw, 28px);
+  font-weight: 630;
+  letter-spacing: -0.05em;
+  line-height: 1.35;
+  color: inherit;
+}
+.day-count {
+  display: grid;
+  place-items: center;
+  min-width: 25px;
+  padding-inline: 6px;
+  height: 25px;
+  font-size: 14px;
+  font-weight: 550;
+  background: #ffffff26;
+  border-radius: 20px;
+  color: var(--lens-ink);
+}
+.day-head .subtle {
+  margin-left: auto;
+  gap: 3px;
+  color: var(--lens-muted);
+  font-size: 13px;
+  padding: 8px 0 8px 10px;
+  border-radius: 20px;
+}
+.shell .day-head .day-add {
+  display: none;
+}
+.day-window {
+  flex: 1 1 0;
+  min-height: 0;
+  margin: 0 -13px;
+  padding: 0 12px;
+}
+.day-window,
+.agenda-window {
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) transparent;
+  scroll-padding-block: 8px;
+  overscroll-behavior: contain;
+  outline-offset: -2px;
+}
+.day-window .day-items {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+.day-entry {
+  flex: none;
+}
+.day-window .day-entry + .day-entry {
+  border-top: 1px solid var(--lens-line);
+}
+.day-window .day-off {
+  flex: 1;
+  justify-content: center;
+}
+.day-window .day-off p,
+.day-window .finished summary {
+  color: var(--lens-muted);
+}
+.day-window .day-off h3 {
+  color: var(--lens-ink);
+  font-size: 18px;
+}
+.day-window .finished {
+  padding-bottom: 15px;
+  margin-top: 18px;
+}
+.shell .day-list .task-row {
+  margin: 0 -8px;
+  padding: clamp(13px, 1.75vh, 18px) 9px;
+  gap: 15px;
+  align-items: center;
+  border-radius: 16px;
+  border: none;
+  transition:
+    background 0.25s,
+    box-shadow 0.25s;
+  background: transparent;
+  box-shadow: none;
+}
+.shell .day-list .task-row:hover {
+  background: #ffffff15;
+  box-shadow: none;
+}
+.shell .day-list .task-link {
+  gap: 4px;
+  color: var(--lens-ink);
+  text-align: left;
+}
+.shell .day-list .task-link .task-title {
+  font-size: 16px;
+  font-weight: 550;
+  letter-spacing: 0.004em;
+  line-height: 1.5;
+  color: inherit;
+}
+.shell .day-list .task-link .day-meta {
+  font-size: 12.5px;
+  color: var(--lens-muted);
+  line-height: 1.55;
+  gap: 3px 15px;
+}
+.day-meta:empty {
+  display: none;
+}
+.day-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.day-meta span .dot {
+  margin-right: 2px;
+  width: 7px;
+  height: 7px;
+}
+.shell .day-list .task-row .check {
+  margin: 0;
+  width: 23px;
+  height: 23px;
+  border: 1.5px solid currentColor;
+  color: var(--lens-muted);
+  background-color: transparent;
+  box-shadow:
+    inset 0 1px 3px #06244028,
+    0 1px 2px #03244c14;
+}
+.shell .day-list .task-row .check:hover {
+  box-shadow: 0 0 0 5px #fff2;
+  background: #fff4;
+  color: var(--lens-ink);
+}
+.shell .day-list .task-row.completed .check {
+  background: #149f7e;
+  border-color: #adffdb;
+  color: white;
+}
+.shell .day-list .task-state-pill {
+  border: 0;
+  border-radius: 100px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 540;
+  background: #ffffffb0;
+}
+html[data-tone='dark'] .day-list .task-state-pill {
+  color: #dcf1ff;
+  background: #c5e7ff1c;
+  box-shadow: inset 0 0 0 1px #d5eaff24;
+}
+html[data-tone='dark'] .day-list .task-state-pill:is(.overdue, .delayed) {
+  background: #f38e8f2e;
+  color: #ffe0dd;
+  box-shadow: inset 0 0 0 1px #ffab9952;
+}
+html[data-tone='dark'] .day-list .task-state-pill.today {
+  background: #ffe3ac2e;
+  color: #fff0cd;
+  box-shadow: inset 0 0 0 1px #ffdc8750;
+}
+.shell .day-list .quick,
+.shell .day-list .quick:focus-within {
+  flex: none;
+  margin: 0;
+  min-height: 50px;
+  padding: 5px 12px;
+  border-radius: 22px;
+  border: 1px solid var(--lens-line);
+  color: var(--lens-ink);
+  background: #fbfdff14;
+  box-shadow: inset 0 1px 5px #0020400b;
+  transition:
+    background-color 0.28s,
+    border-color 0.28s,
+    box-shadow 0.28s;
+}
+.shell .day-list .quick:focus-within {
+  background: #f0f7ff26;
+  border-color: #ffffff9e;
+  box-shadow: 0 0 0 4px #ffffff12;
+}
+.shell .day-list .quick input,
+.shell .day-list .quick .link,
+.shell .day-list .quick .icon {
+  color: var(--lens-ink);
+}
+.shell .day-list .quick input::placeholder {
+  color: var(--lens-muted);
+}
+.shell .day-list .quick .icon:hover {
+  background: #fff2;
+}
+
+/* Quick capture stays in reach without competing with the daily list. */
+.shell .capture {
+  flex: none;
+  display: grid;
+  justify-items: center;
+  position: relative;
+  z-index: 4;
+}
+.shell .capture .home-compose {
+  --compose-width: 916px;
+  margin: 0;
+  width: min(var(--compose-width), 100%);
+  min-height: 70px;
+  padding: 12px 14px 12px 17px;
+  border-radius: 36px;
+  transition:
+    width 0.54s var(--curve),
+    border-radius 0.5s var(--curve),
+    border-color 0.28s,
+    box-shadow 0.32s;
+}
+.shell .capture .home-compose:focus-within {
+  border-color: #ffffffba;
+  box-shadow:
+    var(--wet-edge),
+    0 0 0 5px #ccedff22,
+    0 12px 44px #05183b2b;
+}
+.shell .capture .home-compose:has(textarea:focus, textarea:not(:placeholder-shown), .attachment-draft) {
+  width: min(calc(var(--compose-width) + 40px), 100%);
+  border-radius: 29px;
+}
+/* Let the glass expand around the field. Attachment and send targets
+   stay put even while the user is pressing a button. */
+.shell .capture .home-compose .composer-line {
+  width: 100%;
+  max-width: calc(var(--compose-width) - 33px);
+  margin-inline: auto;
+  gap: 10px;
+}
+.shell .capture .home-compose textarea {
+  color: var(--lens-ink);
+  background: transparent;
+  font-size: 16px;
+  min-width: 0;
+  max-height: var(--draft-limit);
+  outline: none;
+}
+.shell .home-compose .attachment-draft {
+  max-height: var(--draft-limit);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.shell .home-compose .attachment-draft .attachment-list {
+  max-height: none;
+}
+.shell .capture .home-compose textarea::placeholder {
+  color: var(--lens-muted);
+}
+.shell .capture .home-compose :is(.workspace-trigger, .model-trigger, .composer-voice-btn, .attach-trigger) {
+  height: 38px;
+  border-radius: 24px;
+  color: var(--lens-ink);
+  background: #fafdff1a;
+  padding: 6px 12px;
+  border: 1px solid #fafdff21;
+}
+.shell .capture .home-compose :is(.composer-voice-btn, .attach-trigger) {
+  width: 38px;
+  min-width: 38px;
+  padding: 0;
+}
+.shell
+  .capture
+  .home-compose
+  :is(.workspace-trigger, .model-trigger, .composer-voice-btn, .attach-trigger):hover {
+  background: var(--white-drop);
+  color: var(--lens-ink);
+}
+.shell .capture .home-compose .send {
+  width: 43px;
+  height: 43px;
+  opacity: 1;
+  color: var(--accent);
+  background: #f7fcff;
+  box-shadow:
+    0 3px 10px #01163b26,
+    inset 0 1px 3px #ffffffcd;
+  transition:
+    background 0.25s,
+    color 0.24s,
+    scale 0.44s var(--spring);
+}
+.shell .capture .home-compose .send:disabled {
+  background: #ffffff4f;
+  color: var(--lens-ink);
+}
+.shell .capture .home-compose .send:not(:disabled) {
+  scale: 1.06;
+}
+.shell .capture .home-compose .send:active {
+  scale: 0.9;
+}
+.shell .home-compose .attach-popover {
+  inset: auto auto calc(100% + 12px) 0;
+}
+.shell .week .week-window {
+  overflow: clip;
+  overflow-clip-margin: 7px;
+  margin-top: 5px;
+}
+.shell .week .week-window .week-days {
+  margin-top: 0;
+}
+.shell .week .week-window .week-days .task-dot {
+  background: transparent;
+}
+.shell .day-window .day-entry > .task-row {
+  position: relative;
+}
+.shell .day-list .day-head h1 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+html[data-tone='dark'] .shell .page-today .day-clock .focus-now {
+  background: var(--wet-wash), var(--diffusion);
+  background-color: #03234b45;
+  color: var(--lens-ink);
+}
+html[data-tone='dark'] .day-clock .clock-detail p {
+  text-shadow:
+    0 1px 4px #08275377,
+    0 2px 18px #0e1e4280;
+}
+.clock-face {
+  overflow: clip;
+  overflow-clip-margin: 5px;
+}
+@media (min-width: 861px) {
+  .shell .overview .day-list {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    max-height: max(210px, 100cqh);
+  }
+  .shell .overview .week-slot {
+    grid-column: 1;
+    grid-row: 2/4;
+    z-index: 2;
+    pointer-events: none;
+    position: relative;
+    min-width: 0;
+  }
+  .shell .week-slot .week {
+    position: absolute;
+    top: 0;
+    width: 100%;
+    height: var(--fold);
+    pointer-events: auto;
+    display: flex;
+    flex-direction: column;
+    transition: height 0.48s var(--curve);
+  }
+  .shell .week-slot .week.month-open {
+    height: 100%;
+  }
+  .shell .week-slot .week-window {
+    height: auto;
+    min-height: 0;
+    flex: 1 1 0;
+    overflow: clip;
+  }
+  .shell .week-slot .date-track,
+  .shell .week-slot .date-preview {
+    height: 100%;
+  }
+  .shell .week-slot .week-days {
+    height: 100%;
+    align-items: center;
+    grid-auto-rows: minmax(0, 1fr);
+  }
+  .shell .week-slot .week-days button {
+    height: 100%;
+    min-height: 0;
+    max-height: 46px;
+    width: auto;
+    max-width: 100%;
+  }
+  .shell .overview .agenda {
+    container: agenda / size;
+    min-height: 0;
+    padding-block: 12px;
+    transition:
+      opacity 0.22s 0.18s,
+      translate 0.44s var(--curve) 0.09s,
+      visibility 0s 0.17s;
+  }
+  .agenda-window {
+    height: 100%;
+    align-content: safe center;
+    margin-inline: -12px;
+    padding-inline: 12px;
+  }
+  .shell .overview .agenda .agenda-window section:first-child {
+    padding-top: 0;
+  }
+  .shell .overview .agenda .agenda-window section:last-child {
+    padding-bottom: 0;
+  }
+  .shell .overview:has(.month-open) .agenda {
+    visibility: hidden;
+    opacity: 0;
+    translate: 0 -10px;
+    transition:
+      opacity 0.14s,
+      translate 0.22s,
+      visibility 0s 0.14s;
+  }
+}

@@ -1,0 +1,143 @@
+dialog.field-manager {
+  width: min(95vw, 578px);
+  overflow-wrap: anywhere;
+}
+.field-manager .dialog-body > .line {
+  margin-bottom: 8px;
+}
+.field-manager-help {
+  font-size: 14px;
+  color: var(--muted);
+  margin-bottom: 18px;
+}
+.field-manager-filter,
+.field-manager-row,
+.field-manager-tools {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.field-manager-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(120px, 162px) auto;
+  gap: 8px;
+}
+.field-manager select {
+  font-size: 14px;
+  min-height: 42px;
+}
+.field-manager-form .field-presets {
+  grid-column: 1/-1;
+  grid-row: 2;
+}
+.field-manager-form input,
+.field-manager-edit input {
+  font-size: 14px;
+  min-height: 42px;
+}
+.field-manager-form .primary {
+  grid-column: 3;
+  grid-row: 1;
+  align-self: stretch;
+  flex: none;
+}
+.field-manager-filter {
+  margin: 22px 0 8px;
+  justify-content: space-between;
+}
+.field-manager-filter .searchbox {
+  flex: 1;
+  min-width: 0;
+  max-width: 260px;
+}
+.field-manager-list {
+  max-height: clamp(200px, 46dvh, 470px);
+  overflow-y: auto;
+  padding: 4px;
+  margin: 0 -4px;
+}
+.field-manager-list > p {
+  text-align: center;
+  padding: 24px 0 12px;
+}
+.field-manager-row {
+  border-top: 1px solid var(--line);
+  min-height: 66px;
+  padding: 10px 0;
+  justify-content: space-between;
+}
+.field-manager-row strong {
+  font-weight: 500;
+}
+.field-manager-row > div:first-child {
+  min-width: 0;
+}
+.field-manager-row .meta {
+  gap: 2px 8px;
+  font-size: 12px;
+}
+.field-manager-tools {
+  flex: none;
+}
+.field-manager-tools .subtle {
+  min-height: 34px;
+  padding-inline: 4px;
+  gap: 6px;
+}
+.field-manager-tools .icon:disabled {
+  color: var(--muted);
+  opacity: 0.4;
+}
+.field-manager-edit {
+  padding: 14px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  background: var(--pale);
+  border-radius: 10px;
+  font-size: 14px;
+  margin: 4px 0;
+}
+.field-manager-edit .row {
+  justify-content: flex-end;
+}
+.field-manager-success {
+  color: var(--green);
+  font-size: 13px;
+  margin-top: 10px;
+}
+@media (max-width: 540px) {
+  .field-manager-form {
+    gap: 6px;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .field-manager-form input {
+    grid-column: 1/-1;
+  }
+  .field-manager-form .primary {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .field-manager-form .field-presets {
+    grid-row: 3;
+  }
+  .field-manager-form select {
+    font-size: 13px;
+    padding-inline: 5px;
+  }
+  .field-manager-row {
+    flex-wrap: wrap;
+    gap: 2px;
+  }
+  .field-manager-tools {
+    margin-left: auto;
+    gap: 9px;
+  }
+  .field-manager-form .primary {
+    padding-inline: 10px;
+    gap: 4px;
+  }
+  .field-manager-form input {
+    padding-inline: 8px;
+  }
+}

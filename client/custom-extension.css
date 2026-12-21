@@ -1,0 +1,445 @@
+/* Declarative Custom Extension Workbench (#ext/:id) & Visual Builder */
+
+main.page-ext {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  min-height: 100dvh;
+  background: var(--surface-2);
+}
+
+.ce-page {
+  width: 100%;
+  min-height: 100%;
+}
+
+.ce-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.ce-filter-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ce-view-switch {
+  margin-left: auto;
+  display: inline-flex;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 3px;
+  gap: 2px;
+}
+
+.ce-view-switch button {
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 12.8px;
+  border-radius: 7px;
+  color: var(--muted);
+  gap: 5px;
+}
+
+.ce-view-switch button.active {
+  background: var(--accent-soft-2);
+  color: var(--purple);
+  font-weight: 600;
+}
+
+.ce-loading {
+  display: flex;
+  justify-content: center;
+  padding: 48px;
+}
+
+.ce-table-wrap {
+  padding: 0;
+  overflow-x: auto;
+}
+
+.ce-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+.ce-table th,
+.ce-table td {
+  text-align: left;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+
+.ce-table th {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--surface-2);
+  white-space: nowrap;
+}
+
+.ce-table tbody tr:hover {
+  background: var(--surface-2);
+}
+
+.ce-title-cell {
+  max-width: 300px;
+}
+
+.ce-link {
+  color: var(--purple);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.8px;
+}
+
+.ce-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ce-row-actions button.icon {
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+}
+
+.ce-row-actions button.icon.danger:hover {
+  color: #dc2626;
+  background: #fef2f2;
+}
+
+/* Kanban board */
+.ce-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.ce-board-col {
+  background: var(--fill);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ce-board-col-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 4px;
+  font-size: 13.5px;
+}
+
+.ce-board-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ce-board-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 12px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ce-board-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ce-board-card-top h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.ce-board-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ce-meta-chip {
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--fill);
+  padding: 2px 7px;
+  border-radius: 6px;
+}
+
+.ce-move-btn {
+  align-self: flex-start;
+  font-size: 12px;
+  padding: 4px 8px;
+  min-height: 26px;
+  border-radius: 7px;
+  color: var(--purple);
+  background: var(--fill);
+}
+
+.ce-move-btn:hover {
+  background: var(--accent-soft-2);
+}
+
+/* Card view */
+.ce-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.ce-item-card {
+  padding: 18px 20px;
+}
+
+.ce-kv-list {
+  margin: 12px 0 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 14px;
+}
+
+.ce-kv-row dt {
+  font-size: 11.8px;
+  color: var(--muted);
+}
+
+.ce-kv-row dd {
+  margin: 2px 0 0;
+  font-size: 13.2px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+/* Forms & Visual Schema Builder */
+.ce-form,
+.ce-builder-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ce-field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.ce-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.ce-field.span-2 {
+  grid-column: span 2;
+}
+
+.ce-req {
+  color: #dc2626;
+  font-style: normal;
+}
+
+.ce-toggle-btn {
+  justify-content: flex-start;
+  border: 1px solid var(--line);
+  background: #ffffff;
+  color: var(--muted);
+  min-height: 38px;
+  padding: 0 12px;
+  border-radius: 10px;
+}
+
+.ce-toggle-btn.on {
+  border-color: #b7e4cf;
+  background: #f0fdf4;
+  color: #15803d;
+}
+
+.ce-rating-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 38px;
+}
+
+.ce-star {
+  color: #d1d5db;
+  padding: 4px;
+  min-height: auto;
+}
+
+.ce-star.on {
+  color: #f59e0b;
+}
+
+.ce-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.ce-icon-picker-wrap {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ce-picker-label {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.ce-icon-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ce-icon-opt {
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.ce-icon-opt.selected {
+  border-color: var(--purple);
+  background: var(--accent-soft-2);
+  color: var(--purple);
+}
+
+.ce-checkbox-row {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+.ce-checkbox-row input {
+  width: auto;
+}
+
+.ce-section-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.ce-builder-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ce-builder-field-row {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1.3fr auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.ce-del-field {
+  min-height: 36px;
+  padding: 0 9px;
+  color: #b42318;
+}
+
+/* Chat Extension Blueprint Preview Card */
+.ext-proposal-box {
+  margin: 10px 0;
+  padding: 12px 14px;
+  border-radius: 11px;
+  background: var(--surface-2);
+  border: 1px solid var(--accent-line);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ext-proposal-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ext-proposal-summary {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-2);
+  line-height: 1.5;
+}
+
+.ext-proposal-fields {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.2px;
+  background: var(--surface);
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+}
+
+.ext-proposal-fields th,
+.ext-proposal-fields td {
+  padding: 6px 9px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+
+.ext-proposal-fields th {
+  color: var(--muted);
+  font-weight: 600;
+  background: var(--fill);
+}
+
+@media (max-width: 820px) {
+  .ce-cards-grid,
+  .ce-field-grid {
+    grid-template-columns: 1fr;
+  }
+  .ce-field.span-2 {
+    grid-column: span 1;
+  }
+  .ce-builder-field-row {
+    grid-template-columns: 1fr 1fr;
+  }
+}

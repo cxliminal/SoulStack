@@ -1,0 +1,413 @@
+/* One menu material, whether it is in the native top layer or the workspace. */
+:root {
+  --menu-wash: linear-gradient(133deg, #ffffffd6, #ffffff88 64%, var(--light)), rgb(var(--opal)/0.61);
+  --menu-edge: var(--wet-edge), inset 0 0 1px 1px #fff8, 0 18px 40px -14px rgb(var(--tint)/0.22);
+}
+:where(.shell, .soul-subpage) select:not([multiple], [size]) {
+  min-width: 0;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-radius: 13px;
+}
+/* Native selects preserve typeahead, listbox semantics and long option lists. */
+@supports (appearance: base-select) {
+  :where(.shell, .soul-subpage) select:not([multiple], [size]),
+  :where(.shell, .soul-subpage) select:not([multiple], [size])::picker(select) {
+    appearance: base-select;
+    justify-content: space-between;
+  }
+  :where(.shell, .soul-subpage) select::picker-icon {
+    content: '';
+    display: inline-block;
+    flex: none;
+    align-self: center;
+    margin: 0 3px 3px auto;
+    width: 7px;
+    height: 7px;
+    border: solid currentColor;
+    border-width: 0 1.65px 1.65px 0;
+    rotate: 45deg;
+    opacity: 0.72;
+    transition:
+      rotate 0.36s var(--spring),
+      translate 0.3s var(--curve);
+  }
+  :where(.shell, .soul-subpage) select:open::picker-icon {
+    rotate: 225deg;
+    translate: 0 3px;
+  }
+  :where(.shell, .soul-subpage) select::picker(select) {
+    border: 1px solid #ffffffc9;
+    border-radius: 20px;
+    padding: 6px;
+    background: var(--menu-wash);
+    box-shadow: var(--menu-edge);
+    -webkit-backdrop-filter: blur(25px) saturate(140%);
+    backdrop-filter: blur(25px) saturate(140%);
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 440;
+    max-height: min(370px, 50dvh);
+    max-width: min(490px, 93vw);
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    margin-block: 5px;
+  }
+  :where(.shell, .soul-subpage) select:open::picker(select) {
+    animation: menu-arrive 0.26s var(--curve);
+  }
+  :where(.shell, .soul-subpage) select:not([multiple], [size]) option {
+    color: var(--ink);
+    line-height: 1.42;
+    padding: 9px 12px;
+    cursor: pointer;
+    min-height: 36px;
+    background: none;
+    border-radius: 14px;
+    gap: 12px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    transition: background-color 0.18s;
+  }
+  :where(.shell, .soul-subpage) select option::checkmark {
+    order: 1;
+    margin-left: auto;
+    flex: none;
+    content: '';
+    display: inline-block;
+    rotate: 42deg;
+    width: 6px;
+    height: 11px;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+  }
+  :where(.shell, .soul-subpage) select:not([multiple], [size]) option:checked {
+    font-weight: 610;
+    color: var(--accent);
+    background: var(--soft);
+  }
+  :where(.shell, .soul-subpage) select:not([multiple], [size]) option:is(:hover, :focus-visible) {
+    background-color: rgb(var(--tint) / 0.09);
+    outline: 0;
+  }
+  :where(.shell, .soul-subpage) select:not([multiple], [size]) option:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+}
+@media (pointer: coarse) {
+  body
+    .soul-subpage
+    .soul-page-card
+    :is(form.form, .editor)
+    :is(
+      input:not([type='range'], [type='radio'], [type='checkbox'], [type='color'], [type='file']),
+      select,
+      textarea
+    ):focus {
+    font-size: 16px;
+  }
+}
+:where(.shell, .soul-subpage) :is(input[type='checkbox'], input[type='radio']) {
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+@media not (forced-colors: active) {
+  :is(.shell .soul-page-content, .shell .inspector-card, .shell .work-sheet, .soul-subpage .soul-page-card)
+    input:is([type='checkbox'], [type='radio']):not([role='switch']) {
+    appearance: none;
+    display: inline-grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    min-height: 18px;
+    min-width: 18px;
+    padding: 0;
+    flex: none;
+    vertical-align: middle;
+    margin: 0 3px 0 0;
+    background: linear-gradient(147deg, #ffffffc7, #ffffff75);
+    border: 1px solid var(--accent-line-strong);
+    border-radius: 6px;
+    box-shadow: var(--float);
+    transition:
+      scale 0.36s var(--spring),
+      background-color 0.18s ease,
+      border-color 0.2s;
+  }
+  :is(.shell .soul-page-content, .shell .inspector-card, .shell .work-sheet, .soul-subpage .soul-page-card)
+    input[type='radio'] {
+    border-radius: 50%;
+  }
+  :is(.shell .soul-page-content, .shell .inspector-card, .shell .work-sheet, .soul-subpage .soul-page-card)
+    input:is([type='checkbox'], [type='radio']):not([role='switch'])::after {
+    content: '';
+    width: 6px;
+    height: 10px;
+    translate: 0 -1px;
+    border: solid white;
+    border-width: 0 2px 2px 0;
+    rotate: 42deg;
+    scale: 0;
+    transition: scale 0.34s var(--spring);
+  }
+  :is(.shell .soul-page-content, .shell .inspector-card, .shell .work-sheet, .soul-subpage .soul-page-card)
+    input[type='radio']:not([role='switch'])::after {
+    width: 8px;
+    height: 8px;
+    border: 0;
+    border-radius: 50%;
+    translate: 0;
+    background: white;
+  }
+  :is(.shell .soul-page-content, .shell .inspector-card, .shell .work-sheet, .soul-subpage .soul-page-card)
+    input:is([type='checkbox'], [type='radio']):not([role='switch']):checked {
+    background: linear-gradient(140deg, var(--accent-2), var(--accent));
+    border-color: transparent;
+  }
+  :is(.shell .soul-page-content, .shell .inspector-card, .shell .work-sheet, .soul-subpage .soul-page-card)
+    input:is([type='checkbox'], [type='radio']):checked:not([role='switch'])::after {
+    scale: 1;
+  }
+  :is(.shell .soul-page-content, .shell .inspector-card, .shell .work-sheet, .soul-subpage .soul-page-card)
+    input:is([type='checkbox'], [type='radio']):active {
+    scale: 0.9;
+  }
+  :is(.shell, .soul-subpage) input:is([type='checkbox'], [type='radio']):disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  body :is(.shell, .soul-subpage) input:is([type='checkbox'], [type='radio']):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+}
+body :is(.ctx-menu, .ctx-menu .ctx-submenu, .attach-popover, .dbs-dropdown-menu),
+body .shell .attach-popover {
+  border: 1px solid #ffffffbd;
+  border-radius: min(22px, var(--pane));
+  box-shadow: var(--menu-edge);
+  background: var(--menu-wash);
+  color: var(--ink);
+  -webkit-backdrop-filter: blur(26px) saturate(145%);
+  backdrop-filter: blur(26px) saturate(145%);
+}
+body :is(.ctx-menu, .ctx-menu .ctx-submenu, .attach-popover) {
+  padding: 7px;
+}
+body .ctx-menu .ctx-item,
+body .soul-subpage .attach-popover button {
+  padding: 9px 11px;
+  border-radius: 14px;
+  min-height: 36px;
+  transition:
+    background-color 0.18s,
+    color 0.19s,
+    scale 0.36s var(--spring);
+}
+.ctx-item .ctx-item-hint {
+  max-width: 92px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ctx-menu .ctx-item:not(.danger):is(:hover, .is-open, :focus-visible),
+body .soul-subpage .attach-popover button:hover {
+  color: var(--deep);
+  background: var(--soft);
+}
+.ctx-menu .ctx-item .ctx-item-main svg {
+  transition: scale 0.45s var(--spring);
+}
+.ctx-menu .ctx-item:not(:disabled):hover .ctx-item-main svg {
+  scale: 1.1;
+}
+.ctx-menu .ctx-item:active:not(:disabled) {
+  scale: 0.975;
+}
+.ctx-menu .ctx-menu-header {
+  padding: 8px 12px 10px;
+}
+.soul-subpage .person-field-picker {
+  border: var(--rim);
+  border-radius: 20px;
+  padding: 14px;
+  background: var(--milk);
+}
+.soul-subpage .person-field-options button {
+  border-radius: 13px;
+  padding: 9px 11px;
+}
+.soul-subpage .person-field-options button:hover {
+  background: #fffa;
+  color: var(--deep);
+}
+.soul-subpage .person-field-options {
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+@media (prefers-reduced-motion: no-preference) {
+  body :is(.ctx-menu, .ctx-menu .ctx-submenu, .attach-popover, .dbs-dropdown-menu) {
+    transform-origin: 12% 0;
+    animation: menu-arrive 0.3s var(--curve);
+  }
+  body .ctx-menu .ctx-submenu.flip-left {
+    transform-origin: 88% 0;
+  }
+}
+body .ctx-menu {
+  width: max-content;
+  min-width: min(240px, calc(100vw - 20px));
+  max-width: min(283px, calc(100vw - 20px));
+  max-height: calc(100dvh - 20px);
+}
+body .ctx-menu .ctx-item-wrap,
+body .ctx-menu .ctx-menu-header {
+  flex: none;
+}
+body .ctx-menu .ctx-submenu {
+  left: calc(100% + 3px);
+  max-height: min(460px, calc(100dvh - 20px));
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+body .ctx-menu .ctx-submenu.flip-left {
+  left: auto;
+  right: calc(100% + 3px);
+}
+body .ctx-menu .ctx-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+body .ctx-menu[data-drill='true'] {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+body .ctx-menu[data-drill='true'] .ctx-item {
+  min-height: 40px;
+}
+body .ctx-menu[data-nested='true'] {
+  width: min(280px, calc(100vw - 20px));
+}
+body .ctx-menu[data-nested='true'] > .ctx-sep,
+body .ctx-menu[data-nested='true'] > .ctx-item-wrap:not(:has(.ctx-submenu)),
+body .ctx-menu[data-nested='true'] > .ctx-item-wrap > .ctx-item {
+  display: none;
+}
+body .ctx-menu[data-nested='true'] .ctx-submenu {
+  position: relative;
+  inset: auto;
+  min-width: 0;
+  width: 100%;
+  max-height: none;
+  max-width: none;
+  background: none;
+  border: none;
+  box-shadow: none;
+  border-radius: 13px;
+  padding: 0;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+body .ctx-menu .ctx-return {
+  justify-content: flex-start;
+  gap: 8px;
+  color: var(--deep);
+  background: none;
+  font-size: 14px;
+}
+body .ctx-menu .ctx-return:hover {
+  background: var(--soft);
+  border-radius: 16px;
+}
+/* Long option labels must not push neighbouring controls outside the form. */
+@supports (appearance: base-select) {
+  :where(.shell, .soul-subpage) select:not([multiple], [size]) {
+    display: block;
+    position: relative;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    padding-inline-end: 29px;
+  }
+  :where(.shell, .soul-subpage) select::picker-icon {
+    position: absolute;
+    inset-inline-end: 10px;
+    top: calc(50% - 6px);
+  }
+}
+body :is(main, .shell, .soul-subpage) .sliding-tabs > button {
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+}
+body
+  :is(.shell, .soul-subpage)
+  :is(main, .work-sheet, .soul-page-content, .soul-page-shell)
+  .sliding-tabs
+  > button[aria-selected='true'],
+body
+  :is(.shell, .soul-subpage)
+  :is(main, .work-sheet, .soul-page-content, .soul-page-shell)
+  .sliding-tabs
+  > button[aria-pressed='true'] {
+  background: none;
+  box-shadow: none;
+  color: var(--deep);
+  border-color: transparent;
+}
+.sliding-tabs > button .liquid-selection {
+  box-shadow: var(--float);
+  border: 1px solid #ffffffb0;
+}
+.sliding-tabs > button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+/* A file chooser can be launched from a scrolled editor, a conversation
+   or the fixed quick-entry bar. Keep its two targets equally reachable. */
+body :is(.shell, .soul-subpage, .attachment-picker) .attachment-picker .attach-popover[popover],
+body .attachment-picker .attach-popover[popover] {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  transform-origin: var(--picker-origin);
+  width: min(292px, calc(100vw - 24px));
+  padding: 9px;
+  background: var(--menu-wash);
+  box-shadow: var(--menu-edge);
+  border: 1px solid #ffffffc2;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+body .attachment-picker .attach-popover[popover] button {
+  padding: 11px 12px;
+  min-height: 44px;
+  border-radius: 14px;
+  background: none;
+  color: var(--ink);
+  font-size: 14px;
+  box-shadow: none;
+}
+body .attachment-picker .attach-popover[popover] button:is(:focus-visible, :hover) {
+  color: var(--deep);
+  background: var(--soft);
+}
+body .attachment-picker .attach-popover[popover] button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+body .attachment-picker .attach-popover[popover] button svg {
+  color: var(--accent);
+}
+body .attachment-picker .attach-popover[popover] > div {
+  margin-top: 6px;
+  padding: 10px 12px 6px;
+  color: var(--muted);
+  line-height: 1.6;
+  border-top: 1px solid var(--line);
+}

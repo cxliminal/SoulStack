@@ -1,0 +1,112 @@
+.recurrence {
+  display: grid;
+  grid-column: 1/-1;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.repeat-toolbar,
+.repeat-mark,
+.repeat-history li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.repeat-toolbar {
+  border-top: 1px solid var(--line);
+  padding-top: 15px;
+  justify-content: space-between;
+}
+.repeat-toolbar .repeat-mark {
+  color: var(--deep);
+  font-weight: 500;
+  font-size: 14px;
+}
+.repeat-scope {
+  display: flex;
+  background: var(--pale);
+  padding: 3px;
+  border-radius: 9px;
+}
+.editor .repeat-scope label {
+  cursor: pointer;
+  border-radius: 7px;
+  padding: 6px 12px;
+  position: relative;
+}
+.editor .repeat-scope input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  min-height: 0;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.repeat-scope label:has(:checked) {
+  background: var(--surface);
+  box-shadow: 0 1px 4px #3735631f;
+  color: var(--deep);
+}
+.repeat-scope label:has(:focus-visible) {
+  outline: 3px solid var(--accent-line-strong);
+}
+.repeat-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px;
+}
+.repeat-preview,
+.repeat-history ul {
+  border-radius: 10px;
+  padding: 10px 13px;
+  background: var(--pale);
+}
+.repeat-preview time {
+  color: var(--deep);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.repeat-preview p + p {
+  margin-top: 3px;
+}
+.repeat-history ul {
+  margin: 8px 0 0;
+  list-style: none;
+  max-height: 215px;
+  overflow-y: auto;
+  padding-block: 2px;
+  font-variant-numeric: tabular-nums;
+}
+.repeat-history li {
+  padding: 9px 0;
+}
+.repeat-history li + li {
+  border-top: 1px solid var(--line);
+}
+.repeat-history li > span:first-child {
+  min-width: 130px;
+  color: var(--ink);
+}
+.repeat-history li[aria-current] > span:first-child {
+  color: var(--deep);
+  font-weight: 500;
+}
+.repeat-delete {
+  color: var(--muted);
+  font-size: 13px;
+}
+@media (max-width: 720px) {
+  .repeat-fields {
+    gap: 10px;
+    grid-template-columns: minmax(0, 3fr) minmax(90px, 2fr);
+  }
+  .repeat-fields label:only-child {
+    grid-column: 1/-1;
+  }
+  .repeat-scope {
+    margin-left: auto;
+  }
+}

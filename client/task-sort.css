@@ -1,0 +1,259 @@
+.shell .task-sort-tools {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 9px;
+}
+.shell .task-sort-trigger {
+  flex: none;
+  white-space: nowrap;
+  min-height: 39px;
+  gap: 5px;
+  padding: 6px 13px;
+  color: var(--lens-ink);
+  background: var(--white-drop);
+  border: 1px solid var(--lens-line);
+  border-radius: 22px;
+  font-size: 13px;
+  font-weight: 560;
+}
+.shell .project-task-tools {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  margin-left: auto;
+}
+.shell .task-sort-trigger:is(:hover, [data-sorted], [aria-expanded='true']) {
+  color: var(--deep);
+  background: var(--lit);
+  border-color: var(--accent-line-strong);
+}
+.shell .task-sort-trigger small {
+  min-width: 18px;
+  padding: 0 4px;
+  border-radius: 10px;
+  background: var(--deep);
+  color: white;
+  text-align: center;
+  line-height: 18px;
+}
+.task-sort-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: min(426px, calc(100vw - 24px));
+  padding: 13px 16px 10px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: linear-gradient(145deg, #fffffff7, #f4faffed);
+  border: var(--rim);
+  border-radius: 24px;
+  box-shadow:
+    var(--wet-edge),
+    0 18px 50px #14284826;
+  backdrop-filter: var(--glass);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.task-sort-menu :is(.ts-head, .ts-bottom, .ts-caption, .ts-manual, .ts-saved-row, form, .ts-finished) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.task-sort-menu button {
+  min-height: 30px;
+  border-radius: 10px;
+  padding: 4px 7px;
+  white-space: nowrap;
+  gap: 4px;
+  font-weight: 540;
+}
+.task-sort-menu button:hover:not(:disabled),
+.ts-add:hover {
+  color: var(--deep);
+  background: var(--soft);
+}
+.ts-head strong {
+  font-size: 16px;
+  margin-right: auto;
+}
+.ts-head button:first-of-type,
+.ts-saved button:not([aria-pressed]) {
+  font-size: 12px;
+  color: var(--deep);
+}
+.ts-presets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 12px 0;
+}
+.ts-presets button {
+  background: #edf3f9;
+  border: 1px solid var(--line);
+  padding: 7px 2px;
+}
+.task-sort-menu button[aria-pressed='true'] {
+  background: var(--lit);
+  color: var(--deep);
+  box-shadow: inset 0 0 0 1px var(--accent-line-strong);
+}
+.ts-caption,
+.ts-bottom {
+  justify-content: space-between;
+}
+.task-sort-menu p,
+.ts-caption span,
+.ts-bottom span,
+.ts-manual {
+  font-size: 12px;
+  color: var(--muted);
+}
+.task-sort-menu p {
+  margin-top: 6px;
+}
+.ts-rules {
+  display: grid;
+  gap: 7px;
+  list-style: none;
+  padding: 0;
+  margin: 9px 0;
+}
+.ts-rules li {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 18px minmax(0, 1.25fr) minmax(0, 1fr) repeat(3, 30px);
+  gap: 4px;
+}
+.ts-rules small {
+  text-align: center;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.task-sort-menu :is(select, input:not([type='checkbox'])) {
+  min-height: 34px;
+  padding: 5px 7px;
+  font-size: 13px;
+}
+.ts-rules button:disabled {
+  opacity: 0.3;
+}
+.ts-add {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 7px;
+  border-radius: 11px;
+  color: var(--deep);
+  background: #ffffff80;
+  border: 1px dashed var(--accent-line-strong);
+}
+.ts-add:focus-within {
+  outline: 2px solid var(--deep);
+}
+.ts-add select {
+  opacity: 0;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.ts-finished {
+  margin: 10px 0;
+  min-height: 26px;
+  cursor: pointer;
+}
+.ts-finished input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--deep);
+}
+.ts-saved {
+  border-top: 1px solid var(--line);
+  padding: 6px 0;
+}
+.ts-saved-row,
+.ts-saved form {
+  margin-top: 4px;
+}
+.ts-saved-row button:first-child {
+  flex: 1;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  justify-content: flex-start;
+}
+.ts-bottom {
+  border-top: 1px solid var(--line);
+  padding-top: 9px;
+  margin-top: 6px;
+}
+.ts-bottom button,
+.ts-bottom button:hover:not(:disabled) {
+  padding: 6px 18px;
+  border-radius: 18px;
+  background: var(--deep);
+  color: white;
+}
+@media (min-width: 841px) and (max-width: 940px) {
+  .shell main .task-layout .view-switcher button:not(.active) span {
+    display: none;
+  }
+}
+@media (max-width: 680px) {
+  .shell .task-sort-trigger {
+    min-height: 35px;
+    padding: 5px 10px;
+  }
+}
+@media (max-width: 438px) {
+  .shell .project-task-tools .outline {
+    min-width: 35px;
+    min-height: 35px;
+    padding: 6px;
+  }
+  .shell .project-task-tools .outline span {
+    display: none;
+  }
+}
+@media (max-width: 365px) {
+  .shell .project-actions.task-panel > .subhead h2 svg {
+    display: none;
+  }
+  .shell .project-task-tools .task-sort-trigger {
+    padding-inline: 7px;
+  }
+  .shell .project-actions.task-panel .view-switcher button {
+    padding-inline: 1px;
+    font-size: 11px;
+  }
+}
+@media (max-width: 410px) {
+  .task-sort-menu {
+    padding-inline: 10px;
+  }
+  .ts-presets button {
+    font-size: 12px;
+  }
+  .ts-rules li {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) repeat(3, 28px);
+    gap: 2px;
+  }
+  .ts-rules small {
+    display: none;
+  }
+  .ts-rules li select {
+    font-size: 12px;
+    padding-inline: 2px;
+  }
+  .ts-bottom button {
+    padding-inline: 12px;
+  }
+}

@@ -1,0 +1,36 @@
+.note-choices {
+  position: fixed;
+  z-index: 98;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 6px;
+  border: 1px solid #fff;
+  border-radius: 16px;
+  background: #f6faff;
+  box-shadow: 0 8px 32px #132c5136;
+  color: #183450;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.note-choices button {
+  padding: 8px 11px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  gap: 10px;
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  border-radius: 10px;
+  flex: none;
+}
+.note-choices button span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.note-choices button:hover,
+.note-choices [aria-selected='true'] {
+  background: #e0edff;
+  color: #1062c8;
+}

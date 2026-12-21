@@ -1,0 +1,269 @@
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes unfold {
+    from {
+      opacity: 0;
+      translate: 0 29px;
+      scale: 0.956;
+    }
+    60% {
+      opacity: 1;
+    }
+    to {
+      translate: 0 0;
+      scale: 1;
+    }
+  }
+  @keyframes dock-in {
+    from {
+      opacity: 0.1;
+      translate: 0 -26px;
+      scale: 0.92;
+    }
+    55% {
+      opacity: 1;
+    }
+    to {
+      translate: 0 0;
+      scale: 1;
+    }
+  }
+  @keyframes reveal {
+    from {
+      opacity: 0;
+      translate: 0 14px;
+      filter: blur(4px);
+    }
+    72% {
+      opacity: 1;
+      filter: blur(0);
+    }
+    to {
+      translate: 0 0;
+    }
+  }
+  @keyframes surface-in {
+    from {
+      opacity: 0;
+      translate: 0 16px;
+    }
+    to {
+      opacity: 1;
+      translate: 0 0;
+    }
+  }
+  @keyframes bob-in {
+    from {
+      opacity: 0;
+      scale: 0.64;
+      translate: 0 13px;
+    }
+    45% {
+      opacity: 1;
+    }
+    to {
+      scale: 1;
+      translate: 0 0;
+    }
+  }
+  @keyframes float-in {
+    from {
+      opacity: 0;
+      scale: 0.57;
+    }
+    to {
+      scale: 1;
+      opacity: 1;
+    }
+  }
+  @keyframes open-library {
+    from {
+      opacity: 0;
+      scale: 0.36;
+    }
+    to {
+      opacity: 1;
+      scale: 1;
+    }
+  }
+  @keyframes backdrop-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  .shell .workbar :is(.wordmark, .work-tools .lens) {
+    animation: surface-in 0.64s var(--curve) backwards;
+  }
+  .shell .workbar .dock {
+    animation: dock-in 0.78s var(--curve) backwards;
+  }
+  .shell .clock-detail p {
+    animation: reveal 0.56s var(--curve) 0.13s backwards;
+  }
+  .shell .clock-detail .focus-now {
+    animation: bob-in 0.75s var(--spring) 0.24s backwards;
+  }
+  .shell .overview .day-list,
+  .shell .page-today .overview .week,
+  .shell .page-today .overview .agenda,
+  .shell .capture .home-compose {
+    animation: unfold 0.75s var(--curve) backwards;
+  }
+  .shell .overview .day-list {
+    animation-delay: 0.045s;
+  }
+  .shell .page-today .overview .week {
+    animation-delay: 0.105s;
+  }
+  .shell .page-today .overview .agenda {
+    animation-delay: 0.16s;
+  }
+  .shell .capture .home-compose {
+    animation-delay: 0.22s;
+  }
+  .shell .overview .agenda section,
+  .shell .day-list .day-items {
+    animation: none;
+  }
+  .shell .day-list .day-entry > .task-row {
+    animation: surface-in 0.48s var(--curve) calc(65ms + var(--order, 0) * 43ms) backwards;
+  }
+  .shell .day-head h1,
+  .shell .day-off {
+    animation: reveal 0.46s var(--curve) backwards;
+  }
+  .shell .day-head .day-count {
+    animation: bob-in 0.6s var(--spring) backwards;
+  }
+  @keyframes check-stroke {
+    from {
+      stroke-dashoffset: 25;
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+  @keyframes check-ring {
+    from {
+      scale: 0.85;
+      opacity: 0.82;
+    }
+    to {
+      scale: 1.85;
+      opacity: 0;
+    }
+  }
+  .shell .day-entry .completed[inert] .check svg {
+    animation: none;
+  }
+  .shell .day-entry .completed[inert] .check path {
+    stroke-dasharray: 25;
+    animation: check-stroke 0.15s ease-out both;
+  }
+  .shell .day-entry .completed[inert] .check::before {
+    content: '';
+    position: absolute;
+    inset: -2px;
+    border: 1.5px solid #81f7d2;
+    border-radius: 50%;
+    animation: check-ring 0.25s ease-out both;
+  }
+  .shell .week-days button[aria-pressed='true'] b {
+    animation: none;
+  }
+  .shell main:not(.page-today, .page-chat)::before,
+  .shell .chat-layout .chat-page,
+  .shell .thread-pane {
+    animation: surface-in 0.52s var(--curve) backwards;
+  }
+  .shell main:not(.page-today, .page-chat) > :not(.soul-page-shell) {
+    animation: surface-in 0.43s var(--curve) backwards;
+  }
+  .shell .soul-page-header-inner,
+  .shell .soul-page-content {
+    animation: surface-in 0.47s var(--curve) backwards;
+  }
+  .shell .app-library {
+    transform-origin: calc(50% + var(--launch-x, 0px)) calc(50% + var(--launch-y, 0px));
+  }
+  .shell .app-library:popover-open {
+    animation: open-library 0.66s var(--spring);
+  }
+  .shell .app-library:popover-open::backdrop {
+    animation: backdrop-in 0.33s ease-out;
+  }
+  .app-library:popover-open .launch-item {
+    animation: bob-in 0.61s var(--spring) calc(0.056s + var(--order) * 13ms) backwards;
+  }
+  .shell .appearance-panel:popover-open {
+    animation: float-in 0.55s var(--spring);
+  }
+  /* Native popovers leave the top layer after fading out. Let clicks
+     reach the workspace as soon as the popover is dismissed. */
+  @supports (transition-behavior: allow-discrete) {
+    .shell :is(.app-library, .appearance-panel):not(:popover-open) {
+      pointer-events: none;
+      opacity: 0;
+      scale: 0.79;
+      transition:
+        opacity 0.17s ease-in,
+        scale 0.22s cubic-bezier(0.32, 0, 0.68, 1),
+        overlay 0.22s allow-discrete,
+        display 0.22s allow-discrete;
+    }
+    .shell .app-library:not(:popover-open)::backdrop {
+      pointer-events: none;
+      opacity: 0;
+      transition:
+        opacity 0.18s ease-out,
+        overlay 0.18s allow-discrete,
+        display 0.18s allow-discrete;
+    }
+  }
+  .shell .dock .port svg,
+  .shell .overview .icon svg,
+  .shell .primary svg,
+  .shell .outline svg,
+  .shell .quick svg {
+    transition: transform 0.56s var(--spring);
+  }
+  .shell .icon:hover svg,
+  .shell .primary:hover svg,
+  .shell .outline:hover svg,
+  .shell .quick .icon:hover svg {
+    transform: scale(1.13);
+  }
+  .shell .week-arrows button:first-of-type:hover svg {
+    transform: translateX(-2px);
+  }
+  .shell .week-arrows button:last-child:hover svg {
+    transform: translateX(2px);
+  }
+  .shell .day-head .subtle svg {
+    transition: translate 0.4s var(--spring);
+  }
+  .shell .day-head .subtle:hover svg {
+    translate: 3px 0;
+  }
+  .shell
+    :is(
+      .launch-item,
+      .icon,
+      .primary,
+      .outline,
+      .focus-now,
+      .check,
+      .send,
+      .attach-trigger,
+      .library-toggle
+    ):not(:disabled):active {
+    scale: 0.94;
+  }
+  @media (max-width: 860px) {
+    .shell .workbar .dock {
+      animation-name: unfold;
+    }
+  }
+}

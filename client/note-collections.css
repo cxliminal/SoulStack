@@ -1,0 +1,239 @@
+.nt-dialog:has(.nc-dialog) {
+  width: min(990px, calc(100% - 32px));
+}
+.nt-dialog .nc-dialog {
+  font-size: 14px;
+  color: var(--nt-tone);
+}
+.nc-dialog :is(p, h3) {
+  margin: 0;
+}
+.nc-dialog :is(p, small) {
+  font-size: 13px;
+  color: #506478;
+}
+.nc-dialog [role='alert'] {
+  position: sticky;
+  top: 0;
+  padding: 8px;
+  background: #fff3ed;
+  color: #aa3717;
+  z-index: 2;
+}
+.nc-dialog details {
+  padding: 9px 12px;
+  background: #e9f0f588;
+  border-radius: 12px;
+}
+.nc-dialog summary {
+  cursor: pointer;
+  font-weight: 550;
+}
+.nc-dialog details[open] > * + * {
+  margin-top: 10px;
+}
+.nc-flex {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.nc-flex > label:has(select, input:not([type='checkbox'])),
+.nc-dialog .nc-flex > :is(select, input:not([type='checkbox'])) {
+  flex: 1 1 145px;
+  min-width: 0;
+  max-width: 100%;
+}
+.nc-dialog .nc-flex > :is(select, input:not([type='checkbox'])) {
+  margin-top: 0;
+  width: auto;
+}
+.nc-dialog :is(select, input:not([type='checkbox']), textarea) {
+  max-width: 100%;
+  font: inherit;
+  color: inherit;
+  padding: 7px 10px;
+  min-height: 36px;
+  border: 1px solid var(--nt-rule);
+  border-radius: 9px;
+  background: #fff;
+}
+.nc-dialog textarea {
+  width: 100%;
+  resize: vertical;
+}
+.nc-fields,
+.nc-review,
+.nc-groups,
+.nc-list,
+.nc-embed {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.nc-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  align-items: start;
+}
+.nc-fields > div {
+  min-width: 0;
+}
+.nc-footer {
+  position: sticky;
+  bottom: 0;
+  justify-content: flex-end;
+  padding: 10px 0;
+  background: #fcfdff;
+}
+.nc-review {
+  border: 1px solid var(--nt-rule);
+  border-radius: 14px;
+  padding: 16px;
+  background: #fff;
+}
+.nc-review h3 button {
+  font-size: 19px;
+  font-weight: 600;
+  text-align: left;
+}
+.nc-picker {
+  max-height: 25vh;
+  overflow: auto;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.nc-board,
+.nc-table {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.nc-board {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(210px, 1fr);
+  min-height: 210px;
+  gap: 10px;
+}
+.nc-board > section,
+.nc-groups > section {
+  border-radius: 12px;
+  min-width: 0;
+}
+.nc-board > section {
+  padding: 10px;
+  background: #eaf0f7;
+}
+.nc-dialog h3 {
+  font-size: 14px;
+  margin-bottom: 7px;
+}
+.nc-calendar {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+.nc-calendar strong {
+  text-align: center;
+}
+.nc-calendar section {
+  padding: 6px;
+  min-height: 68px;
+  border: 1px solid var(--nt-rule);
+  border-radius: 8px;
+  background: #fff;
+}
+.nc-calendar button {
+  display: block;
+  width: 100%;
+  text-align: start;
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: #d9f1e9;
+  color: #07503f;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nc-calendar section.nc-today {
+  border-color: var(--nt-blue);
+  font-weight: 600;
+}
+.nc-calendar .nc-out {
+  opacity: 0.52;
+}
+.nc-gallery {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr));
+}
+.nc-dialog article {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--nt-rule);
+  border-radius: 12px;
+  background: white;
+}
+.nc-dialog article[draggable='true'] {
+  cursor: grab;
+}
+.nc-dialog article :is(p, small) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+}
+.nc-dialog .nc-title {
+  font-weight: 600;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.nc-table table {
+  border-collapse: collapse;
+  font-size: 13px;
+  width: 100%;
+}
+.nc-table :is(th, td) {
+  text-align: start;
+  border-bottom: 1px solid var(--nt-rule);
+  padding: 6px 8px;
+  min-width: 90px;
+  max-width: 225px;
+}
+.nc-table th {
+  background: #eef4f9;
+}
+.nc-table button {
+  display: block;
+  text-align: start;
+  width: 100%;
+  min-height: 32px;
+  max-height: 92px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.nc-table button:hover,
+.nc-title:hover,
+.nc-embed button:hover,
+.nc-embed a:hover {
+  color: var(--nt-blue);
+  text-decoration: underline;
+}
+.nc-embed {
+  margin: 12px 0 2px;
+  padding-top: 10px;
+  border-top: 1px solid #748a9733;
+  font-size: 13px;
+}
+.nc-embed a,
+.nc-embed button {
+  text-align: start;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+.nc-embed button {
+  font-weight: 650;
+}

@@ -1,0 +1,133 @@
+.person-fields {
+  margin-top: 22px;
+}
+.person-fields-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  color: var(--ink-2);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.person-fields-editor > .line,
+.person-field-row .line {
+  font-weight: 500;
+  min-height: 30px;
+}
+.person-fields-editor > .line button {
+  min-height: 32px;
+}
+.person-fields .searchbox,
+.person-fields-editor .searchbox {
+  min-height: 36px;
+  font-size: 13px;
+}
+.person-fields-editor .searchbox input {
+  min-height: 23px;
+  font-size: 13px;
+}
+.person-fields-body {
+  overflow-y: auto;
+  max-height: 55dvh;
+  padding: 3px;
+  scroll-padding-block: 12px;
+}
+.person-fields-editor .person-fields-body {
+  max-height: clamp(245px, 52dvh, 475px);
+}
+.person-fields-editor .person-fields-body:has(.contact-date) {
+  max-height: clamp(340px, 58dvh, 540px);
+}
+.inline-field-config {
+  display: grid;
+  gap: 7px;
+  margin-top: 8px;
+}
+.inline-field-config > label:first-child {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.inline-field-config > label:first-child select {
+  margin: 0;
+  min-height: 36px;
+  flex: 1;
+  padding-block: 5px;
+}
+.person-field-value {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+  padding: 9px 0;
+}
+.person-field-value + .person-field-value {
+  border-top: 1px solid var(--line);
+}
+.person-field-value p {
+  white-space: pre-wrap;
+  margin-top: 3px;
+}
+.person-field-row + .person-field-row {
+  margin-top: 6px;
+}
+.person-field-row textarea {
+  min-height: 62px;
+  margin-top: 2px;
+}
+.person-field-picker {
+  background: var(--pale);
+  padding: 10px;
+  border-radius: 11px;
+}
+.person-field-picker > .row {
+  gap: 5px;
+}
+.person-field-picker p {
+  margin-top: 7px;
+}
+.person-field-options {
+  max-height: min(24dvh, 186px);
+  overflow-y: auto;
+  padding: 3px;
+  margin: 4px -3px -3px;
+}
+.person-field-options:empty {
+  display: none;
+}
+.person-field-options button {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  padding: 8px;
+  gap: 9px;
+  border-radius: 7px;
+  min-height: 37px;
+}
+.person-field-options button.link {
+  justify-content: flex-start;
+  gap: 5px;
+}
+.person-field-options button:hover {
+  background: var(--soft);
+}
+.person-field-options small {
+  flex: none;
+}
+dialog:has(.person-fields-editor) {
+  scroll-padding-bottom: 80px;
+}
+.editor:has(.person-fields-editor) > .actions {
+  position: sticky;
+  bottom: 0;
+  background: var(--surface);
+  box-shadow: 0 -8px 14px #ffffffed;
+  padding-block: 12px;
+  margin-bottom: -12px;
+}
+@media (max-width: 470px) {
+  .person-field-picker input {
+    font-size: 13px;
+    padding-inline: 8px;
+  }
+}

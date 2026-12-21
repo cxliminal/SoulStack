@@ -1,0 +1,757 @@
+/* Collections. The sidebar, controls and scrollable list are separate
+   surfaces so the filter selection remains in view with long datasets. */
+.shell main:is(.page-projects, .page-tasks):not(.page-today, .page-chat) {
+  padding: 0;
+  max-width: 1340px;
+  width: min(100% - 2 * var(--inset), 1340px);
+}
+.shell main:is(.page-projects, .page-tasks):not(.page-today, .page-chat)::before {
+  display: none;
+}
+.collection-layout {
+  display: grid;
+  grid-template-columns: clamp(244px, 20vw, 281px) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(18px, 1.6vw, 27px);
+}
+.shell :is(.collection-nav, .collection-panel, .frost-sheet) {
+  border-radius: var(--pane);
+  min-width: 0;
+}
+.shell .collection-nav {
+  padding: 22px 18px;
+  position: sticky;
+  top: calc(var(--bar) + 5px);
+  max-height: max(480px, var(--work-height));
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--lens-line) transparent;
+}
+.shell .collection-panel {
+  padding: 23px 25px;
+  min-height: var(--work-height);
+}
+.shell .collection-panel.lens {
+  display: flex;
+  flex-direction: column;
+  height: max(480px, var(--work-height));
+}
+.shell .frost-sheet {
+  background: var(--frost), var(--diffusion);
+  color: var(--ink);
+  border: var(--rim);
+  -webkit-backdrop-filter: var(--glass);
+  backdrop-filter: var(--glass);
+  box-shadow: var(--wet-edge);
+}
+.shell .collection-nav .page-heading {
+  margin: 0 4px 22px;
+  gap: 8px;
+  align-items: center;
+}
+.shell .collection-nav .page-heading h1 {
+  font-size: 25px;
+  letter-spacing: -0.04em;
+  font-weight: 630;
+  color: var(--lens-ink);
+}
+.shell .collection-nav .primary,
+.shell .collection-nav .primary:not(:disabled):hover {
+  border-radius: 27px;
+  padding: 8px 13px;
+  font-size: 13px;
+  gap: 5px;
+  background: linear-gradient(145deg, #fff, #e7f3ffa8);
+  border: 1px solid #ffffffa6;
+  color: #0f447a;
+  box-shadow: var(--float);
+}
+.shell .collection-nav .primary:not(:disabled):hover {
+  background-color: white;
+}
+.shell main .collection-nav .segmented {
+  flex-direction: column;
+  align-items: stretch;
+  flex-wrap: nowrap;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  border-radius: 0;
+  padding: 0;
+  margin: 0;
+  gap: 4px;
+}
+.shell main .collection-nav .segmented button {
+  min-height: 43px;
+  background: transparent;
+  border-radius: 16px;
+  gap: 12px;
+  color: var(--lens-ink);
+  padding: 8px 14px;
+  justify-content: flex-start;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.shell main .collection-nav .segmented button.chosen,
+.shell main .collection-nav .segmented button.chosen:hover {
+  color: #104177;
+}
+.shell main .collection-nav .segmented button:not(.chosen):hover {
+  background: #ffffff25;
+  color: var(--lens-ink);
+}
+.shell .collection-nav .segmented small {
+  margin-left: auto;
+  font-size: 13px;
+  opacity: 0.84;
+  font-weight: 490;
+}
+.shell .collection-label {
+  border-top: 1px solid var(--lens-line);
+  margin: 18px 4px 9px;
+  min-height: 36px;
+  padding-top: 14px;
+}
+.shell .collection-label h2 {
+  font-size: 13px;
+  color: var(--lens-muted);
+  font-weight: 550;
+  letter-spacing: 0;
+}
+.shell .collection-label .link {
+  color: var(--lens-blue);
+  font-size: 12.5px;
+  gap: 4px;
+}
+.shell .collection-nav .filters {
+  margin: 0;
+  display: grid;
+  gap: 9px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.shell .collection-nav .filters select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  padding: 8px 12px;
+  min-height: 40px;
+  color: var(--lens-ink);
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: #ffffff1e;
+  border-radius: 14px;
+  border: 1px solid var(--lens-line);
+  box-shadow: inset 0 1px 1px #fff2;
+}
+.shell .collection-nav select option {
+  color: var(--ink);
+  background: #fff;
+}
+.shell .collection-nav .status-legend {
+  border-top: 1px solid var(--lens-line);
+  margin: 18px 4px 1px;
+  padding-top: 17px;
+  gap: 10px 15px;
+  display: flex;
+  flex-wrap: wrap;
+}
+.shell .collection-nav .status-legend-item {
+  font-size: 12px;
+  gap: 6px;
+  white-space: nowrap;
+  color: var(--lens-muted);
+}
+.shell .collection-nav :is(.cat-filter-bar, .cat-subfilter-bar) {
+  display: flex;
+  align-items: stretch;
+  flex-direction: column;
+  gap: 3px;
+  padding: 0;
+  margin: 0;
+}
+.shell .collection-nav .cat-chip-btn {
+  justify-content: flex-start;
+  background: none;
+  color: var(--lens-ink);
+  font-size: 14px;
+  padding: 8px 14px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  gap: 11px;
+  box-shadow: none;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.shell .collection-nav .cat-chip-btn small {
+  margin-left: auto;
+  font-size: 13px;
+}
+.shell .collection-nav .cat-dot {
+  width: 9px;
+  height: 9px;
+}
+.shell .collection-nav .cat-chip-btn:hover {
+  background: #ffffff25;
+}
+.shell .collection-nav .cat-chip-btn.active {
+  background: var(--white-drop);
+  border-color: #ffffff37;
+}
+.shell .collection-nav .cat-subfilter-bar {
+  margin: 14px 0 0 10px;
+  padding: 0 0 0 8px;
+  border-left: 1px solid var(--lens-line);
+  border-radius: 0;
+  background: none;
+}
+.shell .collection-nav .cat-subfilter-bar .meta {
+  color: var(--lens-muted);
+  font-size: 12px;
+}
+.shell .collection-panel .view-toolbar {
+  flex-wrap: nowrap;
+  gap: 14px;
+  min-width: 0;
+  margin: 0 0 19px;
+}
+.shell .collection-panel .view-switcher {
+  min-width: 0;
+  flex: none;
+  scrollbar-width: none;
+}
+.shell .collection-panel .view-switcher button {
+  padding: 8px 12px;
+  gap: 6px;
+}
+.shell .collection-panel.lens .view-switcher {
+  background: #0026581a;
+  box-shadow: inset 0 1px 3px #06224618;
+  border: 1px solid var(--lens-line);
+}
+.shell .collection-panel.lens .view-switcher button {
+  font-size: 13px;
+  color: var(--lens-ink);
+}
+.shell .collection-panel.lens .view-switcher button.active {
+  color: #103e74;
+}
+.shell .collection-panel.lens .view-switcher button:not(.active):hover {
+  background: #ffffff26;
+  color: var(--lens-ink);
+}
+.shell .collection-panel .searchbox {
+  max-width: 295px;
+  flex: 1;
+  min-width: 0;
+  border-radius: 24px;
+  min-height: 41px;
+  padding: 7px 14px;
+}
+.shell .collection-panel.lens :is(.searchbox, .quick) {
+  border: 1px solid var(--lens-line);
+  box-shadow: inset 0 1px 2px #051d4a0e;
+  background: #ffffff16;
+  color: var(--lens-ink);
+}
+.shell .collection-panel.lens :is(.searchbox, .quick):focus-within {
+  background: #ffffff30;
+  box-shadow: 0 0 0 3px #ffffff21;
+  border-color: #ffffff86;
+}
+.shell .collection-panel.lens :is(.searchbox, .quick) :is(input, svg, .icon) {
+  color: var(--lens-ink);
+}
+.shell .collection-panel.lens :is(.searchbox, .quick) input {
+  min-width: 0;
+}
+.shell .collection-panel.lens :is(.searchbox, .quick) input::placeholder {
+  color: var(--lens-muted);
+}
+.shell .collection-panel .quick {
+  margin: 0 0 11px;
+  min-height: 47px;
+  padding: 6px 13px;
+  border-radius: 19px;
+}
+.shell .collection-panel.lens .quick button:hover {
+  background: #fff2;
+}
+.collection-list {
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: 0 -10px;
+  padding: 0 10px 0 10px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--lens-line) transparent;
+  scroll-padding: 6px;
+}
+/* The edge facing more rows softens as the list scrolls. A scroll
+   timeline is inactive on short lists, leaving their text untouched. */
+@property --row-fade-start {
+  syntax: '<length>';
+  initial-value: 0px;
+  inherits: false;
+}
+@property --row-fade-end {
+  syntax: '<length>';
+  initial-value: 0px;
+  inherits: false;
+}
+@supports (animation-timeline: scroll(self)) {
+  @media (min-width: 861px) and (prefers-reduced-motion: no-preference) {
+    @keyframes scroll-edges {
+      0% {
+        --row-fade-start: 0px;
+        --row-fade-end: 14px;
+      }
+      6%,
+      94% {
+        --row-fade-start: 14px;
+        --row-fade-end: 14px;
+      }
+      100% {
+        --row-fade-start: 14px;
+        --row-fade-end: 0px;
+      }
+    }
+    .shell :is(.day-window, .collection-list) {
+      mask-image: linear-gradient(
+        transparent,
+        #000 var(--row-fade-start),
+        #000 calc(100% - var(--row-fade-end)),
+        transparent
+      );
+      animation: scroll-edges linear both;
+      animation-timeline: scroll(self);
+    }
+  }
+}
+.shell main .collection-list :is(.task-row, .project-row) {
+  margin: 0;
+  padding: 15px 9px;
+  display: flex;
+  align-items: center;
+  border: 0;
+  gap: 16px;
+  box-shadow: none;
+  border-radius: 0;
+  background: transparent;
+  position: relative;
+  color: var(--lens-ink);
+  transition:
+    background-color 0.27s,
+    border-radius 0.33s var(--curve);
+}
+.shell main .collection-list :is(.task-row, .project-row) + :is(.task-row, .project-row) {
+  border-top: 1px solid var(--lens-line);
+}
+.shell main .collection-list :is(.task-row, .project-row):hover {
+  border-radius: 15px;
+  box-shadow: none;
+  background: #ffffff1c;
+  color: var(--lens-ink);
+}
+.shell .collection-list .task-link {
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+  align-items: flex-start;
+  color: inherit;
+}
+.shell .collection-list .task-title,
+.shell .collection-list h3 {
+  font-size: 16px;
+  color: inherit;
+  line-height: 1.4;
+  font-weight: 555;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.shell .collection-list .meta {
+  color: var(--lens-muted);
+  line-height: 1.52;
+  font-size: 12.5px;
+  gap: 4px 12px;
+}
+.shell
+  .collection-list
+  :is(.task-link .meta svg, .hover-icon, .hover-icon:hover, .project-row > svg, .project-progress) {
+  color: var(--lens-muted);
+}
+.shell .collection-list .check {
+  margin: 0;
+  width: 22px;
+  height: 22px;
+  background: #ffffff26;
+  box-shadow: inset 0 1px 3px #071b3e17;
+  border: 1.6px solid color-mix(in srgb, var(--st-accent), var(--lens-ink) 53%);
+}
+.shell .collection-list .completed .check {
+  background: #138568;
+  color: #fff;
+}
+.shell .collection-list .cancelled .check {
+  background: #66819d;
+  color: white;
+}
+.shell .collection-list .check:hover {
+  box-shadow: 0 0 0 5px #ffffff26;
+}
+.shell .collection-list .project-row .folder {
+  background: #f7fbffe8;
+  border: 1px solid #fffb;
+  border-radius: 16px;
+  box-shadow: var(--float);
+}
+.shell .collection-list .folder svg {
+  fill: color-mix(in srgb, currentColor 14%, transparent);
+}
+.shell .collection-list .project-row .meta:empty {
+  display: none;
+}
+.shell .collection-list .project-row .meta {
+  margin-top: 4px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.shell .collection-list .project-progress > span {
+  background: var(--lens-line);
+}
+.shell .collection-list .project-progress > span i {
+  transition: width 0.62s var(--curve);
+}
+.shell .collection-list .empty {
+  color: var(--lens-muted);
+}
+.shell .collection-list .badge {
+  padding: 4px 11px;
+  border-radius: 25px;
+  font-size: 12px;
+  font-weight: 540;
+}
+html[data-tone='dark'] .collection-panel.lens .collection-list .danger {
+  color: #ffcebe;
+}
+html[data-tone='dark'] :is(.collection-list, .day-list) .badge {
+  --tone: #bce4ff;
+  background: color-mix(in srgb, var(--tone) 17%, #0d31503d);
+  border: 1px solid color-mix(in srgb, var(--tone) 30%, transparent);
+  color: color-mix(in srgb, var(--tone) 64%, white);
+}
+html[data-tone='dark'] :is(.collection-list, .day-list) .badge:is(.overdue, .delayed) {
+  --tone: #ffb2a1;
+}
+html[data-tone='dark'] :is(.collection-list, .day-list) .badge.completed {
+  --tone: #9af6d8;
+}
+html[data-tone='dark'] :is(.collection-list, .day-list) .badge.today {
+  --tone: #ffe096;
+}
+html[data-tone='dark'] :is(.collection-list, .day-list) .badge.cancelled {
+  --tone: #acbecf;
+}
+html[data-tone='dark'] .collection-list .cat-pill {
+  background: #ffffffca;
+  border-color: transparent;
+}
+@media (min-width: 1001px) and (max-width: 1230px) {
+  .shell .collection-panel .view-switcher button {
+    padding-inline: 9px;
+  }
+  .shell .collection-panel .view-switcher button:not(.active) span {
+    display: none;
+  }
+  .shell .collection-panel .view-switcher button:not(.active) {
+    width: 42px;
+  }
+}
+@media (max-width: 1000px) {
+  .shell .collection-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .shell .collection-nav {
+    position: relative;
+    top: 0;
+    padding: 17px 20px;
+    max-height: none;
+    overflow: visible;
+  }
+  .shell .collection-nav .page-heading {
+    margin: 0 0 12px;
+  }
+  .shell main .collection-nav .segmented {
+    flex-direction: row;
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 3px;
+    border-radius: 21px;
+    padding: 3px;
+    background: #00265814;
+  }
+  .shell main .collection-nav .segmented button {
+    min-height: 36px;
+    font-size: 13px;
+    flex: 1;
+    justify-content: center;
+    border-radius: 19px;
+    gap: 6px;
+    padding: 6px 11px;
+  }
+  .shell .collection-nav .segmented small {
+    margin-left: 0;
+  }
+  .shell .collection-label {
+    border-top: 0;
+    margin: 11px 0 6px;
+    min-height: 0;
+    padding-top: 0;
+  }
+  .shell .page-tasks .collection-label:has(h2:only-child) {
+    display: none;
+  }
+  .shell .collection-nav .filters {
+    margin-top: 10px;
+    display: flex;
+    gap: 8px;
+    flex-wrap: nowrap;
+  }
+  .shell .collection-nav .filters select {
+    flex: 1;
+    min-height: 34px;
+    padding-block: 5px;
+    border-radius: 16px;
+  }
+  .shell .collection-nav .status-legend {
+    padding: 0;
+    margin: 14px 0 0 5px;
+    gap: 7px 14px;
+    border: none;
+  }
+  .shell .collection-nav :is(.cat-filter-bar, .cat-subfilter-bar) {
+    flex-direction: row;
+    overflow: auto;
+    flex-wrap: nowrap;
+    gap: 4px;
+    scrollbar-width: none;
+    border: none;
+    padding: 0;
+  }
+  .shell .collection-nav .cat-subfilter-bar {
+    align-items: center;
+    margin: 6px 0 0;
+  }
+  .shell .collection-nav :is(.cat-chip-btn, .cat-subfilter-bar .meta) {
+    flex: none;
+    white-space: nowrap;
+  }
+  .shell .collection-nav .cat-chip-btn {
+    font-size: 13px;
+    gap: 6px;
+    padding: 6px 10px;
+    border-radius: 16px;
+  }
+  .shell .collection-panel,
+  .shell .collection-panel.lens {
+    padding: 17px 20px;
+    min-height: 0;
+    height: auto;
+  }
+  .shell .collection-panel.lens .collection-list {
+    overflow: visible;
+    min-height: 110px;
+  }
+  .shell .collection-panel .view-switcher button {
+    padding-inline: 10px;
+  }
+}
+@media (max-width: 840px) {
+  .shell .collection-panel .view-toolbar {
+    gap: 12px;
+    flex-direction: column-reverse;
+    align-items: stretch;
+    margin-bottom: 13px;
+  }
+  .shell .collection-panel .view-switcher {
+    align-self: center;
+    max-width: 100%;
+  }
+  .shell .collection-panel .view-toolbar .searchbox {
+    max-width: 100%;
+    width: 100%;
+    min-height: 39px;
+  }
+}
+@media (max-width: 680px) {
+  .shell .collection-nav,
+  .shell .collection-panel,
+  .shell .collection-panel.lens {
+    padding: 16px;
+  }
+  .shell .collection-nav .page-heading h1 {
+    font-size: 23px;
+  }
+  .shell .collection-nav .page-heading .primary {
+    padding: 7px 12px;
+  }
+  .shell .collection-nav .segmented small,
+  .shell .collection-nav .segmented svg {
+    display: none;
+  }
+  .shell main .collection-nav .segmented button {
+    padding: 6px 11px;
+  }
+  .shell .collection-nav .status-legend {
+    margin-left: 0;
+    justify-content: center;
+    gap: 5px 9px;
+  }
+  .shell .collection-nav .status-legend-item {
+    font-size: 11px;
+    gap: 4px;
+  }
+  .shell .collection-panel .view-switcher {
+    display: flex;
+    align-self: stretch;
+    gap: 1px;
+  }
+  .shell .collection-panel .view-switcher button {
+    flex: 1 0 auto;
+    min-width: 36px;
+    padding: 8px;
+    font-size: 12px;
+    gap: 4px;
+  }
+  .shell .collection-panel .view-switcher button:not(.active) span {
+    display: none;
+  }
+  .shell .collection-panel .view-switcher button svg {
+    width: 16px;
+    height: 16px;
+  }
+  .shell main .collection-list :is(.task-row, .project-row) {
+    padding: 14px 1px;
+    gap: 10px;
+  }
+  .shell .collection-list .task-title,
+  .shell .collection-list h3 {
+    font-size: 15px;
+  }
+  .shell .collection-list .meta {
+    font-size: 12px;
+    gap: 2px 8px;
+  }
+  .shell .collection-list .check {
+    width: 20px;
+    height: 20px;
+  }
+  .shell .collection-list .badge {
+    font-size: 11px;
+    padding: 4px 6px;
+  }
+  .shell .collection-list .hover-icon,
+  .shell .collection-list .project-row > svg {
+    display: none;
+  }
+  .shell .collection-list .project-row .folder {
+    width: 37px;
+    height: 37px;
+    border-radius: 12px;
+  }
+  .shell .collection-list .project-row .folder svg {
+    width: 19px;
+  }
+  .shell .collection-panel .quick {
+    min-height: 42px;
+    margin-bottom: 5px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .shell main:is(.page-tasks, .page-projects):not(.page-today, .page-chat) > .collection-layout {
+    animation: none;
+  }
+  .shell .collection-nav {
+    animation: unfold 0.56s var(--curve) backwards;
+  }
+  .shell .collection-panel {
+    animation: unfold 0.61s var(--curve) 0.05s backwards;
+  }
+  .shell .collection-panel > :is([data-view], .collection-list) {
+    animation: surface-in 0.38s var(--curve) backwards;
+  }
+}
+.shell .collection-nav .segmented button small,
+.shell .collection-nav .cat-chip-btn small {
+  color: inherit;
+}
+.shell main .collection-nav .filters select:not(:disabled) {
+  background-color: #fff2;
+  border-color: var(--lens-line);
+}
+.shell main .collection-nav .filters select:focus {
+  background-color: var(--white-drop);
+}
+.shell main .collection-nav .cat-chip-btn:not(.active) {
+  background-color: transparent;
+  border-color: transparent;
+}
+.shell main .collection-nav .cat-chip-btn:not(.active):hover {
+  background-color: #ffffff25;
+}
+.shell .collection-nav .status-legend {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: 6px;
+}
+.shell .collection-panel.lens .collection-list {
+  position: relative;
+}
+html[data-tone='dark'] .shell :is(.collection-panel.lens, .collection-nav.lens, .day-list.lens) {
+  background-color: rgb(5 23 54 / 0.19);
+}
+@media (max-width: 1000px) {
+  .shell .collection-nav .status-legend {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 10px;
+  }
+  .shell main .collection-nav .segmented button {
+    flex: 1 0 auto;
+    min-width: max-content;
+  }
+}
+@media (max-width: 680px) {
+  .shell main .collection-nav .segmented button {
+    padding: 6px 10px;
+  }
+  .shell main .collection-panel .view-switcher button span,
+  .shell main .collection-panel .view-switcher button:not(.active) span {
+    display: none;
+  }
+  .shell main .collection-panel .view-switcher button.active span {
+    display: inline;
+  }
+  .shell main .collection-panel .view-switcher button {
+    flex-direction: row;
+    min-width: 36px;
+    min-height: 35px;
+    padding: 6px 7px;
+    gap: 4px;
+  }
+}
+@media (max-width: 375px) {
+  .shell main .collection-panel .view-switcher button {
+    min-width: 32px;
+  }
+  .shell main .collection-panel .view-switcher button.active {
+    padding-inline: 8px;
+    min-width: max-content;
+  }
+  .shell .collection-nav .status-legend {
+    column-gap: 7px;
+  }
+}

@@ -1,0 +1,7 @@
+(version 1)
+(allow default)
+; Media extractors need HTTPS, DNS, and optional read-only browser access.
+; Even FFmpeg and helpers spawned by the worker may only write under these roots.
+(deny file-write*)
+(allow file-write* (literal "/dev/null") (subpath (param "SAVE"))
+  (subpath (param "ARCHIVE")) (subpath (param "TEMP")))

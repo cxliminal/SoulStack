@@ -1,0 +1,103 @@
+.relation-picker {
+  min-width: 0;
+  display: grid;
+  gap: 9px;
+}
+.relation-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  overflow-y: auto;
+  max-height: 112px;
+  padding: 5px;
+  margin-block: -5px;
+}
+.relation-choices button {
+  font-size: 13px;
+  padding: 5px 11px;
+  border-radius: 8px;
+  align-self: start;
+  background: var(--pale);
+  color: var(--ink-2);
+  gap: 4px;
+  max-width: 100%;
+}
+.relation-choices button[aria-pressed='true'],
+.relation-choices button:hover {
+  color: var(--deep);
+  background: var(--soft);
+}
+.relation-picker .hint,
+.relation-summary {
+  overflow-wrap: anywhere;
+  margin: 0;
+}
+.relation-extra {
+  margin-top: -4px;
+}
+.relation-extra summary {
+  color: var(--deep);
+  padding: 3px 0;
+}
+.relation-extra summary b {
+  font-weight: 500;
+}
+.relation-extra[open] summary > svg:first-child {
+  transform: none;
+}
+.relation-extra input[type='search'] {
+  margin-top: 8px;
+  min-height: 36px;
+  padding-block: 5px;
+}
+.relation-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 8px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  max-height: 164px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.relation-options > p {
+  padding: 8px;
+  grid-column: 1/-1;
+}
+.people-editor .relation-options label {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  padding: 8px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  border-radius: 7px;
+  font-weight: 400;
+}
+.relation-options label:hover {
+  background: var(--pale);
+}
+.relation-options label input[type='checkbox'] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  accent-color: var(--purple);
+  margin: 0;
+}
+.relation-options input[type='checkbox']:focus-visible {
+  outline: 2px solid var(--accent-line-strong);
+}
+.relation-types .field-manager-form {
+  display: flex;
+  align-items: center;
+}
+.relation-types .field-manager-form input {
+  flex: 1;
+}
+@media (max-width: 470px) {
+  .relation-options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

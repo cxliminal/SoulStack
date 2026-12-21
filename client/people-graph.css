@@ -1,0 +1,356 @@
+.people-graph {
+  container-type: inline-size;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  color: var(--ink);
+  background-color: var(--surface);
+}
+.people-graph .pg-tools,
+.people-graph .pg-tools label,
+.people-graph .pg-summary,
+.people-graph .pg-pages {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.people-graph .pg-tools {
+  padding: 14px 19px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--ink-2);
+  justify-content: space-between;
+}
+.people-graph .pg-tools label {
+  flex: 1;
+}
+.people-graph .pg-tools label > svg {
+  color: var(--purple);
+}
+.people-graph .pg-tools label > span {
+  white-space: nowrap;
+}
+.people-graph .pg-tools select {
+  max-width: 236px;
+  min-height: 36px;
+  padding: 6px 10px;
+  color: var(--ink);
+  font-weight: 500;
+  font-size: 14px;
+  text-overflow: ellipsis;
+}
+.people-graph .pg-pages {
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.people-graph .pg-pages button {
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+  color: var(--deep);
+}
+.people-graph .pg-pages button:not(:disabled):hover {
+  background: var(--soft);
+}
+.people-graph .pg-stage {
+  position: relative;
+  isolation: isolate;
+  background:
+    radial-gradient(circle, var(--fill-2) 0.85px, transparent 1px) center / 20px 20px,
+    var(--surface-2);
+  border-radius: 0 0 14px 14px;
+  height: 288px;
+}
+.people-graph .pg-stage:is([data-count='3'], [data-count='4']) {
+  height: 396px;
+}
+.people-graph .pg-stage:is([data-count='5'], [data-count='6']) {
+  height: 476px;
+}
+.people-graph .pg-wire {
+  width: 100%;
+  height: 100%;
+  inset: 0;
+  position: absolute;
+  pointer-events: none;
+}
+.people-graph .pg-wire path {
+  stroke: var(--accent-2);
+  stroke-width: 1.7;
+}
+.people-graph .pg-branch:is(:hover, :focus-within) .pg-wire path {
+  stroke: var(--purple);
+  stroke-width: 2;
+}
+.people-graph .pg-node {
+  --pg-diameter: 52px;
+  --pg-bg: color-mix(in srgb, var(--pg-tint, var(--purple)) 19%, white);
+  --pg-ink: color-mix(in srgb, var(--pg-tint, var(--purple)) 66%, var(--ink));
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--pg-y) - var(--pg-diameter) / 2);
+  left: var(--pg-x);
+  transform: translateX(-50%);
+  width: min(16cqw, 162px);
+  text-align: center;
+  pointer-events: none;
+}
+.people-graph .pg-profile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-width: 0;
+  max-width: 100%;
+  flex-direction: column;
+  pointer-events: auto;
+  border-radius: 9px;
+}
+.people-graph .pg-bio {
+  min-width: 0;
+  max-width: 100%;
+  text-align: center;
+  display: block;
+  background: var(--surface-2);
+}
+.people-graph .pg-bio > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.people-graph .pg-bio strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+.people-graph .pg-bio span {
+  font-size: 12px;
+  margin-top: 1px;
+  color: var(--muted);
+}
+.people-graph .pg-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--pg-diameter);
+  height: var(--pg-diameter);
+  font-weight: 600;
+  font-size: 19px;
+  color: var(--pg-ink);
+  background: var(--pg-bg);
+  border-radius: 50%;
+  border: 3px solid white;
+  box-shadow:
+    0 0 0 1px #deddea,
+    0 3px 9px #46347714;
+}
+.people-graph button.pg-profile:is(:hover, :focus-visible) .pg-avatar {
+  box-shadow: 0 0 0 2px #9688ea;
+}
+.people-graph .pg-center {
+  --pg-diameter: 68px;
+  --pg-bg: var(--purple);
+  --pg-ink: white;
+}
+.people-graph .pg-center .pg-avatar {
+  font-size: 23px;
+  box-shadow:
+    0 0 0 7px #e6e2fc,
+    0 0 0 8px #d6cffb;
+}
+.people-graph .pg-center .pg-avatar svg {
+  width: 31px;
+  height: 31px;
+}
+.people-graph .pg-center .pg-profile {
+  gap: 15px;
+}
+.people-graph .pg-center strong {
+  font-size: 16px;
+}
+.people-graph .pg-focus {
+  position: absolute;
+  top: 29px;
+  left: calc(50% + 10px);
+  width: 26px;
+  height: 26px;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: 0 2px 6px #30254310;
+  border-radius: 50%;
+  pointer-events: auto;
+}
+.people-graph .pg-focus:hover:not(:disabled) {
+  background: var(--purple);
+  color: white;
+}
+.people-graph .pg-edge {
+  position: absolute;
+  z-index: 2;
+  left: var(--pg-label-x);
+  top: var(--pg-label-y);
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--accent-line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--accent);
+  padding: 4px 9px;
+  gap: 4px;
+  min-height: 28px;
+  max-width: min(12cqw, 130px);
+  font-size: 13px;
+}
+.people-graph .pg-edge span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.people-graph .pg-edge b {
+  white-space: nowrap;
+  flex: none;
+  font-size: 12px;
+  color: var(--purple);
+}
+.people-graph .pg-edge:hover:not(:disabled) {
+  border-color: var(--accent-line-strong);
+  background: var(--fill);
+}
+.people-graph .pg-empty {
+  position: absolute;
+  top: 81%;
+  width: 100%;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+.people-graph .pg-choices p {
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  margin-bottom: 12px;
+}
+.people-graph .pg-choices button {
+  width: 100%;
+  padding: 13px 0;
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+}
+
+/* At narrow widths the same controls form a vertical tree, with no panning. */
+@container (max-width: 630px) {
+  .people-graph .pg-tools {
+    flex-wrap: wrap;
+    gap: 7px;
+    padding: 12px 14px;
+  }
+  .people-graph .pg-tools label,
+  .people-graph .pg-summary {
+    flex: 1 0 100%;
+  }
+  .people-graph .pg-tools select {
+    max-width: none;
+  }
+  .people-graph .pg-summary {
+    justify-content: space-between;
+  }
+  .people-graph .pg-stage[data-count] {
+    height: auto;
+    padding: 20px 12px;
+  }
+  .people-graph .pg-wire {
+    display: none;
+  }
+  .people-graph .pg-node {
+    --pg-diameter: 38px;
+    width: auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: relative;
+    top: auto;
+    left: auto;
+    transform: none;
+    gap: 4px;
+  }
+  .people-graph .pg-node .pg-profile {
+    flex-direction: row;
+    gap: 9px;
+    min-height: 43px;
+  }
+  .people-graph .pg-avatar {
+    font-size: 15px;
+    border-width: 2px;
+  }
+  .people-graph .pg-center {
+    --pg-diameter: 46px;
+    margin-left: 3px;
+  }
+  .people-graph .pg-center .pg-profile {
+    gap: 14px;
+  }
+  .people-graph .pg-center .pg-avatar {
+    box-shadow:
+      0 0 0 4px #e6e2fc,
+      0 0 0 5px #d6cffb;
+    font-size: 17px;
+  }
+  .people-graph .pg-center .pg-avatar svg {
+    width: 24px;
+    height: 24px;
+  }
+  .people-graph .pg-bio {
+    text-align: left;
+  }
+  .people-graph .pg-neighbor strong {
+    font-size: 14px;
+  }
+  .people-graph .pg-focus {
+    flex: none;
+    position: static;
+    width: 32px;
+    height: 32px;
+  }
+  .people-graph .pg-branch {
+    position: relative;
+    display: grid;
+    min-height: 72px;
+    grid-template-columns: minmax(0, min(27cqw, 130px)) minmax(0, 1fr);
+    align-items: center;
+    padding-left: 26px;
+    gap: 9px;
+  }
+  .people-graph .pg-branch::before,
+  .people-graph .pg-branch:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    left: 25px;
+    width: calc(min(27cqw, 130px) + 18px);
+    height: 50%;
+    top: 0;
+    border: solid var(--accent-line-strong);
+    border-width: 0 0 1.5px 1.5px;
+    border-bottom-left-radius: 10px;
+  }
+  .people-graph .pg-branch:not(:last-child)::after {
+    top: 50%;
+    border-width: 0 0 0 1.5px;
+    border-radius: 0;
+  }
+  .people-graph .pg-edge {
+    position: relative;
+    top: auto;
+    left: auto;
+    transform: none;
+    justify-self: center;
+    max-width: calc(100% - 8px);
+    min-height: 32px;
+    font-size: 12px;
+    padding: 4px 6px;
+  }
+  .people-graph .pg-empty {
+    position: static;
+    margin: 18px 0 6px;
+  }
+}

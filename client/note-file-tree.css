@@ -1,0 +1,157 @@
+.nt-library .nt-tree-toolbar {
+  flex: none;
+  gap: 1px;
+  margin: 6px 14px 1px;
+}
+.nt-tree-views {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  background: #ffffff52;
+  border-radius: 11px;
+}
+.nt-tree-views button {
+  padding: 6px 9px;
+  font-size: 12px;
+  font-weight: 550;
+  border-radius: 8px;
+  gap: 4px;
+  white-space: nowrap;
+}
+.nt-tree-views button[aria-pressed='true'] {
+  background: #fffffff2;
+  color: var(--nt-tone);
+  box-shadow: 0 1px 5px #20344914;
+}
+.nt-library .nt-tree-toolbar .nt-tool {
+  width: 27px;
+  min-width: 27px;
+  height: 28px;
+}
+.nt-library .nt-file-tree {
+  --tree-row: 34px;
+  overflow-anchor: none;
+  overflow-x: hidden;
+  padding: 0 11px;
+  margin-top: 7px;
+}
+.nt-tree-row {
+  display: flex;
+  align-items: center;
+  height: var(--tree-row);
+  border-radius: 10px;
+  position: relative;
+  --indent: min(14px, 1.25vw);
+  --inset: calc(var(--indent) * var(--depth));
+}
+.nt-tree-row .nt-tree-entry {
+  height: 100%;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  font-size: 13.5px;
+  border-radius: inherit;
+  padding: 0 9px 0 calc(26px + var(--inset));
+  text-align: left;
+}
+.nt-tree-entry::before {
+  content: '';
+  position: absolute;
+  left: 14px;
+  width: var(--inset);
+  top: 0;
+  bottom: 0;
+  background: repeating-linear-gradient(to right, currentColor 0 1px, transparent 1px var(--indent));
+  opacity: 0.11;
+  pointer-events: none;
+}
+.nt-tree-entry svg {
+  flex: none;
+  opacity: 0.72;
+}
+.nt-tree-entry span {
+  flex: 1;
+  line-height: 1.5;
+}
+.nt-tree-dir .nt-tree-entry {
+  padding-left: calc(7px + var(--inset));
+  font-weight: 580;
+}
+.nt-tree-dir .nt-tree-icon {
+  fill: currentColor;
+  fill-opacity: 0.13;
+  opacity: 0.95;
+}
+.nt-tree-entry small {
+  color: var(--lens-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+.nt-tree-row:is(:hover, :focus-within) {
+  background: var(--white-drop);
+}
+.nt-tree-row.selected {
+  background: #ffffffeb;
+  box-shadow: 0 1px 4px #192f4c14;
+  font-weight: 600;
+  color: var(--nt-tone);
+}
+.nt-tree-row.marked,
+.nt-tree-row.over,
+.nt-tree-views button.over {
+  background: var(--nt-highlight);
+  color: var(--nt-blue);
+  outline: 1px solid currentColor;
+  outline-offset: -1px;
+}
+.nt-tree-actions {
+  display: none;
+  flex: none;
+  padding-right: 3px;
+}
+.nt-tree-actions button {
+  display: inline-flex;
+  height: 26px;
+  width: 24px;
+  border-radius: 7px;
+  padding: 0;
+}
+.nt-tree-actions button:hover {
+  background: #fffc;
+  color: var(--nt-blue);
+}
+.nt-tree-dir:is(:hover, :focus-within) .nt-tree-actions {
+  display: flex;
+}
+.nt-tree-dir:is(:hover, :focus-within) small {
+  display: none;
+}
+@media (max-width: 780px), (hover: none) {
+  .nt-library .nt-file-tree {
+    --tree-row: 42px;
+  }
+  .nt-tree-row {
+    --indent: 11px;
+  }
+  .nt-tree-actions {
+    display: flex;
+  }
+  .nt-tree-actions button {
+    height: 36px;
+    width: 30px;
+  }
+  .nt-tree-dir small {
+    display: none;
+  }
+}
+@media (max-height: 670px) {
+  .nt-library .nt-tree-toolbar {
+    margin-top: 2px;
+  }
+  .nt-library .nt-filters {
+    margin-top: 5px;
+  }
+}

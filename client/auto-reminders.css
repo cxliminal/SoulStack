@@ -1,0 +1,59 @@
+.auto-reminders {
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.editor .auto-reminders {
+  grid-column: 1 / -1;
+}
+.auto-reminders label.auto-remind-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  font-size: 13px;
+  font-weight: 560;
+  color: var(--ink);
+  cursor: pointer;
+}
+.auto-reminders .auto-remind-toggle input {
+  width: 18px;
+  min-height: 18px;
+  margin: 0;
+}
+.auto-remind-plan:not(:empty) {
+  display: grid;
+  gap: 5px;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+.auto-remind-plan time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.auto-remind-plan ul {
+  padding: 5px 10px;
+  margin: 0;
+  border-radius: 12px;
+  background: var(--pale);
+}
+.auto-remind-plan li {
+  display: flex;
+  align-items: baseline;
+  gap: 2px 8px;
+  flex-wrap: wrap;
+  padding: 4px 0;
+}
+.auto-remind-plan li + li {
+  border-top: 1px solid var(--line);
+}
+.auto-remind-plan li time {
+  margin-right: auto;
+  font-weight: 560;
+  color: var(--deep);
+}
+.auto-remind-plan li small {
+  flex-basis: 100%;
+  font-size: inherit;
+}

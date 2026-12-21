@@ -1,0 +1,316 @@
+.layer-block .cal-dot,
+.cal-dot.layer-block {
+  background: #11847c;
+}
+.cal-pill.layer-block {
+  background: #cbeee9;
+  color: #105e5a;
+}
+.calendar-day .time-entry.layer-block {
+  --entry: #11847c;
+}
+.shell .cal-page .cal-panel-head {
+  flex-wrap: wrap;
+}
+.shell .cal-page .cal-panel-head > div:first-child {
+  flex-basis: 100%;
+}
+.shell .cal-page .cal-panel-head > div:first-child h3 {
+  justify-content: space-between;
+}
+.shell .cal-day-panel .cal-reserve {
+  flex: none;
+  color: var(--lens-muted);
+  width: 26px;
+  height: 28px;
+}
+.shell .cal-day-panel .cal-detail-main:has(.cal-item-time) {
+  flex-wrap: wrap;
+  row-gap: 3px;
+}
+.shell .cal-day-panel .cal-detail-main:has(.cal-item-time) .cal-item-title {
+  flex-basis: 100%;
+}
+.capacity {
+  display: grid;
+  gap: 8px;
+  padding-block: 11px;
+  border-block: 1px solid var(--lens-line);
+}
+.capacity-line,
+.capacity-heading,
+.capacity-slots,
+.conflict-count,
+.plan-buttons,
+.plan-shortcuts,
+.plan-undo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.capacity button,
+.plan-undo button {
+  color: inherit;
+}
+.capacity-heading {
+  gap: 3px;
+  font-size: 14px;
+  padding-block: 5px;
+}
+.capacity-line,
+.plan-buttons {
+  justify-content: space-between;
+}
+.capacity-slots,
+.plan-shortcuts {
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.capacity-slots button,
+.capacity .conflict-count {
+  font-size: 12px;
+  min-height: 28px;
+  padding: 4px 8px;
+  border-radius: 12px;
+  border: 1px solid var(--lens-line);
+  background: var(--white-drop);
+}
+.capacity-slots button:hover,
+.capacity-heading:hover {
+  text-decoration: underline;
+}
+.capacity .conflict-count {
+  background: var(--st-overdue-badge);
+  color: var(--st-overdue-ink);
+  justify-content: center;
+}
+.plan-undo {
+  padding: 10px 16px;
+  border-radius: 18px;
+  font-size: 14px;
+}
+.plan-undo span {
+  margin-right: auto;
+}
+.planning-body,
+.plan-day,
+.planning-body label,
+.plan-choice > span {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.planning-body {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.planning-body p,
+.plan-choice small {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.planning-body label {
+  gap: 6px;
+  font-weight: 500;
+}
+.planning-body .plan-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.planning-body :is(select, input:not([type='checkbox']), .temporal-field) {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.planning-body label.plan-check,
+.planning-body label.plan-choice {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  gap: 10px;
+}
+.planning-body input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  accent-color: var(--accent);
+}
+.planning-body label.plan-choice {
+  padding: 11px 6px;
+  border-bottom: 1px solid var(--line);
+}
+.planning-body .plan-choice:hover {
+  background: var(--pale);
+}
+.plan-choices {
+  max-height: min(38dvh, 420px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.plan-choices:empty {
+  display: none;
+}
+.plan-choice > span {
+  gap: 3px;
+}
+.plan-day {
+  gap: 9px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.plan-warning {
+  padding: 10px 13px;
+  border-radius: 12px;
+  background: var(--st-overdue-badge);
+  color: var(--st-overdue-ink);
+  font-size: 13px;
+}
+.plan-warning :is(.plan-shortcuts, .plan-check) {
+  margin-top: 8px;
+}
+.plan-occupied {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  text-align: left;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 10px;
+  background: var(--pale);
+  color: inherit;
+}
+.plan-occupied time {
+  font-variant-numeric: tabular-nums;
+}
+.planning-body .plan-shortcuts button.outline {
+  padding: 6px 10px;
+  font-size: 13px;
+}
+.planning-body .plan-buttons .primary {
+  margin-left: auto;
+}
+@media (max-width: 560px) {
+  .plan-surface .soul-page-card {
+    padding: 14px;
+  }
+  .planning-body .plan-pair:has([data-field='date']) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .planning-body .plan-pair {
+    gap: 6px;
+  }
+}
+
+.cal-conflict-flag {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 700;
+  background: #b73825;
+  color: white;
+}
+.reservation-band {
+  position: absolute;
+  pointer-events: none;
+  z-index: -2;
+  left: var(--axis);
+  right: 0;
+  background: #208c811c;
+  border-left: 3px solid #14857c9c;
+}
+.time-track .half-hour .reserve-at {
+  position: absolute;
+  z-index: 1;
+  top: 3px;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  color: var(--deep);
+  opacity: 0.3;
+}
+.time-track .half-hour:has(.reserve-at) .add-time {
+  right: 32px;
+}
+.time-track .half-hour:has(.reserve-at) .time-entries {
+  margin-right: 72px;
+}
+.time-track .half-hour:is(:hover, :focus-within) .reserve-at {
+  opacity: 1;
+  background: #ffffff70;
+}
+.plan-surface .planning-body .plan-cta {
+  position: sticky;
+  bottom: 0;
+  padding: 9px;
+  z-index: 2;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: 0 4px 18px -9px rgb(var(--tint) / 0.2);
+}
+@media (max-width: 720px) {
+  .cal-conflict-flag {
+    width: 10px;
+    height: 10px;
+    top: 1px;
+    right: 1px;
+    font-size: 9px;
+  }
+  .plan-surface .planning-body .plan-cta :is(.outline, .primary) {
+    font-size: 12px;
+    padding: 7px 9px;
+  }
+  .time-entries .time-entry:has(time) {
+    flex-wrap: wrap;
+    gap: 3px;
+  }
+  .time-entries .time-entry:has(time) span {
+    min-width: 55px;
+  }
+}
+
+/* Keep the submit buttons outside the scrolling list, including on phones. */
+@container editor-page (min-height: 415px) {
+  body .soul-subpage.plan-surface .soul-page-content > .soul-page-card:has(> .planning-select) {
+    display: flex;
+    flex-direction: column;
+    padding-block: 14px;
+    overflow: hidden;
+  }
+  .plan-surface .planning-body.planning-select {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    gap: 10px;
+  }
+  .plan-surface .planning-options {
+    grid-auto-rows: max-content;
+    overflow-y: auto;
+    padding: 3px;
+    gap: 10px;
+    min-height: 0;
+    scrollbar-width: thin;
+  }
+  .plan-surface .planning-options .plan-choices {
+    overscroll-behavior: auto;
+  }
+  .plan-surface .planning-select .plan-cta {
+    position: static;
+    flex: none;
+  }
+}

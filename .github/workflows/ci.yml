@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run test:core
+      - run: node scripts/check-public-tree.mjs
+
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 25
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      SOULSTACK_DEFAULT_WORKSPACE_DIR: ''
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Prepare a disposable PostgreSQL 17 cluster
+        run: |
+          brew list --versions postgresql@17 || brew install postgresql@17
+          echo "SOULSTACK_PG_BIN=$(brew --prefix postgresql@17)/bin" >> "$GITHUB_ENV"
+          echo "SOUL_HOME=$(mktemp -d /tmp/soulstack.XXXXXX)" >> "$GITHUB_ENV"
+      - run: npm run setup
+      - run: npm run test:integration
+      - if: always() && env.SOUL_HOME != ''
+        run: |
+          if [[ -e "$SOUL_HOME/pg/postmaster.pid" ]]; then bash scripts/db.sh stop; fi

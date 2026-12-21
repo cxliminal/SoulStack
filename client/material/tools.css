@@ -1,0 +1,465 @@
+/* Standalone tools and secondary pages. Do not filter a container with a
+   fixed descendant: the frosted sheet is painted on its own pseudo element. */
+.shell main:not(.page-today, .page-chat):has(.work-sheet, .soul-page-shell) {
+  padding: 0;
+  width: min(1232px, 100% - 2 * var(--inset));
+}
+.shell main:not(.page-today, .page-chat):has(.work-sheet, .soul-page-shell)::before {
+  display: none;
+}
+.shell main .soul-page-shell {
+  gap: 18px;
+  min-height: var(--work-height);
+}
+.shell main .soul-page-header,
+.shell main .glass-heading.lens {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  color: var(--lens-ink);
+  background: var(--wet-wash), var(--diffusion);
+  -webkit-backdrop-filter: var(--glass);
+  backdrop-filter: var(--glass);
+  box-shadow: var(--wet-edge);
+  border: 1px solid #ffffff61;
+  padding: 21px 29px;
+  margin: 0;
+  border-radius: var(--pane);
+  min-height: 86px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.shell main .soul-page-header {
+  position: relative;
+  top: 0;
+}
+.shell main .soul-page-header-inner {
+  margin: 0;
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+}
+.shell main :is(.glass-heading, .soul-page-header) h1 {
+  color: inherit;
+  font-size: 24px;
+  font-weight: 620;
+  letter-spacing: -0.04em;
+  line-height: 1.35;
+}
+.shell main :is(.glass-heading, .soul-page-header) :is(.meta, .soul-page-subtitle) {
+  margin-top: 5px;
+  color: var(--lens-muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.shell main .soul-page-title-group {
+  flex: 1;
+  gap: 19px;
+}
+.shell main .soul-page-heading {
+  min-width: min(240px, 100%);
+  overflow-wrap: anywhere;
+}
+.shell
+  main
+  :is(.glass-heading, .soul-page-header)
+  :is(.outline:not(.active, .danger-outline), .soul-page-back) {
+  color: var(--lens-ink);
+  background: #ffffff23;
+  box-shadow: inset 0 1px 1px #ffffff33;
+  border: 1px solid var(--lens-line);
+  border-radius: 23px;
+  min-height: 37px;
+}
+.shell
+  main
+  :is(.glass-heading, .soul-page-header)
+  :is(.outline:not(.active, .danger-outline), .soul-page-back):hover {
+  background: var(--white-drop);
+}
+.shell main :is(.glass-heading, .soul-page-header) .primary:not(.danger) {
+  color: #104079;
+  background: linear-gradient(140deg, #fffffff5, #ebf7ffe1);
+  border: 1px solid #ffffffce;
+  box-shadow: var(--float);
+  padding-inline: 16px;
+  min-height: 38px;
+}
+.shell main :is(.soul-page-actions, .glass-heading) .primary:hover:not(:disabled) {
+  background-color: white;
+  color: #126bca;
+}
+.shell main .soul-page-actions .link {
+  color: var(--lens-blue);
+}
+.shell main :is(.soul-page-header, .glass-heading) :is(.sp-pill, .badge) {
+  background: #ffffffcf;
+  color: #12437b;
+  border-color: transparent;
+}
+.shell main .soul-page-header :is(.searchbox, .mod-search-box) {
+  color: var(--lens-ink);
+  background: #ffffff1d;
+  border: 1px solid var(--lens-line);
+  border-radius: 22px;
+}
+.shell main .soul-page-header :is(.searchbox, .mod-search-box) input {
+  color: inherit;
+}
+.shell main .soul-page-header :is(.searchbox, .mod-search-box) input::placeholder {
+  color: var(--lens-muted);
+}
+.shell main .work-sheet,
+.shell main .soul-page-content {
+  border-radius: var(--pane);
+  padding: clamp(23px, 2.25vw, 36px);
+  background: none;
+  min-width: 0;
+  max-width: none;
+  position: relative;
+  isolation: isolate;
+}
+.shell main :is(.work-sheet, .soul-page-content)::before {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--frost), var(--diffusion);
+  border: 1px solid #ffffffb3;
+  box-shadow: var(--wet-edge);
+  -webkit-backdrop-filter: var(--glass);
+  backdrop-filter: var(--glass);
+}
+.shell main .work-sheet {
+  margin-top: 18px;
+  min-height: clamp(230px, 44dvh, 480px);
+}
+.shell main :is(.meetings-page, .automations-page) > .work-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 0;
+}
+.shell .work-sheet .tabs:not(.segmented),
+.shell main :is(.tools-tabs, .notif-tabs) {
+  width: fit-content;
+  max-width: 100%;
+  border: 1px solid #ffffff73;
+  background: #123f780d;
+  box-shadow: inset 0 1px 3px #1239670b;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 24px;
+  padding: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex-wrap: nowrap;
+}
+.shell .work-sheet .tabs:not(.segmented) button,
+.shell main :is(.tools-tabs, .notif-tabs) button {
+  flex: none;
+  font-size: 13.5px;
+  line-height: 1.4;
+  background: transparent;
+  padding: 8px 15px;
+  border: 0;
+  min-height: 35px;
+  border-radius: 22px;
+  color: var(--muted);
+}
+.shell .work-sheet .tabs:not(.segmented) button:after,
+.shell main :is(.tools-tabs, .notif-tabs) button:after {
+  display: none;
+}
+.shell .work-sheet .tabs:not(.segmented) button:hover,
+.shell main :is(.tools-tabs, .notif-tabs) button:hover {
+  color: var(--ink);
+  background: #ffffff4a;
+}
+.shell .work-sheet .tabs:not(.segmented) button:is(.active, .chosen),
+.shell main :is(.tools-tabs, .notif-tabs) button:is(.active, .chosen) {
+  background: linear-gradient(140deg, #fff, #f3faffdb);
+  box-shadow: var(--float);
+  color: var(--accent);
+  font-weight: 570;
+}
+.shell main .soul-page-card,
+.soul-subpage .soul-page-card {
+  border-radius: 23px;
+  border-color: #ffffff8c;
+}
+.shell main :is(.sp-kpi-grid, .learning-summary-strip) {
+  gap: 0;
+  overflow: hidden;
+  border-radius: 23px;
+  border: 1px solid #ffffff9c;
+  background: var(--milk);
+  box-shadow: var(--float);
+}
+.shell main :is(.sp-kpi-grid, .learning-summary-strip) :is(.sp-kpi-card, .learning-stat-card) {
+  position: relative;
+  background: none;
+  box-shadow: none;
+  border: 0;
+  padding: 19px 23px;
+  border-radius: 0;
+}
+.shell
+  main
+  :is(.sp-kpi-grid, .learning-summary-strip)
+  :is(.sp-kpi-card, .learning-stat-card)
+  + :is(.sp-kpi-card, .learning-stat-card)::before {
+  content: '';
+  height: 56%;
+  width: 1px;
+  background: #446e9936;
+  position: absolute;
+  inset: 22% auto auto 0;
+}
+.shell main :is(.sp-kpi-value, .learning-stat-card .stat-value) {
+  font-size: 26px;
+  line-height: 1.35;
+  font-weight: 600;
+  letter-spacing: -0.045em;
+}
+.shell main :is(.sp-kpi-label, .stat-label) {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.shell main :is(.person-row, .meeting-card, .history-row) {
+  border-radius: 18px;
+  box-shadow: none;
+  border: 0;
+  margin: 0;
+  background: none;
+}
+.shell main :is(.person-row, .meeting-card, .history-row):hover {
+  background-color: #ffffff4d;
+  box-shadow: none;
+}
+.shell
+  .work-sheet
+  :is(.person-row, .meeting-card, .history-row)
+  + :is(.person-row, .meeting-card, .history-row) {
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+.shell .work-sheet .history-row {
+  padding-inline: 9px;
+}
+.shell .work-sheet .searchbox,
+.shell .soul-page-content .searchbox {
+  border-radius: 22px;
+}
+.shell .soul-page-card :is(input:not([type='checkbox'], [type='range'], [type='radio']), textarea, select),
+.shell .editor :is(input:not([type='checkbox'], [type='range'], [type='radio']), textarea, select) {
+  border-radius: 13px;
+}
+.shell .page-learning .learning-summary-strip {
+  margin-bottom: 18px;
+}
+.shell .page-learning .work-sheet .learning-card,
+.shell .soul-page-card .auto-rule-card {
+  border-radius: 21px;
+}
+@media (max-width: 960px) {
+  .shell main .soul-page-title-group {
+    flex: auto;
+  }
+  .shell main .soul-page-heading {
+    min-width: 0;
+  }
+  .shell main :is(.sp-kpi-grid, .learning-summary-strip) :is(.sp-kpi-card, .learning-stat-card) {
+    padding: 15px 18px;
+  }
+  .shell main .soul-page-header,
+  .shell main .glass-heading.lens {
+    gap: 13px;
+    padding: 17px 21px;
+  }
+  .shell main .soul-page-header-inner {
+    gap: 14px;
+  }
+  .shell main .work-sheet,
+  .shell main .soul-page-content {
+    padding: 20px;
+  }
+}
+@media (max-width: 680px) {
+  .shell main .soul-page-header,
+  .shell main .glass-heading.lens {
+    min-height: 0;
+    padding: 16px;
+    gap: 13px;
+  }
+  .shell main :is(.glass-heading, .soul-page-header) h1 {
+    font-size: 20px;
+  }
+  .shell main :is(.glass-heading, .soul-page-header) :is(.soul-page-subtitle, .meta) {
+    font-size: 12px;
+  }
+  .shell main .soul-page-actions {
+    width: 100%;
+    gap: 7px;
+  }
+  .shell main .soul-page-title-group {
+    gap: 12px;
+    align-items: start;
+  }
+  .shell main :is(.glass-heading, .soul-page-header) .soul-page-back {
+    min-height: 31px;
+    padding: 5px 9px;
+    font-size: 12px;
+    gap: 2px;
+  }
+  .shell main .work-sheet,
+  .shell main .soul-page-content {
+    padding: 14px;
+    min-height: 0;
+  }
+  .shell main .soul-page-shell {
+    gap: 14px;
+  }
+  .shell main .work-sheet {
+    margin-top: 14px;
+  }
+  .shell main .soul-page-card {
+    padding: 14px;
+    border-radius: 19px;
+  }
+  .shell main :is(.sp-kpi-grid, .learning-summary-strip) :is(.sp-kpi-card, .learning-stat-card) {
+    padding: 12px;
+  }
+  .shell main :is(.sp-kpi-grid, .learning-summary-strip) {
+    border-radius: 18px;
+  }
+  .shell main :is(.sp-kpi-value, .learning-stat-card .stat-value) {
+    font-size: 21px;
+  }
+  .shell main .work-sheet .tabs:not(.segmented) button,
+  .shell main :is(.tools-tabs, .notif-tabs) button {
+    font-size: 13px;
+    padding: 7px 13px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .shell main:not(.page-today, .page-chat) > :is(.meetings-page, .automations-page, .learning-overview) {
+    animation: none;
+  }
+  .shell main :is(.soul-page-header, .glass-heading.lens) {
+    animation: unfold 0.56s var(--curve) backwards;
+  }
+  .shell main .work-sheet,
+  .shell main .soul-page-content {
+    animation: surface-in 0.54s var(--curve) 0.065s backwards;
+  }
+  .shell .work-sheet .tabs:not(.segmented) button:is(.active, .chosen),
+  .shell main :is(.tools-tabs, .notif-tabs) button.active {
+    animation: surface-in 0.29s var(--curve);
+  }
+}
+
+@media (max-width: 600px) {
+  .shell main .learning-overview .learning-summary-strip {
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline: 14px;
+  }
+  .shell main .learning-overview .learning-summary-strip .learning-stat-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 10px 0;
+    align-items: center;
+    gap: 1px 6px;
+  }
+  .shell main .learning-summary-strip .learning-stat-card + .learning-stat-card {
+    border-top: 1px solid var(--line);
+  }
+  .shell main .learning-summary-strip .learning-stat-card + .learning-stat-card::before {
+    display: none;
+  }
+  .shell .learning-overview .learning-stat-card .stat-label {
+    min-height: 24px;
+    font-size: 13px;
+    font-weight: 540;
+    color: var(--ink);
+    gap: 6px;
+  }
+  .shell .learning-stat-card .stat-sub {
+    grid-column: 1 / -1;
+    padding-left: 20px;
+    font-size: 11.5px;
+  }
+  .shell .learning-stat-card .line {
+    gap: 7px;
+  }
+}
+
+/* Each week stays intact when the chart wraps inside a narrow panel. */
+.shell .heatmap-scroll {
+  container: activity / inline-size;
+  overflow: visible;
+  padding: 4px 0;
+}
+.shell .heatmap-grid {
+  grid-template-columns: repeat(16, minmax(0, 1fr));
+  grid-template-rows: auto;
+  grid-auto-flow: row;
+  min-width: 0;
+  gap: 12px 4px;
+}
+.shell .heatmap-week {
+  min-width: 0;
+  display: grid;
+  grid-template-rows: 18px repeat(7, 24px);
+  gap: 4px;
+}
+.shell .heatmap-week > span {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  white-space: nowrap;
+  text-align: center;
+  justify-self: center;
+}
+@container activity (width < 460px) {
+  .shell .heatmap-grid {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+}
+@container activity (width < 264px) {
+  .shell .heatmap-week > span {
+    font-size: 10px;
+  }
+  .shell .heatmap-grid {
+    column-gap: 2px;
+  }
+}
+@container activity (width < 244px) or (460px <= width < 565px) {
+  .shell .heatmap-week:nth-child(even) > span {
+    visibility: hidden;
+  }
+}
+@container activity (264px <= width < 460px) {
+  .shell .heatmap-week {
+    grid-template-rows: 18px repeat(7, 28px);
+  }
+}
+.shell .heatmap-grid .heatmap-cell {
+  border-radius: 6px;
+  transition:
+    background 0.2s,
+    scale 0.32s var(--spring);
+}
+.shell .heatmap-grid .heatmap-cell:is(:focus-visible, .selected) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.shell .heatmap-grid .heatmap-cell:hover {
+  scale: 0.94;
+  background-color: var(--accent-line-strong);
+}

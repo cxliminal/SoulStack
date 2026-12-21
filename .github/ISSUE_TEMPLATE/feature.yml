@@ -1,0 +1,21 @@
+name: "功能建议 · Feature request"
+description: "描述实际工作场景和遇到的障碍。Tell us about your workflow."
+title: "[Feature] "
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: "想完成什么？ · What are you trying to do?"
+      description: "请用虚构内容举例，不要贴真实笔记或对话。Use fictional examples."
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: "理想的操作和结果 · Proposed workflow and outcome"
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: "涉及的数据和权限 · Data and permissions"

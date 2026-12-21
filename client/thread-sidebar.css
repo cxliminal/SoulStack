@@ -1,0 +1,538 @@
+@media (min-width: 961px) {
+  .shell .page-chat .chat-layout {
+    grid-template-columns: clamp(265px, 23vw, 316px) minmax(0, 1fr);
+  }
+}
+.shell .chat-layout .thread-pane.ts-pane {
+  padding: 16px 12px 11px;
+  color: var(--lens-ink);
+  font-size: 13px;
+  --ts-hover: #ffffff24;
+  --ts-fill: #ffffff35;
+}
+.shell .ts-pane .thread-pane-head {
+  border: none;
+  padding: 0 5px 14px;
+}
+.shell .ts-pane .thread-pane-head h2 {
+  font-size: 21px;
+  margin: 0;
+}
+.ts-pane
+  :is(
+    .ts-create,
+    .ts-tabs,
+    .ts-find,
+    .ts-find > div,
+    .ts-toolbar,
+    .ts-foot,
+    .ts-group-head,
+    .ts-marker,
+    .ts-check
+  ) {
+  display: flex;
+  align-items: center;
+}
+.ts-pane .ts-create {
+  border: var(--rim);
+  border-radius: 20px;
+  background: linear-gradient(135deg, #fff, #f4fbffca);
+  color: var(--deep);
+  box-shadow: var(--float);
+}
+.shell .ts-pane .ts-icon {
+  flex: none;
+  width: 29px;
+  height: 29px;
+  border-radius: 50%;
+  padding: 0;
+  color: inherit;
+}
+.shell .ts-pane .ts-icon:hover:not(:disabled) {
+  background: var(--ts-hover);
+  color: inherit;
+}
+.shell .ts-pane .ts-create .thread-new,
+.shell .ts-pane .ts-create .thread-new:not(:disabled):hover {
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  min-height: 32px;
+  padding: 6px 8px 6px 12px;
+}
+.shell .ts-pane .ts-create .ts-icon {
+  border-radius: 0 19px 19px 0;
+  width: 30px;
+  border-left: 1px solid #18456b25;
+}
+.shell .ts-pane .ts-create button:hover:not(:disabled) {
+  background: var(--accent-line);
+}
+.ts-pane .ts-find {
+  gap: 6px;
+  padding: 0 3px;
+}
+.ts-find > div {
+  height: 34px;
+  flex: 1;
+  min-width: 0;
+  border-radius: 17px;
+  padding: 0 5px 0 11px;
+  gap: 6px;
+  background: var(--ts-hover);
+  border: 1px solid var(--lens-line);
+  color: var(--lens-muted);
+}
+.ts-find > div:focus-within {
+  box-shadow: 0 0 0 2px var(--accent-line-strong);
+}
+.shell .ts-pane .ts-find input {
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  margin: 0;
+  border-radius: 0;
+  min-width: 0;
+  height: 100%;
+  font-size: 13px;
+  color: var(--lens-ink);
+  background: none;
+}
+.shell .ts-pane .ts-find input::placeholder {
+  color: var(--lens-muted);
+  opacity: 0.85;
+}
+.shell .ts-pane .ts-find > button {
+  width: 34px;
+  height: 34px;
+  background: var(--ts-hover);
+  border: 1px solid var(--lens-line);
+}
+.ts-tabs {
+  margin: 11px 3px 6px;
+  min-height: 35px;
+  border-radius: 19px;
+  background: #13345812;
+  padding: 3px;
+  gap: 2px;
+  box-shadow: inset 0 1px 3px #071e3115;
+}
+.shell .ts-tabs button {
+  height: 29px;
+  flex: 1;
+  gap: 3px;
+  color: inherit;
+  white-space: nowrap;
+  border-radius: 16px;
+  font-size: 12.5px;
+  min-width: 0;
+  font-weight: 530;
+}
+.shell .ts-tabs button:last-child:has(span) {
+  flex: 1.38;
+}
+.shell .ts-tabs button:hover {
+  background: var(--ts-hover);
+}
+.shell .ts-tabs button[aria-pressed='true'] {
+  background: linear-gradient(145deg, #fff, #f6fbffcd);
+  box-shadow: var(--float);
+  color: var(--deep);
+  font-weight: 650;
+}
+.ts-tabs button span {
+  background: var(--accent);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: white;
+  border-radius: 10px;
+  min-width: 16px;
+  padding: 1px 4px;
+  line-height: 1.35;
+}
+.ts-pane :is(.ts-toolbar, .ts-foot) {
+  gap: 3px;
+  justify-content: space-between;
+  color: var(--lens-muted);
+  font-size: 12.5px;
+}
+.ts-toolbar {
+  padding: 2px 3px 5px;
+  border-bottom: 1px solid var(--lens-line);
+}
+.ts-foot {
+  border-top: 1px solid var(--lens-line);
+  padding: 8px 1px 0;
+}
+.ts-foot button,
+.ts-toolbar button {
+  min-height: 29px;
+  padding: 3px 6px;
+  border-radius: 10px;
+  gap: 4px;
+  white-space: nowrap;
+}
+.ts-toolbar .ts-icon {
+  margin-left: auto;
+}
+.shell .ts-pane .ts-toolbar select {
+  width: auto;
+  padding: 4px 7px;
+  min-height: 30px;
+  font-size: 12.5px;
+  color: inherit;
+  background: var(--ts-hover);
+  border-color: var(--lens-line);
+}
+.ts-toolbar option {
+  color: var(--ink);
+}
+.shell .ts-pane :is(.ts-toolbar, .ts-foot, .ts-group-head) button:hover:not(:disabled) {
+  color: var(--lens-ink);
+  background: var(--ts-hover);
+}
+.ts-pane .ts-foot span {
+  font-variant-numeric: tabular-nums;
+}
+.shell .ts-pane .thread-list {
+  padding: 0 2px 6px 0;
+  gap: 4px;
+  min-height: 0;
+  overflow-x: hidden;
+  scroll-padding: 7px;
+}
+.ts-group {
+  flex: none;
+  min-width: 0;
+}
+.ts-group-head {
+  padding: 0 2px;
+  gap: 0;
+  color: var(--lens-muted);
+  min-height: 32px;
+  margin-top: 3px;
+}
+.ts-group-head > strong {
+  padding: 0 8px;
+  font-weight: 560;
+  font-size: 12px;
+}
+.ts-group-head .ts-collapse {
+  padding: 5px 5px;
+  flex: 1;
+  border-radius: 11px;
+  justify-content: flex-start;
+  gap: 5px;
+  min-height: 30px;
+  font-weight: 580;
+  font-size: 12.5px;
+  min-width: 0;
+  color: inherit;
+}
+.ts-group[data-group-id] .ts-collapse {
+  color: var(--lens-ink);
+  font-size: 13px;
+}
+.ts-collapse small {
+  opacity: 0.78;
+  font: 500 11px/1.2 system-ui;
+}
+.ts-group-head[draggable='true'] .ts-collapse {
+  cursor: grab;
+}
+.ts-start {
+  color: var(--lens-muted);
+  font-size: 12px;
+  margin: 2px 0 7px 27px;
+  padding: 4px 8px;
+  border-radius: 9px;
+}
+.shell .ts-pane .ts-start:hover {
+  background: var(--ts-hover);
+  color: inherit;
+}
+.shell .ts-pane .ts-group .thread-item {
+  padding: 0 4px 0 1px;
+  min-height: 52px;
+  gap: 1px;
+  border-radius: 15px;
+  margin-bottom: 2px;
+}
+.shell .ts-pane .thread-item .thread-select {
+  flex-direction: row;
+  align-items: center;
+  padding: 6px 0 6px 7px;
+  gap: 7px;
+  min-height: 50px;
+}
+.shell .ts-pane .thread-item .thread-select:hover {
+  color: inherit;
+}
+.ts-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  gap: 4px;
+}
+.shell .ts-pane .thread-item .thread-title {
+  font-size: 13.5px;
+  font-weight: 530;
+  line-height: 1.32;
+}
+.shell .ts-pane .thread-item[data-unread='true'] .thread-title {
+  font-weight: 670;
+}
+.shell .ts-pane .thread-item .thread-meta {
+  padding-left: 0;
+  min-width: 0;
+  flex-wrap: nowrap;
+  gap: 5px;
+  white-space: nowrap;
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+.ts-pane .thread-meta time {
+  margin-left: auto;
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+}
+.ts-pane .thread-pending {
+  color: #7c4405;
+  background: #fff0c6db;
+  padding: 0 5px;
+  font-size: 11px;
+}
+.ts-marker,
+.ts-check {
+  flex: none;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: var(--lens-muted);
+  align-self: flex-start;
+  margin-top: 1px;
+}
+.ts-marker i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent-2);
+  box-shadow: 0 0 0 2px #ffffff50;
+}
+.ts-marker[data-running='true'] i {
+  background: #1baf86;
+  box-shadow: 0 0 0 3px #10bd933d;
+}
+.ts-marker[data-failed='true'] {
+  color: #ad3d26;
+}
+.ts-marker[data-failed='true'] i {
+  background: #dc6250;
+}
+.ts-check {
+  border: 1px solid var(--lens-muted);
+  border-radius: 5px;
+}
+.ts-pane [data-selected='true'] .ts-check {
+  color: white;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.shell .ts-pane .thread-item[data-selected='true']:not(.active) {
+  background: var(--ts-fill);
+}
+.shell .ts-pane .thread-item .ts-icon {
+  opacity: 0.68;
+}
+.shell .ts-pane .thread-item.active :is(.ts-icon, .ts-marker) {
+  color: #234f78;
+}
+.shell .ts-pane .thread-item .ts-icon:hover {
+  background: #18334a16;
+  opacity: 1;
+}
+.ts-pane [data-drop='before'] {
+  box-shadow: 0 -2px var(--accent-2) !important;
+}
+.ts-pane [data-drop='after'] {
+  box-shadow: 0 2px var(--accent-2) !important;
+}
+.ts-pane [data-drop='into'] {
+  box-shadow: inset 0 0 0 2px var(--accent-2) !important;
+  border-radius: 13px;
+}
+.shell .ts-pane .thread-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 22px 10px;
+  text-wrap: balance;
+}
+body .ts-options,
+dialog.ts-dialog {
+  color: var(--ink);
+  background: linear-gradient(145deg, #fffffffa, #ffffff9e), rgb(var(--opal) / 0.93);
+  border: var(--rim);
+  box-shadow:
+    var(--wet-edge),
+    0 16px 42px #071d4133;
+  -webkit-backdrop-filter: blur(30px);
+  backdrop-filter: blur(30px);
+}
+body .ts-options {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  z-index: 105;
+  padding: 7px;
+  width: min(216px, calc(100vw - 24px));
+  border-radius: 19px;
+  overflow: auto;
+  font-size: 13px;
+  overscroll-behavior: contain;
+}
+.ts-options > strong {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-weight: 550;
+  font-size: 12px;
+  padding: 7px 10px;
+}
+body .ts-options > button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 7px 10px;
+  border-radius: 11px;
+  gap: 10px;
+  min-height: 34px;
+  width: 100%;
+  color: inherit;
+  font-size: 13px;
+}
+body .ts-options > button:hover:not(:disabled),
+body .ts-options > button[aria-pressed='true'] {
+  color: var(--deep);
+  background: var(--accent-line);
+}
+.ts-options button svg:nth-child(2) {
+  margin-left: auto;
+}
+body .ts-options > button[data-danger='true'] {
+  color: #a5362c;
+}
+.ts-options button:focus-visible {
+  outline-offset: -2px;
+}
+dialog.ts-dialog {
+  width: min(420px, calc(100vw - 26px));
+  border-radius: 25px;
+  margin: auto;
+  max-width: none;
+  max-height: calc(100dvh - 30px);
+  overflow: auto;
+}
+dialog.ts-dialog::backdrop {
+  background: #081f3b47;
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
+}
+.ts-dialog form {
+  display: grid;
+  gap: 17px;
+  padding: 23px;
+  font-size: 14px;
+}
+.ts-dialog :is(.ts-dialog-head, .ts-dialog-actions) {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.ts-dialog-head {
+  justify-content: space-between;
+}
+.ts-dialog-head h2 {
+  font-size: 19px;
+  margin: 0;
+}
+.ts-dialog-head button {
+  height: 30px;
+  width: 30px;
+  border-radius: 50%;
+  background: #ffffff97;
+}
+.ts-dialog :is(strong, p) {
+  margin: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.ts-dialog p {
+  font-size: 13px;
+  color: var(--muted);
+}
+.ts-dialog [role='alert'] {
+  color: #a5362c;
+}
+.ts-dialog label {
+  display: grid;
+  gap: 7px;
+  font-weight: 540;
+  min-width: 0;
+}
+.ts-dialog :is(input, select) {
+  border-color: var(--line-strong);
+  background: #fffd;
+  font-weight: 400;
+  width: 100%;
+  border-radius: 12px;
+  min-width: 0;
+}
+.ts-dialog-actions {
+  justify-content: flex-end;
+}
+.ts-dialog-actions button {
+  padding: 8px 17px;
+  border-radius: 20px;
+}
+.ts-dialog-actions .danger {
+  background: #b43130;
+  color: white;
+}
+.project-threads > button:not(.link) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 10px;
+  min-width: 0;
+  padding: 7px 9px;
+  border-radius: 13px;
+  font-size: 13px;
+}
+.project-threads > button:hover {
+  background: var(--white-drop);
+}
+.project-threads small {
+  white-space: nowrap;
+}
+.project-threads > p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+@media (max-width: 960px) {
+  .shell .chat-layout .thread-pane.ts-pane {
+    width: min(324px, calc(100vw - 26px));
+    padding: 14px 10px 10px;
+  }
+  .ts-options > button {
+    min-height: 38px;
+  }
+}

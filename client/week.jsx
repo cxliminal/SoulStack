@@ -1,0 +1,108 @@
+import { useState } from 'react'
+import { DateTime } from 'luxon'
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
+import { motion, useReducedMotion } from 'motion/react'
+import { LiquidSelection, spring } from './liquid'
+import { DatePager } from './date-pager'
+
+const days = Array.from('一二三四五六日')
+export function Week({ today, selected, onSelect, scheduled }) {
+  const [expanded, setExpanded] = useState(false)
+  const still = useReducedMotion()
+  const date = DateTime.fromISO(selected, { zone: 'Asia/Shanghai' })
+  const unit = expanded ? 'month' : 'week'
+  const step = (n) => onSelect(date.plus({ [unit]: n }).toISODate())
+  function renderGrid(value, preview) {
+    const current = DateTime.fromISO(value, { zone: 'Asia/Shanghai' })
+    const first = current.startOf(unit)
+    const start = first.startOf('week')
+    const count = expanded ? Math.ceil((first.weekday - 1 + first.daysInMonth) / 7) * 7 : 7
+    return (
+      <div className="week-days">
+        {Array.from({ length: count }, (_, i) => {
+          const day = start.plus({ days: i })
+          const iso = day.toISODate()
+          const n = scheduled.get(iso) || 0
+          const active = value === iso
+          const Day = preview ? 'button' : motion.button
+          return (
+            <Day
+              type="button"
+              key={iso}
+              className={expanded && day.month !== current.month ? 'outside' : ''}
+              data-chosen={active || undefined}
+              data-today={iso === today || undefined}
+              {...(!preview && {
+                'data-date': iso,
+                tabIndex: active ? 0 : -1,
+                'aria-pressed': active,
+                'aria-current': iso === today ? 'date' : undefined,
+                'aria-label': day.month + '月' + day.day + '日 星期' + days[i % 7] + '，' + n + ' 项待办',
+                title: n + ' 项待办',
+                onClick: () => onSelect(iso),
+                whileTap: still ? undefined : { scale: 0.88 },
+                transition: spring,
+              })}
+            >
+              {active &&
+                (preview ? (
+                  <i className="liquid-selection" />
+                ) : (
+                  <LiquidSelection group={'chosen-day-' + first.toISODate()} />
+                ))}
+              <b>{day.day}</b>
+              <i className={n ? 'has-tasks' : 'task-dot'} />
+            </Day>
+          )
+        })}
+      </div>
+    )
+  }
+  return (
+    <div className="week-slot">
+      <section
+        className={'week lens' + (expanded ? ' month-open' : '')}
+        data-lens=""
+        aria-label="按日期查看待办"
+      >
+        <div className="line">
+          <div className="row week-heading">
+            <a href={selected === today ? '#tasks/calendar' : '#tasks/calendar/' + selected} title="打开日历">
+              <CalendarDays size={18} />
+              {date.year} 年 {date.month} 月
+            </a>
+            <button
+              className="icon expand-month"
+              aria-expanded={expanded}
+              aria-label={expanded ? '收起月历' : '展开月历'}
+              onClick={() => setExpanded(!expanded)}
+            >
+              <ChevronDown size={15} />
+            </button>
+          </div>
+          <div className="row week-arrows">
+            {today !== selected && (
+              <button type="button" className="link" onClick={() => onSelect(today)}>
+                回到今天
+              </button>
+            )}
+            <button className="icon" aria-label={expanded ? '上一月' : '上一周'} onClick={() => step(-1)}>
+              <ChevronLeft size={16} />
+            </button>
+            <button className="icon" aria-label={expanded ? '下一月' : '下一周'} onClick={() => step(1)}>
+              <ChevronRight size={16} />
+            </button>
+          </div>
+        </div>
+        <div className="weekday-names" aria-hidden="true">
+          {days.map((d) => (
+            <span key={d}>{d}</span>
+          ))}
+        </div>
+        <DatePager className="week-window" value={selected} unit={unit} onChange={onSelect}>
+          {renderGrid}
+        </DatePager>
+      </section>
+    </div>
+  )
+}

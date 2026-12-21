@@ -1,0 +1,250 @@
+/* Phone safe areas and software keyboards. Preserve page zoom. */
+@media (pointer: coarse) {
+  .shell :is(.day-list, .collection-list) .task-row .check::after {
+    inset: -12px -7px -12px -15px;
+  }
+  .shell .day-head .day-add::after {
+    content: '';
+    position: absolute;
+    inset: -5px;
+  }
+}
+html[data-keyboard] {
+  --bottom: calc(var(--keyboard-inset, 0px) + 10px);
+}
+html[data-keyboard] .shell .chat-bottom p {
+  display: none;
+}
+html[data-keyboard] .shell .chat-page .chat-bottom .composer textarea {
+  max-height: 22dvh;
+}
+@media (max-width: 860px) {
+  html:root {
+    --bar: calc(70px + env(safe-area-inset-top));
+    --inset: max(clamp(13px, 4.15vw, 34px), env(safe-area-inset-left), env(safe-area-inset-right));
+    -webkit-text-size-adjust: 100%;
+  }
+  .workbar {
+    padding-top: env(safe-area-inset-top);
+  }
+  .shell .dock {
+    transition:
+      opacity 0.23s,
+      translate 0.43s var(--curve),
+      visibility 0.23s;
+  }
+  html[data-keyboard] .workbar .dock {
+    pointer-events: none;
+    visibility: hidden;
+    opacity: 0;
+    translate: 0 105%;
+  }
+  .shell main .collection-nav .cat-filter-bar,
+  .shell main .collection-nav .cat-subfilter-bar {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+  .shell main .collection-nav .cat-chip-btn {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .shell main :is(.tools-tabs, .notif-tabs) {
+    max-width: 100%;
+    flex-wrap: wrap;
+    border-radius: 19px;
+  }
+  .shell main :is(.tools-tabs, .notif-tabs) button {
+    max-width: 100%;
+    white-space: normal;
+    text-align: center;
+  }
+}
+@media (max-width: 860px) and (min-height: 521px) {
+  .shell.compact .workbar .dock {
+    width: min(350px, calc(100vw - 32px));
+    padding: 5px;
+  }
+  .shell.compact .workbar .dock .port {
+    min-height: 44px;
+    padding: 0;
+  }
+  html:not([data-keyboard]):has(.shell.compact) {
+    --bottom: calc(83px + env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 560px) {
+  .shell main :is(.tools-tabs, .notif-tabs) {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .shell main .notif-tabs button:last-child:nth-child(odd) {
+    grid-column: 1/-1;
+  }
+  .shell main :is(.tools-tabs, .notif-tabs) button {
+    font-size: 12px;
+    line-height: 1.45;
+    padding: 7px 4px;
+    min-width: 0;
+    gap: 4px;
+  }
+  .shell main :is(.tools-tabs, .notif-tabs) button svg {
+    width: 14px;
+  }
+  .shell .collection-nav .status-legend {
+    gap: 7px 10px;
+  }
+}
+@media (pointer: coarse) {
+  .shell
+    :is(.quick, .searchbox, .composer, .editor)
+    :is(input[type='text'], input:not([type]), textarea):focus,
+  .soul-subpage :is(input[type='text'], input:not([type]), textarea):focus {
+    font-size: 16px;
+  }
+}
+@media (max-height: 520px) and (max-width: 1000px) {
+  html:root {
+    --bar: calc(54px + env(safe-area-inset-top));
+  }
+  .workbar .wordmark img {
+    width: 25px;
+    height: 25px;
+  }
+  .shell .work-tools .lens {
+    width: 35px;
+    height: 35px;
+  }
+  .shell .chat-page .chat-title {
+    padding-bottom: 5px;
+    min-height: 0;
+  }
+  .shell .chat-page .chat-bottom p {
+    display: none;
+  }
+  .shell .chat-page .chat-bottom {
+    padding-top: 5px;
+  }
+  .shell .chat-page .transcript {
+    min-height: 36px;
+    padding-block: 8px;
+  }
+  .shell .chat-page .composer {
+    padding-block: 7px;
+  }
+  .shell .chat-page .composer textarea {
+    max-height: 84px;
+  }
+  .shell .workbar .dock .port {
+    min-height: 42px;
+    min-width: 0;
+    flex: 1;
+    padding: 0;
+  }
+  .shell .workbar .dock .port-label {
+    display: none;
+  }
+}
+@media (max-height: 520px) and (max-width: 539px) {
+  .shell .workbar .dock {
+    max-width: 384px;
+    inset-block-end: max(5px, env(safe-area-inset-bottom));
+  }
+  html:not([data-keyboard]) {
+    --bottom: calc(66px + env(safe-area-inset-bottom));
+  }
+  .shell .clock-face {
+    font-size: 64px;
+  }
+}
+/* Landscape phones have room for the dock beside the logo. Free the
+   entire lower edge for the calendar, keyboard and message composer. */
+@media (max-height: 520px) and (min-width: 540px) and (max-width: 1000px) {
+  html:not([data-keyboard]) {
+    --bottom: max(12px, env(safe-area-inset-bottom));
+  }
+  .workbar {
+    grid-template-columns: 1fr auto 1fr;
+    gap: 6px;
+  }
+  .shell .workbar .dock {
+    position: relative;
+    inset: auto;
+    width: clamp(270px, 48vw, 378px);
+    padding: 3px;
+    gap: 1px;
+  }
+  .shell .toast {
+    max-width: calc(50vw - var(--inset) - clamp(135px, 24vw, 189px) - 6px);
+  }
+  .shell .workbar .dock .port {
+    border-radius: 24px;
+  }
+  .shell .page-today {
+    padding-top: 10px;
+  }
+  .shell .clock-face {
+    font-size: clamp(56px, 10vw, 82px);
+  }
+}
+@media (max-height: 520px) and (min-width: 540px) and (max-width: 860px) {
+  .shell .page-today {
+    width: min(calc(100% - var(--inset) * 2), 780px);
+  }
+  .shell .page-today .overview {
+    grid-template-columns: minmax(168px, 0.8fr) minmax(294px, 1.3fr);
+    gap: 13px;
+  }
+  .shell .page-today .day-clock {
+    align-self: start;
+    margin: 6px 0;
+    gap: 6px;
+  }
+  .shell .clock-detail {
+    flex-wrap: wrap;
+    gap: 5px 8px;
+    padding-inline: 6px;
+    justify-content: center;
+  }
+  .shell .clock-detail p {
+    font-size: 13px;
+  }
+  .shell .day-clock .focus-now {
+    min-height: 31px;
+    font-size: 12px;
+    padding: 5px 10px;
+  }
+  .shell .overview .week-slot {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .shell .overview .week {
+    padding: 12px;
+  }
+  .shell .overview .day-list {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  .shell .overview .agenda {
+    grid-column: 1/-1;
+    grid-row: 3;
+  }
+}
+@media (max-height: 520px) and (min-width: 540px) and (max-width: 653px) {
+  .workbar .wordmark span {
+    display: none;
+  }
+  .shell .work-tools {
+    gap: 4px;
+  }
+  .shell .toast {
+    max-width: calc(100vw - var(--inset) * 2);
+    top: auto;
+    bottom: var(--bottom);
+  }
+  .shell:has(.toast) .wordmark {
+    opacity: 1;
+    visibility: visible;
+  }
+}

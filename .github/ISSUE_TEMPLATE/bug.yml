@@ -1,0 +1,29 @@
+name: "错误报告 · Bug report"
+description: "使用虚构数据描述可复现的错误。Use sample data only."
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        涉及安全或隐私风险时，请[私下报告](https://github.com/cxliminal/SoulStack/security/advisories/new)。请勿上传数据库、密钥、原始日志或含个人信息的截图。
+        Report security issues privately. Remove personal information, logs and credentials.
+  - type: input
+    id: build
+    attributes:
+      label: "版本和环境 · Version and environment"
+      placeholder: "commit, macOS, Mac App / Chrome, Node.js, PostgreSQL"
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: "最短复现步骤 · Steps to reproduce"
+      description: "从新工作区开始。Start with a fresh workspace."
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: "实际结果和预期结果 · Actual and expected behavior"
+    validations:
+      required: true

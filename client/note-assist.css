@@ -1,0 +1,75 @@
+.nt-dialog:has(.na-dialog) {
+  width: min(640px, calc(100% - 32px));
+}
+.na-dialog p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--nt-muted);
+}
+.na-buttons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.na-buttons button {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  height: auto;
+  text-align: start;
+  white-space: normal;
+}
+.na-dialog pre {
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 35vh;
+  overflow: auto;
+  padding: 10px;
+  background: #e9f0f8;
+  border-radius: 10px;
+}
+.na-list {
+  max-height: 32vh;
+  overflow: auto;
+}
+.na-list label {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  padding: 6px 8px;
+  cursor: pointer;
+  border-radius: 9px;
+}
+.na-list label:hover,
+.na-list label:has(:checked) {
+  background: #dfeaef80;
+}
+.na-list input {
+  flex: none;
+}
+.na-dialog textarea,
+.nt-agent .na-select {
+  box-sizing: border-box;
+  width: 100%;
+  font: inherit;
+  line-height: 1.6;
+  padding: 7px 9px;
+  border: 1px solid var(--nt-rule);
+  color: var(--nt-tone);
+  border-radius: 9px;
+  background: white;
+}
+.nt-agent .na-select {
+  font-size: 13px;
+}
+.na-cite {
+  display: block;
+  overflow-wrap: anywhere;
+  margin: 4px 0;
+}
+.na-dialog textarea {
+  resize: vertical;
+}

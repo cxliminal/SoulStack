@@ -1,0 +1,214 @@
+.shell .chat-title-right .policy-trigger {
+  white-space: nowrap;
+  flex: none;
+}
+@media (max-width: 1220px) {
+  .shell .chat-page .chat-title-right .policy-trigger {
+    width: 35px;
+    padding: 0;
+  }
+  .shell .policy-trigger span {
+    display: none;
+  }
+}
+@media (max-width: 470px) {
+  .shell .chat-page .chat-title:has(.policy-trigger) .chat-title-left {
+    min-width: 35px;
+  }
+  .shell .chat-page .chat-title:has(.policy-trigger) .workspace-trigger {
+    max-width: 36px;
+  }
+  .shell .chat-page .chat-title:has(.policy-trigger) .workspace-trigger span {
+    display: none;
+  }
+}
+@media (max-width: 380px) {
+  .shell .chat-page .chat-title:has(.policy-trigger),
+  .shell .chat-page .chat-title-right:has(.policy-trigger) {
+    gap: 3px;
+  }
+  .shell .chat-title-right:has(.policy-trigger) .outline:not(.policy-trigger) {
+    padding-inline: 5px;
+  }
+  .shell .chat-title-right:has(.policy-trigger) .outline:not(.policy-trigger) svg {
+    display: none;
+  }
+}
+
+dialog.approval-settings {
+  --pad: clamp(14px, 4vw, 24px);
+  width: min(570px, calc(100vw - 24px));
+  max-width: none;
+  max-height: min(740px, calc(100dvh - 32px));
+  margin: auto;
+  padding: 0;
+  border: var(--rim);
+  border-radius: 26px;
+  color: var(--ink);
+  background: linear-gradient(135deg, #fffffffa, rgb(var(--opal, 228 242 255) / 0.96));
+  box-shadow:
+    var(--wet-edge),
+    0 28px 84px -16px #061c425c;
+  backdrop-filter: var(--glass);
+  overflow: hidden;
+  font-size: 14px;
+}
+.approval-settings[open] {
+  display: flex;
+  flex-direction: column;
+}
+.approval-settings::backdrop {
+  background: #07162c45;
+  backdrop-filter: blur(4px);
+}
+.approval-settings :is(header, footer, .policy-presets, .policy-row, label) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.approval-settings header {
+  justify-content: space-between;
+  padding: 16px var(--pad) 10px;
+}
+.approval-settings h2 {
+  font-size: 20px;
+}
+.approval-settings h3 {
+  font-size: 16px;
+  margin-bottom: 8px;
+}
+.approval-settings .policy-content {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 var(--pad) 14px;
+}
+.approval-settings :is(p, small) {
+  color: var(--muted);
+  font-size: 13px;
+}
+.approval-settings p + p {
+  margin-top: 4px;
+}
+.approval-settings .policy-presets {
+  margin-block: 14px 10px;
+}
+.approval-settings .policy-presets button {
+  flex: 1;
+  min-height: 37px;
+  border: 1px solid var(--line);
+  background: var(--white-drop);
+  border-radius: 14px;
+}
+.approval-settings .policy-presets button[aria-pressed='true'] {
+  border-color: var(--accent-line-strong);
+  background: var(--lit);
+  color: var(--deep);
+  font-weight: 600;
+}
+.approval-settings .policy-groups {
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: #ffffff9c;
+  padding: 0 14px;
+  margin-bottom: 12px;
+}
+.approval-settings section + section {
+  border-top: 1px solid var(--line);
+}
+.approval-settings .policy-row label {
+  min-height: 45px;
+  font-weight: 600;
+}
+.approval-settings .policy-row button {
+  flex: 1;
+  min-height: 45px;
+  justify-content: flex-end;
+  color: var(--muted);
+  font-size: 13px;
+}
+.approval-settings .policy-row:has(:checked, :indeterminate) button {
+  color: var(--deep);
+}
+.approval-settings [aria-expanded='true'] svg {
+  rotate: 180deg;
+}
+.approval-settings .policy-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  padding: 0 0 10px 24px;
+}
+.approval-settings .policy-options label {
+  min-height: 34px;
+  font-size: 13px;
+}
+.approval-settings label,
+.approval-settings input {
+  cursor: pointer;
+}
+.approval-settings input[type='checkbox'] {
+  margin: 0;
+  padding: 0;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+.approval-settings :is(input, button):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.approval-settings dl div {
+  display: grid;
+  grid-template-columns: minmax(80px, 1fr) 3fr;
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+  padding: 10px 0;
+}
+.approval-settings dt {
+  font-weight: 600;
+}
+.approval-settings dd {
+  margin: 0;
+}
+.approval-settings .policy-alert {
+  background: #fff2df;
+  color: #813c0d;
+  font-size: 13px;
+  padding: 10px var(--pad);
+}
+.approval-settings p.policy-alert {
+  margin-top: 12px;
+  border-radius: 14px;
+  padding: 12px;
+}
+.approval-settings .policy-alert button {
+  text-decoration: underline;
+}
+.approval-settings footer {
+  padding: 12px var(--pad);
+  border-top: 1px solid var(--line);
+}
+.approval-settings footer small {
+  margin-right: auto;
+  font-variant-numeric: tabular-nums;
+}
+.approval-settings footer button {
+  white-space: nowrap;
+  padding-inline: 12px;
+}
+/* Keep the confirmation away from the original save button on small screens. */
+.approval-settings .policy-review .primary {
+  order: -1;
+  margin-right: auto;
+}
+.approval-settings .policy-review small {
+  display: none;
+}
+@media (max-width: 420px) {
+  .approval-settings .policy-options {
+    padding-left: 0;
+  }
+  .approval-settings footer button {
+    padding-inline: 8px;
+  }
+}

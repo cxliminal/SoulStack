@@ -1,0 +1,14 @@
+/* Stack the rule number under its arrow to keep narrow date columns readable. */
+.shell .task-panel .task-sort-indicator {
+  display: inline-grid;
+  justify-items: center;
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1;
+}
+.shell .task-panel .data-table th[data-sort-level] button {
+  color: var(--lens-blue);
+}
+.shell .task-panel .data-table th[data-sort-level] svg {
+  opacity: 1;
+}

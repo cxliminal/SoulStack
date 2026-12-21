@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>local.soulstack.voiceasr</string>
+  <key>CFBundleName</key><string>Soul Stack Voice</string>
+  <key>CFBundleDisplayName</key><string>Soul Stack 语音识别</string>
+  <key>CFBundleExecutable</key><string>VoiceASR</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleShortVersionString</key><string>0.1</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <key>LSUIElement</key><true/>
+  <key>NSSpeechRecognitionUsageDescription</key>
+  <string>Soul Stack 使用本机 Apple 语音识别将您的口述离线转为文字，音频仅在本机处理，识别后立即删除。</string>
+</dict>
+</plist>

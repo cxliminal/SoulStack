@@ -1,0 +1,1249 @@
+/* Activity and the 16-week chart reflow without shrinking touch targets. */
+.shell .learning-overview .learning-pulse {
+  display: grid;
+  grid-template-columns: minmax(232px, 27%) minmax(0, 1fr);
+  gap: var(--section-gap);
+  margin-top: var(--section-gap);
+}
+.shell main .learning-overview .learning-pulse:not(:has(.heatmap-grid)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.shell main .learning-pulse > :is(.heatmap-card, .learning-summary-strip),
+.shell main .learning-detail > .learning-header-card,
+.shell main .learning-detail :is(.learning-work, .learning-side) > * {
+  background: var(--frost), var(--diffusion);
+  -webkit-backdrop-filter: var(--glass);
+  backdrop-filter: var(--glass);
+  border: var(--rim);
+  box-shadow: var(--wet-edge);
+  border-radius: var(--pane);
+  min-width: 0;
+  margin: 0;
+  padding: var(--section-pad);
+}
+.shell main .learning-pulse > .learning-summary-strip {
+  padding: 0;
+  gap: 0;
+}
+.shell main .learning-pulse > .heatmap-card {
+  justify-content: space-evenly;
+  gap: 15px;
+}
+.shell .learning-pulse .heatmap-week {
+  grid-template-rows: 18px repeat(7, clamp(19px, 1.65vw, 26px));
+  gap: 5px;
+}
+.shell .learning-pulse .heatmap-grid {
+  width: 100%;
+  gap: 12px 5px;
+}
+.shell main .heatmap-week .heatmap-cell {
+  width: 100%;
+  height: 100%;
+  border-radius: 7px;
+  box-shadow:
+    inset 0 -1.2px 1px #ffffff42,
+    inset 0 1px 3px #18366212;
+  transition:
+    background-color 0.2s,
+    scale 0.39s var(--spring);
+}
+.shell .heatmap-cell:not(.l1, .l2, .l3, .l4) {
+  background-color: rgb(var(--tint) / 0.075);
+}
+.shell .heatmap-cell.l1,
+.shell .heatmap-legend .swatch:nth-of-type(2) {
+  background: color-mix(in srgb, var(--accent-2) 35%, var(--light)) !important;
+}
+.shell .heatmap-cell.l2,
+.shell .heatmap-legend .swatch:nth-of-type(3) {
+  background: color-mix(in srgb, var(--accent-2) 73%, var(--light)) !important;
+}
+.shell .heatmap-cell.l3,
+.shell .heatmap-legend .swatch:nth-of-type(4) {
+  background: var(--accent-2) !important;
+}
+.shell .heatmap-cell.l4,
+.shell .heatmap-legend .swatch:nth-of-type(5) {
+  background: var(--accent) !important;
+}
+.shell .heatmap-grid .heatmap-cell:hover {
+  background-color: var(--accent-line-strong);
+  scale: 1.07;
+}
+.shell .heatmap-grid .heatmap-cell.selected {
+  outline: 2px solid var(--deep);
+  scale: 0.96;
+  transform: none;
+}
+.shell .heatmap-day-detail {
+  padding: 14px;
+  border: var(--rim);
+  border-radius: 18px;
+  background: var(--milk);
+  overflow-wrap: anywhere;
+}
+.heatmap-day-detail > .line {
+  gap: 5px;
+  flex-wrap: wrap;
+}
+@media (min-width: 939px) {
+  .shell main .learning-pulse:has(.heatmap-grid) > .learning-summary-strip {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: repeat(3, minmax(0, 1fr));
+  }
+  .shell main .learning-pulse:has(.heatmap-grid) > .learning-summary-strip .learning-stat-card {
+    justify-content: center;
+    padding: 15px 24px;
+  }
+  .shell
+    main
+    .learning-pulse:has(.heatmap-grid)
+    > .learning-summary-strip
+    .learning-stat-card
+    + .learning-stat-card::before {
+    width: auto;
+    height: 1px;
+    inset: 0 18px auto;
+    background: var(--line);
+  }
+}
+.shell main .learning-overview .learning-plans {
+  min-height: 0;
+  margin-top: var(--section-gap);
+  padding: var(--section-pad);
+}
+.shell .learning-plans .learning-grid {
+  gap: 16px;
+  margin-top: 19px;
+  grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+}
+.shell .learning-plans .learning-grid .learning-card {
+  padding: 20px;
+  min-width: 0;
+  border-radius: 23px;
+  gap: 10px;
+  background: var(--milk);
+  border: var(--rim);
+  box-shadow: var(--float);
+  transition:
+    translate 0.44s var(--spring),
+    background-color 0.25s;
+}
+.shell .learning-plans .learning-grid .learning-card:hover {
+  translate: 0 -2px;
+  background-color: #fff8;
+  color: var(--ink);
+}
+.learning-plans .learning-card-title {
+  font-size: 18px;
+  color: var(--ink);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.learning-card-head .badge {
+  flex: none;
+}
+.shell .learning-plans .learning-progress-bar {
+  background: var(--line);
+  height: 6px;
+  margin-block: 4px;
+}
+.shell .learning-plans .learning-progress-bar > * {
+  background: linear-gradient(110deg, var(--accent), var(--accent-2));
+  border-radius: 6px;
+}
+.shell main.page-learning:has(.learning-detail):not(.page-today, .page-chat) {
+  padding: 0;
+}
+.shell main.page-learning:has(.learning-detail):not(.page-today, .page-chat)::before {
+  display: none;
+}
+.shell main .learning-detail {
+  gap: var(--section-gap);
+}
+.shell .learning-top-bar {
+  border-radius: var(--pane);
+  padding: 17px var(--section-pad);
+}
+.shell .learning-top-bar .link {
+  color: var(--lens-ink);
+}
+.shell main .learning-detail .learning-top-bar .outline {
+  background: var(--white-drop);
+  color: var(--lens-ink);
+  border: 1px solid var(--lens-line);
+}
+.shell main .learning-detail .learning-top-bar .outline:hover {
+  color: var(--ink);
+  background: #fffd;
+}
+.shell .learning-detail .learning-name h1 {
+  color: inherit;
+  font-size: clamp(21px, 1.9vw, 26px);
+  overflow-wrap: anywhere;
+  font-weight: 610;
+}
+.shell .learning-detail .learning-header-card .line {
+  gap: 13px;
+  flex-wrap: wrap;
+}
+.shell .learning-detail .learning-metric-pill,
+.shell .learning-pulse .learning-metric-pill {
+  border-radius: 17px;
+  min-height: 27px;
+  background: #ffffff69;
+  border-color: #ffffff61;
+  display: inline-flex;
+  align-items: center;
+  color: var(--muted);
+}
+.shell main .learning-detail .plan-layout :is(.learning-tabs-bar, .inline-files) {
+  padding: 16px var(--section-pad);
+}
+.shell main .learning-detail > .learning-tabs-bar > .tabs {
+  margin: 0;
+  gap: 4px;
+  padding: 4px;
+  background: rgb(var(--tint) / 0.062);
+  border-radius: 23px;
+  border: var(--rim);
+}
+.shell .learning-tabs-bar .tabs button {
+  border-radius: 22px;
+  border: 0;
+  min-height: 36px;
+  background: none;
+  padding: 8px 13px;
+  font-size: 13px;
+}
+.shell .learning-tabs-bar .tabs button:after {
+  display: none;
+}
+.shell .learning-tabs-bar .tabs button.chosen {
+  color: var(--deep);
+  background: #fffd;
+  box-shadow: var(--float);
+}
+.shell .learning-detail :is(.stage-card, .entry-card, .resource-card, .card-item, .next-step-item) {
+  border: var(--rim);
+  border-radius: 18px;
+  background: var(--milk);
+}
+.shell .learning-detail .inline-files:has(.attach-popover) {
+  z-index: 4;
+}
+@media (max-width: 938px) {
+  .shell main .learning-overview .learning-pulse {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .shell main .learning-pulse > .learning-summary-strip {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .shell main .learning-pulse .learning-summary-strip .learning-stat-card {
+    padding: 15px 7px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    text-align: center;
+  }
+  .shell main .learning-pulse > .learning-summary-strip .stat-label {
+    white-space: normal;
+    font-size: 12px;
+    gap: 4px;
+  }
+  .shell main .learning-pulse > .learning-summary-strip .stat-value {
+    font-size: 20px;
+  }
+  .shell main .learning-pulse > .learning-summary-strip .line {
+    flex-wrap: wrap;
+    gap: 4px;
+    justify-content: center;
+  }
+  .shell main .learning-pulse .heatmap-week {
+    grid-template-rows: 17px repeat(7, 23px);
+  }
+  .shell main .learning-tabs-bar .tabs {
+    max-width: 100%;
+    flex-wrap: nowrap;
+    overflow: auto;
+    scrollbar-width: thin;
+  }
+  .shell main .learning-tabs-bar .tabs button {
+    flex: none;
+  }
+}
+@media (max-width: 660px) {
+  .shell .learning-overview .learning-plans .searchbox {
+    width: 100%;
+    max-width: none !important;
+  }
+  .shell .learning-overview .learning-plans > .line {
+    gap: 11px;
+  }
+  .shell .learning-plans .learning-grid .learning-card {
+    padding: 16px;
+  }
+  .shell main .learning-pulse .heatmap-week {
+    grid-template-rows: 17px repeat(7, 24px);
+    gap: 4px;
+  }
+  .shell main .learning-pulse > .learning-summary-strip .stat-label svg {
+    display: none;
+  }
+  .shell main .learning-pulse > .learning-summary-strip .stat-label {
+    display: block;
+    font-size: clamp(10px, 3.1vw, 12px);
+  }
+  .shell main .learning-pulse > .learning-summary-strip .stat-sub {
+    display: none;
+  }
+  .shell main .learning-detail .learning-top-bar > .row {
+    gap: 6px;
+  }
+  .shell main .learning-detail .learning-top-bar button {
+    font-size: 12px;
+    padding: 7px 9px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .shell main .learning-overview .learning-pulse > *,
+  .shell .heatmap-grid,
+  .shell .heatmap-day-detail,
+  .shell .learning-detail > :not(.plan-layout),
+  .shell .learning-work > *,
+  .shell .learning-side > *,
+  .shell .learning-plans .learning-card {
+    animation: pane-arrive 0.44s var(--curve) backwards;
+  }
+  .shell .learning-pulse > .heatmap-card {
+    animation-delay: 0.05s;
+  }
+}
+
+/* Tool pages with independent media, activity and inspector panes. */
+.shell main:not(.page-today, .page-chat):has(.voice-layout, .person-header, .mcp-page, .meeting-grid) {
+  width: min(1232px, 100% - 2 * var(--inset));
+  padding: 0;
+}
+.shell
+  main:not(.page-today, .page-chat):has(
+    .voice-layout,
+    .person-header,
+    .mcp-page,
+    .dbs-shell,
+    .meeting-grid
+  )::before {
+  display: none;
+}
+.shell main :is(.voice-page, .voice-layout, .mcp-page, .meeting-studio, .meeting-col, .meeting-grid) {
+  gap: var(--section-gap);
+  padding-bottom: 0;
+}
+.shell
+  main
+  :is(
+    .voice-history-panel,
+    .voice-stage,
+    .meeting-panel,
+    .meeting-studio-head,
+    .person-header,
+    .person-info,
+    .person-relations,
+    .mcp-kpi-grid,
+    .mcp-stack,
+    .mcp-playground-grid
+  ),
+.shell main .mcp-page > .sliding-tabs {
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  border-radius: var(--pane);
+  background: none;
+  padding: var(--section-pad);
+  border: 0;
+  box-shadow: none;
+}
+.shell
+  main
+  :is(
+    .voice-history-panel,
+    .voice-stage,
+    .meeting-panel,
+    .meeting-studio-head,
+    .person-header,
+    .person-info,
+    .person-relations,
+    .mcp-kpi-grid,
+    .mcp-stack,
+    .mcp-playground-grid
+  )::before,
+.shell main .mcp-page > .sliding-tabs::before {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  inset: 0;
+  z-index: -1;
+  border: var(--rim);
+  border-radius: inherit;
+  background: var(--frost), var(--diffusion);
+  box-shadow: var(--wet-edge);
+  -webkit-backdrop-filter: var(--glass);
+  backdrop-filter: var(--glass);
+}
+.shell .voice-page .voice-top-actions {
+  max-width: 100%;
+  min-width: 0;
+}
+.shell .voice-top-actions .voice-thread-select {
+  background: var(--white-drop);
+  border: 1px solid var(--lens-line);
+  color: inherit;
+  min-height: 39px;
+  border-radius: 24px;
+}
+.shell .voice-page .voice-stage {
+  gap: 21px;
+  min-height: min(565px, 68dvh);
+}
+.shell .voice-layout {
+  grid-template-columns: minmax(0, 1fr) clamp(305px, 28vw, 380px);
+}
+.shell .voice-history-panel {
+  padding: 20px;
+}
+.shell .voice-history-list {
+  max-height: min(64dvh, 490px);
+  overflow-y: auto;
+}
+.shell .voice-stage .voice-chip {
+  border: var(--rim);
+  background: var(--milk);
+  padding: 6px 12px;
+}
+.shell .voice-orb-area {
+  flex: 1;
+  gap: clamp(26px, 4vh, 39px);
+  padding: 40px 0 12px;
+}
+.shell .voice-stage .voice-orb {
+  --orb: var(--accent);
+  --orb-halo: color-mix(in srgb, var(--orb) 40%, transparent);
+  color: white;
+  width: clamp(103px, 14dvh, 141px);
+  height: auto;
+  aspect-ratio: 1;
+  border: 1px solid #ffffffaa;
+  background:
+    radial-gradient(ellipse 80% 48% at 50% 99%, #ffffff52, transparent 72%),
+    radial-gradient(circle at 30% 14%, #fffa, transparent 30%),
+    radial-gradient(ellipse at 74% 86%, var(--orb), color-mix(in srgb, var(--orb) 46%, var(--light)));
+  box-shadow:
+    var(--wet-edge),
+    inset 0 0 4px 1px #fffd,
+    inset 1px 5px 14px #fffa,
+    inset -7px -5px 14px var(--orb-halo),
+    0 10px 46px 4px var(--orb-halo);
+}
+.voice-orb svg {
+  filter: drop-shadow(0 2px 3px var(--orb-halo));
+}
+.shell .voice-stage .voice-orb.state-listening {
+  --orb: #007b63;
+}
+.shell .voice-stage .voice-orb.state-speaking {
+  --orb: #c86710;
+}
+.shell .voice-stage .voice-orb.state-thinking,
+.shell .voice-stage .voice-orb.state-transcribing {
+  --orb: #4643b9;
+}
+.shell .voice-stage .voice-orb-ring,
+.shell .voice-stage .voice-orb::before {
+  content: '';
+  position: absolute;
+  inset: -12px;
+  border-radius: 50%;
+  border: 1px solid var(--orb-halo);
+  box-shadow:
+    inset 0 1px 2px #fff8,
+    0 0 13px #fff5;
+  pointer-events: none;
+}
+.shell .voice-stage .voice-orb::before {
+  inset: -25px;
+  opacity: 0.5;
+}
+.shell .voice-state-text strong {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.voice-page .voice-call-btn {
+  min-height: 45px;
+  padding-inline: 24px;
+}
+.shell .voice-manual-bar input {
+  border-radius: 21px;
+  min-width: 0;
+  background: #ffffff81;
+  padding: 11px 15px;
+}
+.shell .voice-history-head {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.shell .voice-turn-item {
+  border-radius: 17px;
+  background: var(--milk);
+  border: var(--rim);
+}
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes voice-wake {
+    0% {
+      scale: 0.85;
+      opacity: 0;
+    }
+    34% {
+      opacity: 0.88;
+    }
+    100% {
+      scale: 1.18;
+      opacity: 0;
+    }
+  }
+  .shell .voice-stage .voice-orb-ring,
+  .shell .voice-stage .voice-orb::before {
+    animation: voice-wake 3.4s ease-out infinite;
+  }
+  .shell .voice-stage .voice-orb::before {
+    animation-delay: -1.7s;
+  }
+  .shell .voice-stage .voice-orb:is(.state-listening, .state-speaking) .voice-orb-ring {
+    animation-duration: 1.6s;
+  }
+  .shell .voice-stage .voice-orb {
+    transition:
+      transform 0.12s ease-out,
+      scale 0.35s var(--spring);
+  }
+  .shell .voice-stage .voice-orb:hover {
+    scale: 1.04;
+  }
+  .shell .voice-stage .voice-orb:active {
+    scale: 0.96;
+  }
+}
+@media (max-width: 980px) {
+  .shell .voice-page .voice-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .shell .voice-page .voice-stage {
+    min-height: 0;
+  }
+  .shell .voice-orb-area {
+    padding-block: 32px 4px;
+  }
+  .shell .voice-page .voice-stage .voice-meta-strip {
+    gap: 5px;
+  }
+  .shell .voice-stage .voice-chip {
+    font-size: 11px;
+    padding: 5px 9px;
+  }
+  .shell .voice-page .voice-top-actions {
+    width: 100%;
+    gap: 7px;
+  }
+  .shell .voice-top-actions .voice-thread-select {
+    max-width: 100%;
+    flex: 1 1 200px;
+  }
+  .shell .voice-page .voice-manual-bar {
+    flex-direction: row;
+  }
+}
+
+.shell .person-list .person-row,
+.shell .person-detail .relation-row {
+  min-width: 0;
+  gap: 14px;
+  padding: 15px 12px;
+}
+.shell .person-list .person-row + .person-row {
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+.shell .person-list .person-row:is(:focus-visible, :hover) {
+  border-radius: 17px;
+  background: var(--milk);
+  box-shadow: var(--float);
+}
+.shell .person-portrait {
+  border: var(--rim);
+  box-shadow:
+    var(--light-edge),
+    0 3px 10px -5px color-mix(in srgb, var(--person-ink), transparent 53%);
+  background: linear-gradient(135deg, #fff9, color-mix(in srgb, var(--person-ink) 21%, #fff9));
+}
+.shell .person-list .person-row > svg {
+  color: var(--muted);
+  transition: translate 0.43s var(--spring);
+}
+.shell .person-list .person-row:is(:hover, :focus-visible) > svg {
+  translate: 3px 0;
+}
+.shell main .person-detail > .back {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--wet-wash), var(--diffusion);
+  border: var(--rim);
+  border-radius: 22px;
+  -webkit-backdrop-filter: var(--glass);
+  backdrop-filter: var(--glass);
+  padding: 10px 18px;
+  color: var(--lens-ink);
+  box-shadow: var(--wet-edge);
+  margin: 0 0 13px;
+}
+.shell main .person-header h1 {
+  font-size: clamp(22px, 2vw, 28px);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.shell main .person-columns {
+  margin-top: var(--section-gap);
+  gap: var(--section-gap);
+  align-items: start;
+}
+.shell main .person-contact {
+  background: #ffffff46;
+  border: 1px solid #ffffff7e;
+  border-radius: 17px;
+  padding: 13px 14px;
+  overflow-wrap: anywhere;
+}
+.shell main .person-relations .relation-row {
+  border-radius: 18px;
+  padding-inline: 8px;
+  background: #ffffff3b;
+  border: var(--rim);
+  margin-top: 9px;
+}
+.shell main .people-graph {
+  border-radius: 22px;
+  border: var(--rim);
+  background-color: #ffffff54;
+}
+.shell main .people-graph .pg-node {
+  border: var(--rim);
+  border-radius: 18px;
+  box-shadow: var(--float);
+  background: #ffffffad;
+}
+.shell .people-graph .pg-edge {
+  background: var(--light);
+  color: var(--deep);
+  border: 1px solid var(--accent-line);
+  border-radius: 17px;
+}
+.shell .people-graph .pg-tools select {
+  border-radius: 19px;
+  background: var(--milk);
+  border: var(--rim);
+}
+.shell .people-tools button {
+  color: var(--muted);
+  border-radius: 17px;
+}
+.shell .people-tools button:hover {
+  color: var(--deep);
+  background: #fff7;
+}
+.shell .work-sheet .people-filters select {
+  border-radius: 20px;
+}
+.shell .page-meetings .meeting-studio .studio-actions {
+  padding: 14px var(--section-pad);
+  border-radius: var(--pane);
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.shell main .studio-actions .back {
+  color: inherit;
+  margin: 0;
+}
+.shell main .studio-actions .outline {
+  background: #ffffffcc;
+  color: var(--ink);
+}
+.shell main .studio-actions .outline.danger {
+  color: #aa2132;
+}
+.shell .meeting-studio .meeting-title-row h1 {
+  font-size: clamp(22px, 2vw, 30px);
+  line-height: 1.4;
+  margin: 0;
+  color: var(--ink);
+}
+.shell main .meeting-studio-head,
+.shell main .meeting-panel {
+  min-width: 0;
+  margin: 0;
+}
+.shell main .meeting-panel {
+  padding: clamp(16px, 1.7vw, 23px);
+}
+.shell main .meeting-rec-bar {
+  border: var(--rim);
+  background: var(--frost), var(--diffusion);
+  box-shadow: var(--wet-edge);
+  border-radius: var(--pane);
+  -webkit-backdrop-filter: var(--glass);
+  backdrop-filter: var(--glass);
+}
+.shell .meeting-panel .meeting-speaker-chip,
+.shell main .meeting-panel .segment-row {
+  background: var(--milk);
+  border-color: #ffffff99;
+  border-radius: 15px;
+}
+.shell .meeting-panel .segment-row:hover {
+  background-color: #fff8;
+}
+.shell .meeting-studio .meeting-timer {
+  font-size: 19px;
+  letter-spacing: -0.025em;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.shell .meeting-studio :is(.meeting-speaker-chip, .meeting-pill, .meeting-language) {
+  border-radius: 17px;
+}
+.shell main .meeting-list .meeting-card,
+.shell main .automations-page :is(.auto-rule-card, .auto-run-card, .auto-section-box) {
+  padding: 17px 20px;
+  background: var(--milk);
+  border: var(--rim);
+  border-radius: 22px;
+  box-shadow: var(--float);
+  transition:
+    background-color 0.21s,
+    translate 0.43s var(--spring);
+}
+.shell main .meeting-list .meeting-card:hover,
+.shell main .automations-page :is(.auto-rule-card, .auto-run-card):hover {
+  background-color: #ffffff66;
+  translate: 0 -1px;
+}
+.shell main .automations-page .auto-template-btn {
+  border-radius: 21px;
+  padding: 17px;
+}
+.shell main .mcp-page .mcp-kpi-grid {
+  padding: 0;
+  gap: 0;
+}
+.shell main .mcp-page .mcp-kpi-card {
+  border: 0;
+  box-shadow: none;
+  background: none;
+  position: relative;
+  padding: 18px 22px;
+  min-width: 0;
+}
+.shell .mcp-kpi-card:not(:first-child):after {
+  content: '';
+  position: absolute;
+  inset: 21% auto 21% 0;
+  width: 1px;
+  background: var(--line);
+}
+.shell main .mcp-page .mcp-kpi-card strong {
+  font-size: 20px;
+  color: var(--ink);
+  font-weight: 590;
+  line-height: 1.5;
+}
+.shell main .mcp-page .mcp-kpi-card span {
+  color: var(--muted);
+}
+.shell main .mcp-page > .tabs.sliding-tabs {
+  padding: 7px;
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  gap: 4px;
+  border-radius: 25px;
+  margin: 0;
+  flex-wrap: wrap;
+}
+.shell .mcp-page > .tabs.sliding-tabs button {
+  border: 0;
+  border-radius: 22px;
+  padding: 10px 13px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.shell .mcp-page > .tabs.sliding-tabs button:after {
+  display: none;
+}
+.shell .mcp-page > .tabs.sliding-tabs button:hover {
+  background-color: #fff7;
+}
+.shell main .mcp-page .mcp-card,
+.shell main .mcp-page .mcp-server-card {
+  border: var(--rim);
+  border-radius: 20px;
+  background: var(--milk);
+}
+.mcp-page :is(.mcp-stack > .line, .mcp-server-head) {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.mcp-page .mcp-stack > .line > .meta {
+  flex: 1 1 280px;
+}
+.mcp-page :is(.mcp-stack > .line, .mcp-server-head) > .row {
+  flex-wrap: wrap;
+  max-width: 100%;
+  gap: 8px;
+}
+@media (max-width: 460px) {
+  .mcp-page .mcp-stack > .line > .row,
+  .mcp-page .mcp-stack > .line > .row > button {
+    width: 100%;
+  }
+}
+.shell .mcp-card :is(.mcp-mode-option, .mcp-tool-item) {
+  border-radius: 16px;
+  min-width: 0;
+}
+.shell .mcp-card :is(.mcp-mode-option, .mcp-tool-item):hover {
+  background-color: #fff7;
+}
+@media (max-width: 820px) {
+  .shell main .mcp-page .mcp-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .shell .mcp-kpi-card:nth-child(3):after {
+    display: none;
+  }
+  .shell main .mcp-page .mcp-kpi-card {
+    padding: 14px;
+  }
+  .shell main .mcp-page .mcp-kpi-card strong {
+    font-size: 16px;
+  }
+  .shell main .mcp-page > .tabs.sliding-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+  .shell .mcp-page > .tabs.sliding-tabs button {
+    padding: 8px 4px;
+    font-size: 12px;
+    gap: 4px;
+  }
+  .shell main .meeting-list .meeting-card,
+  .shell main .automations-page :is(.auto-rule-card, .auto-run-card, .auto-section-box) {
+    padding: 15px;
+  }
+  .shell main .person-list .person-row {
+    padding-inline: 5px;
+    gap: 10px;
+  }
+}
+
+/* Learning plans. Give the roadmap and review workspace the first column.
+   Keep file and next-step actions within reach even on long plans. */
+.learning-name {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.shell .learning-detail .learning-name .icon {
+  padding: 0;
+  width: 37px;
+  height: 37px;
+  flex: none;
+  border-radius: 50%;
+}
+.learning-name .badge {
+  background: var(--light);
+  color: var(--ink);
+  flex: none;
+}
+.shell .learning-name .learning-jump {
+  display: none;
+  margin-left: auto;
+}
+.shell main .learning-detail > .learning-header-card {
+  gap: 15px;
+}
+.learning-header-card .plan-intro {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.learning-header-card .plan-intro p {
+  font-size: 17px;
+  font-weight: 575;
+  line-height: 1.45;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.learning-header-card .learning-dates-row {
+  gap: 8px 17px;
+}
+.learning-header-card .learning-dates-row span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.learning-header-card .learning-dates-row span strong {
+  font-variant-numeric: tabular-nums;
+  font-weight: 490;
+}
+.learning-header-card .plan-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.3fr);
+  gap: 0;
+  margin: 0;
+  padding-top: 15px;
+  border-top: 1px solid var(--line);
+}
+.learning-header-card .plan-metrics > div {
+  font-size: 12px;
+  color: var(--muted);
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 0 clamp(9px, 1.5vw, 22px);
+}
+.learning-header-card .plan-metrics > div + div {
+  border-left: 1px solid var(--line);
+}
+.learning-header-card .plan-metrics > div:first-child {
+  padding-left: 1px;
+}
+.learning-header-card .plan-metrics > div:last-child {
+  padding-right: 1px;
+}
+.learning-header-card .plan-metrics strong {
+  font-size: 21px;
+  letter-spacing: -0.035em;
+  line-height: 1.2;
+  font-weight: 610;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.learning-header-card .plan-metrics small {
+  font-size: 13px;
+  letter-spacing: 0;
+  color: var(--muted);
+  font-weight: 510;
+}
+.plan-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(304px, 28%);
+  gap: var(--section-gap);
+  align-items: start;
+}
+.plan-layout :is(.learning-work, .learning-side) {
+  display: grid;
+  align-items: start;
+  min-width: 0;
+  gap: var(--section-gap);
+  grid-template-columns: minmax(0, 1fr);
+  scroll-margin-block: calc(var(--bar) + 16px);
+}
+.shell main .learning-detail .learning-side > * {
+  padding: 18px;
+}
+.shell .learning-side .next-steps-head {
+  color: var(--ink);
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.shell .learning-side .next-steps-head .link {
+  font-size: 12px;
+}
+.shell .learning-side .next-step-item {
+  flex-direction: column;
+  align-items: stretch;
+  padding: 15px;
+  gap: 12px;
+  line-height: 1.55;
+}
+.shell .next-step-item .next-step-copy {
+  gap: 7px;
+  overflow-wrap: anywhere;
+}
+.shell .next-step-item button {
+  font-size: 13px;
+}
+.shell .learning-detail .plan-layout .learning-tabs-bar {
+  padding: 12px;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.shell .learning-detail .plan-layout .learning-tabs-bar > .tabs {
+  min-width: 0;
+  margin: 0;
+  gap: 4px;
+  padding: 4px;
+  background: rgb(var(--tint) / 0.065);
+  border: var(--rim);
+  border-radius: 23px;
+  overflow: auto;
+  flex-wrap: nowrap;
+  width: fit-content;
+  max-width: 100%;
+  scrollbar-width: none;
+}
+.shell .learning-detail .plan-layout .learning-tabs-bar > .tabs button {
+  flex: none;
+  min-height: 33px;
+  padding: 6px 11px;
+}
+.shell .learning-detail .plan-layout .learning-tabs-bar > button {
+  flex: none;
+  margin-left: auto;
+  font-size: 13px;
+}
+.shell .learning-detail .stage-head {
+  gap: 12px;
+  flex-wrap: wrap;
+  background: none;
+  box-shadow: none;
+  border: none;
+}
+.shell .learning-detail .stage-head-left {
+  min-width: 0;
+  flex: 1 1 265px;
+}
+.shell
+  .learning-detail
+  :is(.stage-card, .entry-card, .card-item, .resource-card, .extras-section, .stage-head-left) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.shell .learning-detail .stage-actions {
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+.shell .learning-detail .stage-tasks {
+  padding-left: 0;
+  margin-top: 6px;
+}
+.shell .learning-detail .stage-tasks .task-link {
+  color: var(--ink);
+}
+.shell .learning-detail .stage-tasks .quick input {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  min-height: 39px;
+  padding: 0 5px;
+}
+.shell .learning-detail .card-list > .line {
+  gap: 12px;
+}
+.shell main .learning-detail .card-list > .sliding-tabs {
+  display: flex;
+  padding: 4px;
+  gap: 3px;
+  border: var(--rim);
+  border-radius: 24px;
+  background: rgb(var(--tint) / 0.07);
+  overflow: auto;
+  scrollbar-width: thin;
+  flex-wrap: nowrap;
+  max-width: 100%;
+  width: fit-content;
+  margin: 0;
+}
+.shell main .learning-detail .card-list > .sliding-tabs button {
+  flex: none;
+  min-height: 34px;
+  padding: 6px 12px;
+  border-radius: 18px;
+  border: 0;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.shell main .learning-detail .card-list > .sliding-tabs button:after {
+  display: none;
+}
+.shell main .learning-detail .card-list > .sliding-tabs button:not(.chosen):hover {
+  background: #fff6;
+}
+.shell .learning-detail .stage-tasks .quick {
+  border: var(--rim);
+  background: var(--milk);
+  border-radius: 18px;
+  gap: 6px;
+  padding: 2px 8px;
+}
+.shell .learning-detail .stage-tasks .quick:focus-within {
+  background-color: #ffffff80;
+  box-shadow: 0 0 0 2px var(--accent-line);
+}
+.shell .learning-detail .stage-card .stage-actions .icon {
+  border: var(--rim);
+  background: var(--milk);
+  width: 32px;
+  height: 32px;
+}
+@media (max-width: 470px) {
+  .shell main .learning-detail .card-list > .sliding-tabs {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border-radius: 20px;
+  }
+  .shell main .learning-detail .card-list > .sliding-tabs button {
+    padding-inline: 2px;
+    font-size: 12px;
+  }
+}
+.shell .learning-detail .card-list > .line > .row {
+  max-width: 100%;
+}
+@media (max-width: 1160px) {
+  .learning-header-card .plan-metrics > div {
+    flex-direction: column;
+    gap: 6px;
+  }
+}
+@media (max-width: 1010px) {
+  .plan-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .shell .learning-name .learning-jump {
+    display: inline-flex;
+  }
+  .shell .learning-top-bar .learning-name {
+    flex: 1;
+    min-width: min(245px, 100%);
+  }
+  .shell .learning-detail .learning-side {
+    grid-template-columns: repeat(auto-fit, minmax(min(314px, 100%), 1fr));
+  }
+}
+@media (max-width: 720px) {
+  .shell .learning-detail .learning-top-bar {
+    padding: 13px;
+    gap: 13px;
+  }
+  .shell .learning-top-bar .learning-name {
+    width: 100%;
+    gap: 8px;
+  }
+  .shell .learning-top-bar > .row {
+    gap: 5px;
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+  .shell .learning-detail .learning-name h1 {
+    font-size: 19px;
+  }
+  .shell .learning-detail .learning-name .icon {
+    height: 32px;
+    width: 32px;
+  }
+  .shell main .learning-detail .learning-top-bar > .row .outline {
+    font-size: 12px;
+    gap: 4px;
+    padding-inline: 8px;
+    min-height: 36px;
+  }
+  .shell .learning-detail .learning-header-card > .line .row {
+    gap: 7px;
+  }
+  .shell .learning-detail .learning-header-card .line {
+    gap: 10px;
+  }
+  .shell .learning-detail .learning-header-card .line button {
+    font-size: 12px;
+    min-height: 34px;
+    padding: 6px 11px;
+  }
+  .shell .learning-detail .learning-dates-row {
+    font-size: 12px;
+  }
+  .shell .learning-detail .learning-header-card .plan-intro {
+    gap: 6px;
+  }
+  .learning-header-card .plan-metrics {
+    padding-top: 12px;
+  }
+  .learning-header-card .plan-metrics > div {
+    align-items: center;
+    padding: 0 2px;
+    gap: 6px;
+    font-size: 11px;
+    text-align: center;
+  }
+  .learning-header-card .plan-metrics strong {
+    font-size: 16px;
+  }
+  .learning-header-card .plan-metrics small {
+    font-size: 11px;
+  }
+  .shell main .learning-detail .learning-work > .stage-list {
+    padding: 11px;
+  }
+  .shell .learning-detail .stage-card {
+    padding: 13px;
+  }
+}
+@media (max-width: 470px) {
+  .learning-header-card .plan-metrics {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .learning-header-card .plan-metrics > div {
+    font-size: 10px;
+    letter-spacing: -0.04em;
+  }
+  .learning-header-card .plan-metrics > div:last-child strong {
+    font-size: 14px;
+  }
+  .shell main .learning-detail .learning-top-bar > .row .outline svg {
+    display: none;
+  }
+  .shell .learning-top-bar > .row {
+    width: 100%;
+    display: grid;
+    grid-template-columns: auto auto auto;
+  }
+  .shell .learning-detail .plan-layout .learning-tabs-bar > .tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    border-radius: 20px;
+  }
+  .shell .learning-detail .plan-layout .learning-tabs-bar > .tabs button {
+    font-size: 12px;
+    padding: 6px 2px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .shell .learning-detail .plan-layout .learning-tabs-bar > button {
+    width: 100%;
+  }
+}

@@ -1,0 +1,93 @@
+.birthdays .birthday-settings {
+  background: var(--pale);
+  border-radius: 12px;
+  padding: 15px;
+  font-size: 14px;
+  margin-bottom: 12px;
+}
+.birthday-settings .line {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.birthday-settings strong {
+  display: inline-flex;
+  align-items: center;
+  font-weight: 500;
+  gap: 7px;
+}
+.birthday-settings strong svg {
+  color: var(--purple);
+}
+.birthday-settings p {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.birthday-reset {
+  justify-self: start;
+}
+.birthday-permission {
+  margin: 3px 0 14px;
+}
+.birthday-list {
+  max-height: 48dvh;
+  overflow-y: auto;
+  padding: 4px;
+  margin: 0 -4px 12px;
+}
+.birthday-list > p {
+  padding-block: 24px;
+  text-align: center;
+}
+.birthday-item {
+  display: grid;
+  grid-template-columns: 70px minmax(0, 1fr) auto;
+  width: 100%;
+  justify-content: start;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 2px;
+  font-size: 14px;
+}
+.birthday-item + .birthday-item {
+  border-top: 1px solid var(--line);
+}
+.birthday-stamp {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 5px;
+  border-radius: 12px;
+  min-height: 68px;
+  color: var(--deep);
+  background: var(--soft);
+  font-size: 12px;
+}
+.birthday-copy {
+  display: grid;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+.birthday-copy strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+.birthday-copy span {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.birthday-copy small:not(.danger),
+.birthday-item > svg {
+  color: var(--muted);
+  font-weight: 400;
+}
+@media (max-width: 430px) {
+  .birthday-item {
+    grid-template-columns: 58px minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  .birthday-stamp {
+    font-size: 11px;
+  }
+}

@@ -1,0 +1,607 @@
+.temporal-field {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: stretch;
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  font-size: 14px;
+  font-weight: 460;
+  line-height: 1.3;
+  vertical-align: middle;
+  color: var(--ink);
+  border-radius: 14px;
+  box-shadow:
+    inset 0 1px 1px #ffffff83,
+    inset 0 -1px 1px #ffffff45,
+    0 2px 4px #192e5010;
+  background: linear-gradient(134deg, #ffffffac, #f5fbff86);
+  border: 1px solid #ffffff96;
+  transition:
+    box-shadow 0.24s,
+    border-color 0.23s,
+    background-color 0.22s;
+}
+.temporal-field:hover {
+  background-color: #ffffff90;
+}
+.temporal-field:focus-within,
+.temporal-field[data-active='true'] {
+  border-color: var(--accent-line-strong);
+  box-shadow: 0 0 0 3px var(--accent-line);
+  background-color: #ffffff93;
+}
+.temporal-field:has(input:disabled) {
+  opacity: 0.52;
+  pointer-events: none;
+}
+.temporal-field[data-field='time'] {
+  width: auto;
+  min-width: 83px;
+}
+.temporal-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 11px;
+  gap: 6px;
+  pointer-events: none;
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  color: inherit;
+  white-space: nowrap;
+}
+.temporal-label::before {
+  content: attr(data-text);
+  text-overflow: ellipsis;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+.temporal-label svg {
+  flex: none;
+  color: var(--accent);
+  transition: transform 0.48s var(--spring);
+}
+.temporal-field[data-empty='true'] .temporal-label {
+  color: var(--muted);
+  font-weight: 410;
+}
+.temporal-field[data-active='true'] svg {
+  transform: rotate(-11deg) scale(1.08);
+}
+.temporal-field[data-typing='true'] .temporal-label {
+  visibility: hidden;
+}
+.temporal-field[data-typing='true'] input {
+  opacity: 1;
+}
+body .temporal-field > input:is([type='date'], [type='time'], [type='datetime-local']) {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 7px !important;
+  border-radius: inherit !important;
+  cursor: pointer;
+  z-index: 1;
+  line-height: normal;
+  max-height: none;
+  font-variant-numeric: tabular-nums;
+}
+body .temporal-field:not([data-typing='true']) > input {
+  opacity: 0 !important;
+}
+body .temporal-field > input::-webkit-calendar-picker-indicator {
+  display: none !important;
+}
+.birthday-alert-list .temporal-field,
+.notif-quiet-inputs .temporal-field {
+  min-height: 36px;
+  font-size: 13px;
+}
+.birthday-alert-list .temporal-label,
+.notif-quiet-inputs .temporal-label {
+  padding: 6px 8px;
+}
+.cal-command .cal-date-jump .temporal-field {
+  min-height: 30px;
+  background: none;
+  border: none;
+  box-shadow: none;
+  color: inherit;
+  font-size: 12px;
+}
+.cal-command .cal-date-jump .temporal-field:focus-within {
+  outline: 1.5px solid currentColor;
+  outline-offset: 2px;
+}
+.cal-command .cal-date-jump .temporal-field[data-typing='true'] input {
+  color: var(--ink);
+  background: #fff;
+}
+
+.shell main .cal-command .cal-date-jump {
+  position: relative;
+  min-width: 0;
+  width: 35px;
+  height: 35px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.cal-command .cal-date-jump .temporal-field {
+  position: absolute;
+  inset: 0;
+}
+.cal-command .cal-date-jump .temporal-label {
+  display: none;
+}
+.cal-command .cal-date-jump .temporal-field[data-typing='true'] {
+  inset: 0 0 0 auto;
+  width: 132px;
+  z-index: 2;
+}
+.temporal-picker {
+  --picker-bg:
+    linear-gradient(143deg, #ffffffc9, rgb(var(--opal) / 0.51) 50%, #ffffffaf), rgb(var(--opal) / 0.54);
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  max-height: calc(100dvh - 24px);
+  max-width: calc(100vw - 22px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  width: 337px;
+  padding: 17px;
+  z-index: 999;
+  box-sizing: border-box;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  border: 1px solid #ffffffd4;
+  border-radius: 29px;
+  background: var(--picker-bg);
+  box-shadow:
+    var(--wet-edge),
+    inset 1px 2px 4px #fffc,
+    inset -2px -2px 5px #ffffffa3,
+    0 28px 70px -17px #07193957;
+  -webkit-backdrop-filter: blur(34px) saturate(150%);
+  backdrop-filter: blur(34px) saturate(150%);
+  transform-origin: var(--picker-origin);
+  transition:
+    opacity 0.2s ease,
+    scale 0.36s var(--spring),
+    translate 0.36s var(--curve);
+}
+.temporal-picker:popover-open {
+  scale: 1;
+  translate: 0;
+  opacity: 1;
+}
+@starting-style {
+  .temporal-picker:popover-open {
+    opacity: 0;
+    scale: 0.9;
+    translate: 0 7px;
+  }
+}
+.temporal-picker::backdrop {
+  background: #0a1f440d;
+}
+.temporal-picker[data-kind='datetime-local'] {
+  width: 538px;
+}
+.temporal-picker button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  border-radius: 13px;
+  min-height: 32px;
+  font: inherit;
+  color: inherit;
+  padding: 6px 10px;
+  transition:
+    background 0.18s,
+    transform 0.36s var(--spring),
+    box-shadow 0.24s;
+}
+.temporal-picker :is(button, .time-wheel):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.temporal-picker button:not(:disabled):hover {
+  background: #fff9;
+}
+.temporal-picker button:not(:disabled):active {
+  transform: scale(0.93);
+}
+.temporal-picker header,
+.temporal-picker footer,
+.picker-month,
+.temporal-presets {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.temporal-picker header {
+  margin: 0 0 12px;
+  padding-left: 4px;
+}
+.temporal-picker header strong {
+  font-size: 16px;
+  font-weight: 615;
+  letter-spacing: -0.02em;
+}
+.temporal-picker header span {
+  color: var(--deep);
+  margin-left: auto;
+  font-weight: 590;
+  font-size: 14px;
+}
+.temporal-picker header button,
+.picker-month button {
+  padding: 5px;
+  width: 32px;
+}
+.temporal-picker header button {
+  background: #ffffff91;
+  border-radius: 100%;
+  margin-left: auto;
+  box-shadow: var(--float);
+}
+.temporal-picker header span + button {
+  margin-left: 6px;
+}
+.temporal-picker .temporal-presets button {
+  border-radius: 17px;
+  font-size: 13px;
+  flex: 1;
+  background: #ffffff6e;
+  box-shadow: var(--float);
+  white-space: nowrap;
+  padding: 6px 4px;
+  color: var(--deep);
+}
+.temporal-picker .temporal-presets button:hover {
+  background: white;
+}
+.temporal-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 17px;
+  align-items: center;
+  margin: 11px 0;
+}
+.temporal-picker[data-kind='datetime-local'] .temporal-controls {
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+}
+.picker-month button:first-child {
+  width: auto;
+  margin-right: auto;
+  justify-content: flex-start;
+  font-size: 14px;
+  font-weight: 590;
+}
+.picker-month button[aria-expanded='true'] svg {
+  rotate: 180deg;
+}
+.picker-months {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-top: 9px;
+  animation: unfold-detail 0.36s var(--curve);
+}
+.picker-months button {
+  min-height: 43px;
+}
+.picker-months button[aria-current]:not([aria-pressed='true']) {
+  box-shadow: inset 0 0 0 1px var(--accent-line-strong);
+  color: var(--deep);
+}
+.picker-months button[aria-pressed='true'] {
+  background: #ffffffcb;
+  box-shadow: var(--float);
+  color: var(--deep);
+}
+.picker-grid,
+.picker-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  align-items: center;
+  justify-items: center;
+}
+.picker-week {
+  padding: 9px 0 5px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.temporal-picker .picker-grid button {
+  height: 36px;
+  min-width: 0;
+  width: min(36px, 100%);
+  padding: 0;
+  isolation: isolate;
+  position: relative;
+  border-radius: 50%;
+  font-weight: 480;
+}
+.picker-grid button[data-out='true'] {
+  color: var(--muted);
+  opacity: 0.8;
+}
+.picker-grid button[aria-current] {
+  color: var(--deep);
+  font-weight: 660;
+}
+.picker-grid button[aria-current]::after {
+  content: '';
+  position: absolute;
+  bottom: 3px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.picker-grid button[aria-pressed='true'] {
+  color: white;
+  font-weight: 610;
+}
+.picker-grid button[aria-pressed='true'] .liquid-selection,
+.temporal-picker .confirm-time {
+  color: white;
+  background: linear-gradient(162deg, var(--accent-2), var(--accent) 71%, var(--deep));
+  box-shadow:
+    inset 0 1.3px 1.8px #ffffff9e,
+    inset 1px 0 2px #ffffff5e,
+    0 4px 7px var(--accent-line);
+}
+.wheel-stack {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  min-width: 0;
+  padding: 3px 0;
+}
+.wheel-stack small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.wheel-pair {
+  --step: 42px;
+  --rows: 5;
+  width: min(100%, 230px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 12px minmax(0, 1fr);
+  align-items: center;
+  isolation: isolate;
+  position: relative;
+  border-radius: 23px;
+  box-shadow:
+    inset 0 2px 6px #15345a0e,
+    inset 0 -1px 0 #fff8;
+  background: rgb(var(--tint) / 0.051);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.wheel-pair::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset-inline: 4px;
+  top: 50%;
+  translate: 0 -50%;
+  height: var(--step);
+  border-radius: 14px;
+  background: linear-gradient(156deg, #ffffffdc, #ffffffb3);
+  box-shadow:
+    var(--float),
+    inset 0 -1px 2px #ffffffac;
+}
+.wheel-pair b {
+  justify-self: center;
+  color: var(--deep);
+  font-size: 22px;
+  font-weight: 580;
+}
+.time-wheel {
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  scroll-snap-type: y mandatory;
+  position: relative;
+  cursor: ns-resize;
+  touch-action: pan-y;
+  max-height: calc(var(--step) * var(--rows));
+  padding-block: calc(var(--step) * (var(--rows) - 1) / 2);
+  border-radius: 15px;
+  box-sizing: border-box;
+  mask-image: linear-gradient(transparent, black 33% 67%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+.time-wheel[data-drag] {
+  scroll-snap-type: none;
+}
+.time-wheel > span {
+  display: grid;
+  place-items: center;
+  height: var(--step);
+  font-size: 22px;
+  font-weight: 500;
+  color: var(--muted);
+  scroll-snap-align: center;
+  transition:
+    scale 0.25s var(--curve),
+    color 0.16s;
+  letter-spacing: -0.04em;
+}
+.time-wheel > span[data-selected='true'] {
+  scale: 1.17;
+  color: var(--deep);
+  font-weight: 620;
+}
+.temporal-picker footer {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  justify-content: flex-end;
+}
+.temporal-picker footer button {
+  min-height: 37px;
+  border-radius: 19px;
+  padding-inline: 16px;
+  font-size: 14px;
+}
+.temporal-picker footer button:first-child:not(:only-child):not(:nth-last-child(2):has(+ .confirm-time)) {
+  margin-right: auto;
+}
+.temporal-picker footer button:not(.confirm-time) {
+  color: var(--muted);
+}
+.temporal-picker footer button:not(.confirm-time, :disabled):hover {
+  background: #fff9;
+}
+.temporal-picker footer .confirm-time:hover:not(:disabled) {
+  color: white;
+  background: var(--deep);
+}
+.temporal-picker p[role='status'] {
+  font-size: 13px;
+  color: #a62b25;
+  margin: 8px;
+}
+@media (max-width: 600px) {
+  .temporal-picker[data-kind] {
+    width: min(400px, calc(100vw - 22px));
+    border-radius: 28px;
+    padding: 15px;
+    transform-origin: 50% 100%;
+  }
+  .temporal-picker::backdrop {
+    background: #10214139;
+    backdrop-filter: blur(3px);
+  }
+  .temporal-picker[data-kind='datetime-local'] .temporal-controls {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 7px;
+  }
+  .temporal-picker[data-kind='datetime-local'] .wheel-pair {
+    --rows: 3;
+    --step: 37px;
+    width: 100%;
+  }
+  .temporal-picker[data-kind='datetime-local'] .wheel-stack small {
+    display: none;
+  }
+  .temporal-picker .picker-grid button {
+    height: 35px;
+  }
+  .temporal-picker header strong {
+    font-size: 15px;
+  }
+  .temporal-picker header span {
+    font-size: 13px;
+  }
+  .temporal-picker header span + button {
+    margin-left: 1px;
+  }
+  .temporal-picker footer button {
+    min-height: 41px;
+  }
+  .temporal-picker header {
+    margin-bottom: 9px;
+  }
+  .temporal-picker .temporal-controls {
+    margin-block: 7px;
+  }
+  .temporal-picker .temporal-presets button {
+    min-height: 36px;
+  }
+  @starting-style {
+    .temporal-picker:popover-open {
+      translate: 0 48px;
+      scale: 0.96;
+    }
+  }
+}
+@media (max-height: 695px) {
+  .temporal-picker .picker-grid button {
+    height: 32px;
+  }
+  .temporal-picker .picker-week {
+    padding-block: 3px;
+  }
+  .temporal-picker header {
+    margin-bottom: 6px;
+  }
+  .temporal-picker .temporal-controls {
+    margin-block: 5px;
+  }
+  .temporal-picker footer {
+    padding-top: 7px;
+  }
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .temporal-picker {
+    background: white;
+  }
+}
+/* The scroll container sets the position and handles inertia. On browsers
+   with view timelines, roll the glyphs away from the glass at each end. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .time-wheel > span {
+      animation: wheel-curve auto linear both;
+      animation-timeline: view(block);
+      animation-range: entry 0% exit 100%;
+    }
+    @keyframes wheel-curve {
+      0% {
+        transform: perspective(135px) rotateX(66deg) translateZ(-4px);
+        opacity: 0.25;
+      }
+      49%,
+      51% {
+        transform: perspective(135px) rotateX(0) translateZ(0);
+        opacity: 1;
+      }
+      100% {
+        transform: perspective(135px) rotateX(-66deg) translateZ(-4px);
+        opacity: 0.25;
+      }
+    }
+  }
+}
+@media (max-width: 355px) {
+  .temporal-picker[data-kind] {
+    padding: 12px;
+  }
+  .temporal-picker header {
+    gap: 4px;
+  }
+  .temporal-picker header strong {
+    font-size: 14px;
+  }
+  .temporal-picker header span {
+    font-size: 12px;
+  }
+  .temporal-picker .temporal-presets button {
+    font-size: 12px;
+  }
+}
