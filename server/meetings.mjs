@@ -2,10 +2,12 @@ import { randomUUID } from 'node:crypto'
 import { DateTime } from 'luxon'
 import { z } from 'zod'
 import { afterCommit, check, local, one, tx, zone } from './db.mjs'
-import { list, validate } from './store.mjs'
+import { list, mutate, validate } from './store.mjs'
 import { createThread, getThread } from './threads.mjs'
 import { summarizeMeeting } from './codex.mjs'
 import { containsQuote, sourceDigest, summarizeTranscript } from './meeting-summary.mjs'
+import { findMeetingNote, syncMeetingNote } from './meeting-integrations.mjs'
+import { speechOptions } from './meeting-controls.mjs'
 import { removeAudioFile } from './meeting-audio.mjs'
 import {
   formatTimestampMs,
@@ -23,7 +25,10 @@ const createMeetingSchema = z.strictObject({
   status: z.enum(['recording', 'completed']).default('recording'),
   consentConfirmed: z.boolean().default(false),
   notes: z.string().trim().max(4000).default(''),
+  venue: z.string().trim().max(100).default(''),
   taskId: uuid.nullable().optional(),
+  projectId: uuid.nullable().optional(),
+  speechOptions: speechOptions.optional(),
 })
 
 const updateMeetingSchema = z.strictObject({
@@ -31,8 +36,11 @@ const updateMeetingSchema = z.strictObject({
   language: z.enum(MEETING_LANGUAGES).optional(),
   status: z.enum(MEETING_STATUSES).optional(),
   notes: z.string().trim().max(4000).optional(),
+  venue: z.string().trim().max(100).optional(),
   durationSeconds: z.number().int().min(0).max(86_400).optional(),
   taskId: uuid.nullable().optional(),
+  projectId: uuid.nullable().optional(),
+  speechOptions: speechOptions.optional(),
 })
 
 const manageMeetingSchema = z.strictObject({
@@ -64,21 +72,37 @@ const segmentOpSchema = z.strictObject({
 
 const enqueueSchema = z.strictObject({
   itemIds: z.array(z.string().min(1)).min(1).max(500),
+  destination: z.enum(['approval', 'project']).default('approval'),
 })
 
-export async function meetingsList(db) {
+const actionSyncSchema = z.strictObject({
+  itemIds: z.array(z.string().min(1)).min(1).max(500),
+  mode: z.enum(['subtask', 'progress', 'project']),
+  taskId: uuid.nullable().optional(),
+  projectId: uuid.nullable().optional(),
+})
+
+export async function meetingsList(db, sessionId = null) {
   const { rows } = await db.query(
-    `SELECT m.id, m.title, m.status, m.language, m."consentConfirmed", m."startedAt", m."endedAt",
-       m."durationSeconds", m.notes, m.summary, m."threadId", m."taskId", t.title AS "taskTitle", t."projectId",
+    `SELECT m.id, m.title, m.venue, m.status, m.language, m."consentConfirmed", m."startedAt", m."endedAt",
+       m."durationSeconds", m.notes, m.summary, m."threadId", m."taskId", t.title AS "taskTitle",
+       COALESCE(m."projectId", t."projectId") AS "projectId", p.title AS "projectTitle",
        m.version, m."createdAt", m."updatedAt", m."deletedAt",
        (SELECT count(*)::int FROM meeting_audios a WHERE a."meetingId"=m.id) AS "audioCount",
-       (SELECT count(*)::int FROM meeting_speakers s WHERE s."meetingId"=m.id) AS "speakerCount",
+       (SELECT CASE WHEN $1::text IS NOT NULL AND a.transcription->>'status' IN ('running','queued')
+               AND a.transcription->>'sessionId' IS DISTINCT FROM $1 THEN 'failed'
+               ELSE a.transcription->>'status' END FROM meeting_audios a WHERE a."meetingId"=m.id
+          ORDER BY CASE a.transcription->>'status' WHEN 'running' THEN 1 WHEN 'queued' THEN 2 WHEN 'review' THEN 3 WHEN 'failed' THEN 4 ELSE 5 END, a."createdAt" DESC LIMIT 1) AS "transcriptionStatus",
+       (SELECT count(distinct g."speakerId")::int FROM meeting_segments g JOIN meeting_speakers s ON s.id=g."speakerId"
+          WHERE g."meetingId"=m.id AND s."displayName" <> '待核对声源') AS "speakerCount",
        (SELECT count(*)::int FROM meeting_segments g WHERE g."meetingId"=m.id) AS "segmentCount",
        COALESCE((SELECT json_agg(json_build_object('id',s.id,'label',s.label,'displayName',s."displayName",'personId',s."personId") ORDER BY s.ordinal)
          FROM meeting_speakers s WHERE s."meetingId"=m.id), '[]') AS speakers
      FROM meetings m
      LEFT JOIN tasks t ON t.id = m."taskId" AND t."deletedAt" IS NULL
+     LEFT JOIN projects p ON p.id = COALESCE(m."projectId", t."projectId") AND p."deletedAt" IS NULL
      ORDER BY m."deletedAt" NULLS FIRST, m."startedAt" DESC, m.id`,
+    [sessionId],
   )
   return rows
 }
@@ -89,7 +113,7 @@ export async function meetingDetail(db, id) {
   check(meeting, '未找到该会议记录。', 404)
   const { rows: audios } = await db.query(
     `SELECT id, "meetingId", "originalName", "mimeType", "sizeBytes"::bigint::double precision AS "sizeBytes",
-       "durationSeconds", "captureId", "offsetMs", sha256, "createdAt"
+       "durationSeconds", "captureId", "offsetMs", "separateInputs", sha256, transcription, jsonb_array_length("removedSpans") AS "removedCount", "createdAt"
      FROM meeting_audios WHERE "meetingId"=$1 ORDER BY "createdAt" ASC`,
     [id],
   )
@@ -116,7 +140,17 @@ export async function meetingDetail(db, id) {
         meeting.taskId,
       ])
     : null
-  return { meeting, linkedTask, audios, speakers, segments, proposals }
+  const linkedProject = meeting.projectId
+    ? await one(db, 'SELECT id,title,status,goal FROM projects WHERE id=$1 AND "deletedAt" IS NULL', [meeting.projectId])
+    : linkedTask?.projectId
+      ? await one(db, 'SELECT id,title,status,goal FROM projects WHERE id=$1 AND "deletedAt" IS NULL', [linkedTask.projectId])
+      : null
+  const linkedNote = await findMeetingNote(db, id)
+  const result = { meeting, linkedTask, linkedProject, linkedNote, audios, speakers, segments, proposals }
+  return {
+    ...result,
+    summaryStale: !!meeting.summary?.sourceDigest && meeting.summary.sourceDigest !== sourceDigest(result),
+  }
 }
 
 export async function manageMeeting(db, body, now = local()) {
@@ -146,14 +180,22 @@ export async function manageMeeting(db, body, now = local()) {
       check(data.consentConfirmed, '开启会议录音前，请先确认当前为有权录制的场合。')
     }
     const taskId = data.taskId ?? null
+    let projectId = data.projectId ?? null
     if (taskId) {
-      const taskRow = await one(db, 'SELECT id FROM tasks WHERE id=$1 AND "deletedAt" IS NULL', [taskId])
+      const taskRow = await one(db, 'SELECT id,"projectId" FROM tasks WHERE id=$1 AND "deletedAt" IS NULL', [taskId])
       check(taskRow, '关联的待办不存在或已在回收站中。', 404)
+      if (!projectId) projectId = taskRow.projectId || null
     }
+    if (projectId)
+      check(
+        await one(db, 'SELECT id FROM projects WHERE id=$1 AND "deletedAt" IS NULL', [projectId]),
+        '关联的项目不存在或已在回收站中。',
+        404,
+      )
     after = await one(
       db,
-      `INSERT INTO meetings(title, status, language, "consentConfirmed", notes, "taskId", "startedAt", "endedAt")
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+      `INSERT INTO meetings(title, status, language, "consentConfirmed", notes, "taskId", "projectId", "startedAt", "endedAt", "speechOptions", venue)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
       [
         data.title,
         data.status,
@@ -161,8 +203,11 @@ export async function manageMeeting(db, body, now = local()) {
         data.consentConfirmed,
         data.notes,
         taskId,
+        projectId,
         nowDate,
         data.status === 'completed' ? nowDate : null,
+        data.speechOptions || {},
+        data.venue,
       ],
     )
     // Seed default neutral speakers (never auto-bound to real people!)
@@ -178,9 +223,15 @@ export async function manageMeeting(db, body, now = local()) {
     check(valid.success, '请检查修改后的会议内容。')
     const data = valid.data
     const nextTaskId = data.taskId === undefined ? before.taskId : data.taskId
-    if (nextTaskId && nextTaskId !== before.taskId) {
-      const taskRow = await one(db, 'SELECT id FROM tasks WHERE id=$1 AND "deletedAt" IS NULL', [nextTaskId])
+    let nextProjectId = data.projectId === undefined ? before.projectId : data.projectId
+    if (nextTaskId) {
+      const taskRow = await one(db, 'SELECT id,"projectId" FROM tasks WHERE id=$1 AND "deletedAt" IS NULL', [nextTaskId])
       check(taskRow, '关联的待办不存在或已在回收站中。', 404)
+      if (data.projectId === undefined && !nextProjectId) nextProjectId = taskRow.projectId || null
+    }
+    if (nextProjectId && nextProjectId !== before.projectId) {
+      const projectRow = await one(db, 'SELECT id FROM projects WHERE id=$1 AND "deletedAt" IS NULL', [nextProjectId])
+      check(projectRow, '关联的项目不存在或已在回收站中。', 404)
     }
     const nextStatus = data.status ?? before.status
     if (['recording', 'paused'].includes(nextStatus))
@@ -194,7 +245,7 @@ export async function manageMeeting(db, body, now = local()) {
     after = await one(
       db,
       `UPDATE meetings
-       SET title=$2, language=$3, status=$4, notes=$5, "durationSeconds"=$6, "endedAt"=$7, "taskId"=$8,
+       SET title=$2, language=$3, status=$4, notes=$5, "durationSeconds"=$6, "endedAt"=$7, "taskId"=$8, "projectId"=$9, "speechOptions"=$10, venue=$11,
            version=version+1, "updatedAt"=now()
        WHERE id=$1 RETURNING *`,
       [
@@ -206,6 +257,9 @@ export async function manageMeeting(db, body, now = local()) {
         data.durationSeconds ?? before.durationSeconds,
         endedAt,
         nextTaskId,
+        nextProjectId,
+        data.speechOptions ?? before.speechOptions,
+        data.venue ?? before.venue,
       ],
     )
   } else if (op === 'delete') {
@@ -240,34 +294,42 @@ export async function manageMeeting(db, body, now = local()) {
 
 const captureOptions = z.object({
   captureId: z.uuid(),
+  separateInputs: z.literal('1').optional(),
   offsetMs: z.coerce.number().int().min(0).max(86_400_000),
-  status: z.enum(['paused','completed']),
+  status: z.enum(['paused', 'completed']),
 })
 
-export async function attachMeetingAudio(db, meetingId, audioMeta, options={}) {
+export async function attachMeetingAudio(db, meetingId, audioMeta, options = {}) {
   check(uuid.safeParse(meetingId).success, '会议编号无效。')
   const meeting = await one(db, 'SELECT * FROM meetings WHERE id=$1 AND "deletedAt" IS NULL FOR UPDATE', [
     meetingId,
   ])
   check(meeting, '会议不存在或已在回收站。', 404)
-  let capture=null
-  if (options.captureId!==undefined) {
-    check(meeting.consentConfirmed,'需要先确认会议录音授权。')
-    const parsed=captureOptions.safeParse(options)
-    check(parsed.success,'录音编号或时间范围无效。')
-    capture=parsed.data
-    const previous=await one(db,'SELECT * FROM meeting_audios WHERE "meetingId"=$1 AND "captureId"=$2',[meetingId,capture.captureId])
+  let capture = null
+  if (options.captureId !== undefined) {
+    check(meeting.consentConfirmed, '需要先确认会议录音授权。')
+    const parsed = captureOptions.safeParse(options)
+    check(parsed.success, '录音编号或时间范围无效。')
+    capture = parsed.data
+    const previous = await one(db, 'SELECT * FROM meeting_audios WHERE "meetingId"=$1 AND "captureId"=$2', [
+      meetingId,
+      capture.captureId,
+    ])
     if (previous) {
-      check(previous.sha256===audioMeta.sha256 && previous.offsetMs===capture.offsetMs,'同一录音编号已保存了其他内容。',409)
+      check(
+        previous.sha256 === audioMeta.sha256 && previous.offsetMs === capture.offsetMs,
+        '同一录音编号已保存了其他内容。',
+        409,
+      )
       // Only the new upload is redundant. Preserve the original after a lost response.
-      afterCommit(db,()=>removeAudioFile(audioMeta.storageKey))
+      afterCommit(db, () => removeAudioFile(audioMeta.storageKey))
       return previous
     }
   }
   const saved = await one(
     db,
-    `INSERT INTO meeting_audios(id,"meetingId","storageKey","originalName","mimeType","sizeBytes","durationSeconds",sha256,"captureId","offsetMs")
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+    `INSERT INTO meeting_audios(id,"meetingId","storageKey","originalName","mimeType","sizeBytes","durationSeconds",sha256,"captureId","offsetMs","separateInputs")
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
     [
       audioMeta.id,
       meetingId,
@@ -279,20 +341,37 @@ export async function attachMeetingAudio(db, meetingId, audioMeta, options={}) {
       audioMeta.sha256,
       capture?.captureId ?? null,
       capture?.offsetMs ?? 0,
+      capture?.separateInputs === '1' && audioMeta.channels === 2,
     ],
   )
-  const endSeconds=Math.ceil((capture?.offsetMs||0)/1000)+(audioMeta.durationSeconds||0)
-  if(capture && ['recording','paused'].includes(meeting.status)){
+  const endSeconds = Math.ceil((capture?.offsetMs || 0) / 1000) + (audioMeta.durationSeconds || 0)
+  if (
+    capture &&
+    meeting.markers?.some((m) => !m.audioId && m.time >= capture.offsetMs && m.time <= endSeconds * 1000)
+  ) {
+    const updated = meeting.markers.map((m) =>
+      !m.audioId && m.time >= capture.offsetMs && m.time <= endSeconds * 1000
+        ? { ...m, audioId: saved.id }
+        : m,
+    )
+    await db.query('UPDATE meetings SET markers=$2 WHERE id=$1', [meetingId, JSON.stringify(updated)])
+  }
+  if (capture && ['recording', 'paused'].includes(meeting.status)) {
     // Store both the captured audio and the state transition in this transaction.
-    await manageMeeting(db,{op:'update',id:meetingId,version:meeting.version,changes:{
-      durationSeconds:Math.min(86400,Math.max(endSeconds,meeting.durationSeconds)),
-      status:capture.status,
-    }})
+    await manageMeeting(db, {
+      op: 'update',
+      id: meetingId,
+      version: meeting.version,
+      changes: {
+        durationSeconds: Math.min(86400, Math.max(endSeconds, meeting.durationSeconds)),
+        status: capture.status,
+      },
+    })
   } else {
     await db.query(
       `UPDATE meetings SET "durationSeconds"=GREATEST("durationSeconds", $2), version=version+1, "updatedAt"=now()
         WHERE id=$1`,
-      [meetingId,endSeconds],
+      [meetingId, endSeconds],
     )
   }
   return saved
@@ -313,7 +392,9 @@ export async function manageMeetingSpeaker(db, meetingId, body) {
   check(uuid.safeParse(meetingId).success, '会议编号无效。')
   const parsed = speakerOpSchema.safeParse(body)
   check(parsed.success, '请检查说话人信息。')
-  const meeting = await one(db, 'SELECT id FROM meetings WHERE id=$1 AND "deletedAt" IS NULL', [meetingId])
+  const meeting = await one(db, 'SELECT id FROM meetings WHERE id=$1 AND "deletedAt" IS NULL FOR UPDATE', [
+    meetingId,
+  ])
   check(meeting, '会议不存在或已在回收站。', 404)
 
   const { op, id, displayName, personId } = parsed.data
@@ -501,7 +582,13 @@ export async function manageMeetingSegment(db, meetingId, body) {
     const nextStart = startMs ?? existing.startMs
     const nextEnd = Math.max(nextStart, endMs ?? existing.endMs)
     const nextText = text ?? existing.text
-    const edited = existing.edited || nextText !== existing.originalText
+    const edited =
+      existing.edited ||
+      nextText !== existing.originalText ||
+      (speakerId ?? existing.speakerId) !== existing.speakerId ||
+      nextStart !== existing.startMs ||
+      nextEnd !== existing.endMs ||
+      existing.source === 'asr'
     if (nextEnd > meeting.durationSeconds * 1000) {
       await db.query('UPDATE meetings SET "durationSeconds"=$2,"updatedAt"=now() WHERE id=$1', [
         meetingId,
@@ -511,14 +598,32 @@ export async function manageMeetingSegment(db, meetingId, body) {
     return one(
       db,
       `UPDATE meeting_segments
-       SET "speakerId"=$2, "startMs"=$3, "endMs"=$4, text=$5, edited=$6, "updatedAt"=now()
+       SET "speakerId"=$2, "startMs"=$3, "endMs"=$4, text=$5, edited=$6, "reviewReason"='', "alternativeText"='', "updatedAt"=now()
        WHERE id=$1 RETURNING *`,
       [id, speakerId ?? existing.speakerId, nextStart, nextEnd, nextText, edited],
     )
   }
 
   check(id, '请指定要删除的发言条目。')
-  await db.query('DELETE FROM meeting_segments WHERE id=$1 AND "meetingId"=$2', [id, meetingId])
+  const removed = await one(
+    db,
+    'DELETE FROM meeting_segments WHERE id=$1 AND "meetingId"=$2 RETURNING "audioId","startMs","endMs","inputChannel"',
+    [id, meetingId],
+  )
+  if (removed?.audioId) {
+    // Remember only the time interval, never the deleted words. Rerunning
+    // recognition should not silently bring back a removed passage.
+    await db.query('UPDATE meeting_audios SET "removedSpans"="removedSpans" || $2::jsonb WHERE id=$1', [
+      removed.audioId,
+      JSON.stringify([
+        {
+          startMs: removed.startMs,
+          endMs: removed.endMs,
+          ...(removed.inputChannel && { inputChannel: removed.inputChannel }),
+        },
+      ]),
+    ])
+  }
   return { deleted: id }
 }
 
@@ -540,18 +645,29 @@ export async function generateMeetingSummary(
   const summary = await summarizeTranscript(detail, model, selection, dt, zone)
   return tx(pool, async (db) => {
     const before = await one(db, 'SELECT * FROM meetings WHERE id=$1 FOR UPDATE', [meetingId])
+    const currentDetail = await meetingDetail(db, meetingId)
     check(
       before &&
         !before.deletedAt &&
         before.version === detail.meeting.version &&
-        sourceDigest(await meetingDetail(db, meetingId)) === summary.sourceDigest,
+        sourceDigest(currentDetail) === summary.sourceDigest,
       '生成期间会议已变化，请核对最新逐字稿后重新生成。',
       409,
     )
+    // Render the note from the summary we just generated.  `currentDetail`
+    // still contains the previous meeting summary until the UPDATE below.
+    const note = await syncMeetingNote(db, {
+      ...currentDetail,
+      meeting: { ...currentDetail.meeting, summary },
+    })
+    const nextSummary = {
+      ...summary,
+      ...(note ? { noteId: note.note.id, notePath: note.path, noteSyncedAt: new Date().toISOString() } : {}),
+    }
     const after = await one(
       db,
       `UPDATE meetings SET summary=$2, version=version+1, "updatedAt"=now() WHERE id=$1 RETURNING *`,
-      [meetingId, summary],
+      [meetingId, nextSummary],
     )
     await db.query(
       `INSERT INTO receipts(actor,kind,op,"targetId",title,before,after)
@@ -562,7 +678,98 @@ export async function generateMeetingSummary(
   })
 }
 
+function meetingSummaryConversationText(detail) {
+  const { meeting, segments } = detail
+  const transcript = segments.map((s) => `[${formatTimestampMs(s.startMs)}] ${s.speakerName}：${s.text}`).join('\n')
+  const boundedTranscript =
+    transcript.length > 120_000 ? transcript.slice(0, 120_000) + '\n…（逐字稿过长，完整内容仍保留在会议页）' : transcript
+  const lines = [
+    `请基于会议「${meeting.title}」已完成说话人区分的逐字稿，生成并解释结构化会议纪要。`,
+    '以下内容是本次会议的识别文字稿，保留时间戳和说话人标签，后续可以继续围绕这场会议提问。',
+    '',
+    boundedTranscript,
+  ]
+  return lines.join('\n')
+}
+
+function meetingSummaryConversationAnswer(meeting, summary) {
+  const section = (title, items, render) => {
+    if (!items?.length) return []
+    return [title, ...items.map((item) => '- ' + render(item)), '']
+  }
+  const lines = [`会议「${meeting.title}」总结`, '', summary.overview, '']
+  lines.push(
+    ...section('主题章节', summary.chapters, (item) => `${item.title}${item.text ? '：' + item.text : ''}`),
+  )
+  lines.push(...section('核心决策', summary.decisions, (item) => item.title || item.text))
+  lines.push(...section('信息同步', summary.information, (item) => item.text))
+  lines.push(...section('讨论要点', summary.discussions, (item) => item.topic || item.text))
+  lines.push(
+    ...section('行动项', summary.actionItems, (item) => {
+      const owner = item.ownerSpeaker ? `（负责人：${item.ownerSpeaker}）` : ''
+      const due = item.dueDate ? `，截止 ${item.dueDate}` : ''
+      return `${item.title}${owner}${due}${item.detail ? '：' + item.detail : ''}`
+    }),
+  )
+  lines.push(...section('待确认问题', summary.openQuestions, (item) => item.question || item.text))
+  return lines.join('\n').trim()
+}
+
+// Keep the generated report in the meeting and create a ready-to-read chat turn
+// so the user can continue asking questions without rebuilding the transcript.
+export async function createMeetingSummaryConversation(pool, meetingId) {
+  return tx(pool, async (db) => {
+    const detail = await meetingDetail(db, meetingId)
+    const { meeting } = detail
+    const { summary } = meeting
+    check(summary, '请先生成会议总结。', 409)
+    check(!meeting.deletedAt, '会议已在回收站，请先恢复后再生成总结。', 409)
+    check(
+      !summary.sourceDigest || summary.sourceDigest === sourceDigest(detail),
+      '逐字稿或会议资料已变化，请重新生成总结。',
+      409,
+    )
+
+    const note = await syncMeetingNote(db, detail)
+
+    let thread = meeting.threadId ? await getThread(db, meeting.threadId) : null
+    if (!thread) {
+      const linkedTask = meeting.taskId
+        ? await one(db, 'SELECT "projectId" FROM tasks WHERE id=$1 AND "deletedAt" IS NULL', [meeting.taskId])
+        : null
+      thread = await createThread(db, {
+        title: `[会议] ${meeting.title}`.slice(0, 80),
+        projectId: meeting.projectId || linkedTask?.projectId || undefined,
+      })
+    }
+    const turn = await one(
+      db,
+      `INSERT INTO conversations("threadId", text, summary, status, selection)
+       VALUES ($1,$2,$3,'ready',$4) RETURNING id,"threadId",text,summary,status,"createdAt"`,
+      [
+        thread.id,
+        meetingSummaryConversationText(detail),
+        meetingSummaryConversationAnswer(meeting, summary),
+        { kind: 'meeting-summary', meetingId, sourceDigest: summary.sourceDigest || null },
+      ],
+    )
+    const nextSummary = {
+      ...summary,
+      threadId: thread.id,
+      conversationId: turn.id,
+      ...(note ? { noteId: note.note.id, notePath: note.path, noteSyncedAt: new Date().toISOString() } : {}),
+    }
+    await db.query(
+      `UPDATE meetings SET summary=$2,"threadId"=$3,"updatedAt"=now() WHERE id=$1`,
+      [meetingId, nextSummary, thread.id],
+    )
+    return { threadId: thread.id, conversationId: turn.id, conversation: turn }
+  })
+}
+
 const equalTitle = (a, b) => a.replace(/^(去|要|记得)|\s+/g, '') === b.replace(/^(去|要|记得)|\s+/g, '')
+const normalizeActionTitle = (value) => String(value || '').replace(/^(去|要|记得)/, '').replace(/\s+/g, '').toLocaleLowerCase()
+const sameActionTitle = (a, b) => normalizeActionTitle(a) === normalizeActionTitle(b)
 
 export async function enqueueMeetingProposals(db, meetingId, body) {
   check(uuid.safeParse(meetingId).success, '会议编号无效。')
@@ -579,16 +786,26 @@ export async function enqueueMeetingProposals(db, meetingId, body) {
     409,
   )
   check(summary?.actionItems?.length, '当前会议总结里没有可转提案的事项。')
+  const linkedTask = meeting.taskId
+    ? await one(db, 'SELECT id,title,"projectId" FROM tasks WHERE id=$1 AND "deletedAt" IS NULL', [meeting.taskId])
+    : null
+  const projectId = meeting.projectId || linkedTask?.projectId || null
+  if (parsed.data.destination === 'project') check(projectId, '当前会议没有关联项目，无法归入项目。', 409)
 
   const segById = new Map(segments.map((s) => [s.id, s]))
   const wanted = [...new Set(parsed.data.itemIds)]
     .map((itemId) => summary.actionItems.find((item) => item.id === itemId))
-    .filter((item) => item && !item.proposalId)
+    .filter((item) => item && !item.proposalId && !item.linkedRecord)
   check(wanted.length > 0, '所选事项已加入待审批清单或不存在。')
+  if (parsed.data.destination === 'project')
+    check(wanted.every((item) => item.kind === 'task'), '只有待办类行动项可以归入项目。', 409)
 
   let thread = meeting.threadId ? await getThread(db, meeting.threadId) : null
   if (!thread) {
-    thread = await createThread(db, { title: `[会议] ${meeting.title}`.slice(0, 80) })
+    thread = await createThread(db, {
+      title: `[会议] ${meeting.title}`.slice(0, 80),
+      projectId: projectId || undefined,
+    })
     await db.query('UPDATE meetings SET "threadId"=$2, "updatedAt"=now() WHERE id=$1', [meetingId, thread.id])
   }
 
@@ -626,6 +843,7 @@ export async function enqueueMeetingProposals(db, meetingId, body) {
       changes = validate('task', {
         title: item.title,
         description: item.detail || '',
+        ...(parsed.data.destination === 'project' ? { projectId } : {}),
         ...(planDate ? { planDate } : {}),
         ...(dueDate ? { dueDate } : {}),
       })
@@ -693,4 +911,125 @@ export async function enqueueMeetingProposals(db, meetingId, body) {
   ])
 
   return { threadId: thread.id, conversationId: turn.id, proposals: createdProposals }
+}
+
+export async function syncMeetingActions(db, meetingId, body) {
+  check(uuid.safeParse(meetingId).success, '会议编号无效。')
+  const parsed = actionSyncSchema.safeParse(body)
+  check(parsed.success, '请选择要同步的会议行动项。')
+  const detail = await meetingDetail(db, meetingId)
+  const { meeting, segments } = detail
+  check(!meeting.deletedAt, '会议已在回收站，请先恢复。', 409)
+  const mode = parsed.data.mode
+  let task = null
+  let project = null
+  if (mode === 'project') {
+    const projectId = meeting.projectId || detail.linkedTask?.projectId
+    check(projectId && parsed.data.projectId === projectId, '请选择会议当前关联的项目。', 409)
+    project = await one(db, 'SELECT id,title FROM projects WHERE id=$1 AND "deletedAt" IS NULL', [projectId])
+    check(project, '关联项目不存在或已在回收站中。', 404)
+  } else {
+    check(parsed.data.taskId && meeting.taskId === parsed.data.taskId, '请选择会议当前关联的原待办。', 409)
+    task = await one(db, 'SELECT id,title,version FROM tasks WHERE id=$1 AND "deletedAt" IS NULL', [parsed.data.taskId])
+    check(task, '原待办不存在或已在回收站中。', 404)
+  }
+  const summary = meeting.summary
+  check(!summary?.sourceDigest || summary.sourceDigest === sourceDigest(detail), '逐字稿或会议资料已变化，请重新生成总结。', 409)
+  const segById = new Map(segments.map((s) => [s.id, s]))
+  const wanted = [...new Set(parsed.data.itemIds)]
+    .map((itemId) => summary.actionItems.find((item) => item.id === itemId))
+    .filter((item) => item && !item.proposalId && !item.linkedRecord)
+  check(wanted.length > 0, '所选事项已同步或不存在。', 409)
+  check(wanted.every((item) => item.kind === 'task'), mode === 'project' ? '只有待办类行动项可以直接创建到项目。' : '只有待办类行动项可以同步到原待办。', 409)
+  const projectTasks = project
+    ? (await db.query('SELECT id,title FROM tasks WHERE "projectId"=$1 AND "deletedAt" IS NULL', [project.id])).rows
+    : []
+  const created = []
+  const duplicates = []
+  for (const item of wanted) {
+    const references = (item.segmentIds || []).map((id) => segById.get(id))
+    check(containsQuote(references, item.quote), '无法在当前发言中核对引文，请重新生成总结。', 409)
+    const evidence = `来自会议「${meeting.title}」${item.quote ? '：' + item.quote : ''}`
+    if (mode === 'project') {
+      const duplicate = projectTasks.find((candidate) => sameActionTitle(candidate.title, item.title))
+      if (duplicate) {
+        duplicates.push({ itemId: item.id, id: duplicate.id, title: duplicate.title })
+        item.linkedRecord = {
+          mode: 'project-duplicate',
+          targetId: duplicate.id,
+          targetProjectId: project.id,
+          targetTitle: duplicate.title,
+          duplicate: true,
+          syncedAt: new Date().toISOString(),
+        }
+        continue
+      }
+      const isoDate = (value) =>
+        typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.trim()) ? value.trim() : null
+      const createdTask = await mutate(
+        db,
+        {
+          kind: 'task',
+          op: 'create',
+          changes: validate('task', {
+            title: item.title,
+            description: `${item.detail || ''}${item.ownerSpeaker ? `\n负责人：${item.ownerSpeaker}` : ''}\n${evidence}`.trim(),
+            projectId: project.id,
+            ...(isoDate(item.planDate) ? { planDate: isoDate(item.planDate) } : {}),
+            ...(isoDate(item.dueDate) ? { dueDate: isoDate(item.dueDate) } : {}),
+          }),
+        },
+        null,
+        '会议确认',
+      )
+      created.push({ id: createdTask.record.id, title: createdTask.record.title, mode: 'project' })
+      projectTasks.push({ id: createdTask.record.id, title: createdTask.record.title })
+      item.linkedRecord = {
+        mode: 'project',
+        targetId: createdTask.record.id,
+        targetProjectId: project.id,
+        targetTitle: createdTask.record.title,
+        syncedAt: new Date().toISOString(),
+      }
+    } else if (mode === 'subtask') {
+      const max = await one(db, 'SELECT COALESCE(MAX(ordinal),-1)::int AS max FROM task_subtasks WHERE "taskId"=$1', [task.id])
+      const row = await one(
+        db,
+        'INSERT INTO task_subtasks("taskId",title,ordinal) VALUES($1,$2,$3) RETURNING id,title',
+        [task.id, item.title.slice(0, 300), max.max + 1],
+      )
+      created.push({ ...row, mode: 'subtask' })
+    } else {
+      const row = await one(
+        db,
+        `INSERT INTO task_notes("taskId",kind,content) VALUES($1,'progress',$2) RETURNING id`,
+        [task.id, `${item.title}${item.detail ? '：' + item.detail : ''}\n${evidence}`.slice(0, 8000)],
+      )
+      created.push({ ...row, mode: 'progress' })
+    }
+    if (mode !== 'project') {
+      item.linkedRecord = {
+        mode,
+        targetId: created.at(-1).id,
+        targetTaskId: task.id,
+        targetTitle: task.title,
+        syncedAt: new Date().toISOString(),
+      }
+    }
+  }
+  const nextSummary = { ...summary, actionItems: summary.actionItems }
+  await db.query('UPDATE meetings SET summary=$2,version=version+1,"updatedAt"=now() WHERE id=$1', [meetingId, nextSummary])
+  await db.query(
+    `INSERT INTO receipts(actor,kind,op,"targetId",title,before,after)
+     VALUES ('manual','meeting','update',$1,$2,$3,$4)`,
+    [meetingId, meeting.title, meeting, { ...meeting, summary: nextSummary }],
+  )
+  return {
+    mode,
+    taskId: task?.id || null,
+    projectId: project?.id || null,
+    created,
+    duplicates,
+    summary: nextSummary,
+  }
 }

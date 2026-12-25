@@ -1,0 +1,2734 @@
+/* Two-column Today dashboard. The left column is a compact context stack,
+   while the task surface owns the main reading area. */
+.shell .page-today {
+  width: min(2400px, calc(100% - clamp(40px, 8vw, 180px)));
+  gap: clamp(18px, 2.8vh, 34px);
+}
+.shell .page-today .overview.today-layout {
+  display: grid;
+  grid-template-columns: minmax(420px, 0.44fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-areas: 'left tasks';
+  gap: clamp(18px, 2vw, 30px);
+  align-items: stretch;
+  align-content: stretch;
+  overflow: auto;
+}
+.shell .page-today .today-left {
+  grid-area: left;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 14px;
+  align-self: stretch;
+  overflow: auto;
+}
+.shell .page-today .today-hero {
+  grid-area: auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.shell .page-today .today-hero .day-clock {
+  min-width: 0;
+  width: 100%;
+  min-height: clamp(145px, 14vh, 175px);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 10px;
+  padding: 16px 20px;
+  margin: 0;
+  border: 1px solid rgb(255 255 255 / 0.52);
+  border-radius: 24px;
+  background:
+    linear-gradient(145deg, rgb(255 255 255 / 0.36), rgb(215 246 238 / 0.14)), rgb(235 255 250 / 0.16);
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 0.72),
+    0 18px 38px -30px rgb(9 50 72 / 0.5);
+  -webkit-backdrop-filter: blur(24px) saturate(128%);
+  backdrop-filter: blur(24px) saturate(128%);
+}
+.shell .page-today .today-hero .clock-face {
+  --clock-height: clamp(72px, 8.5vh, 104px);
+  width: 100%;
+  max-width: 100%;
+  height: var(--clock-height);
+}
+.shell .page-today .today-hero .clock-detail {
+  max-width: 100%;
+  min-height: 34px;
+  padding: 4px 10px;
+  gap: 8px 12px;
+  background: rgb(255 255 255 / 0.2);
+  border-radius: 16px;
+  justify-content: space-between;
+}
+.shell .page-today .today-hero .clock-detail p {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.shell .page-today .today-hero .clock-detail .focus-now {
+  margin: 0;
+  padding: 7px 12px;
+  min-height: 30px;
+  font-size: 12px;
+}
+.shell .page-today .today-hero .weather-card {
+  width: 100%;
+  min-width: 0;
+  min-height: clamp(155px, 17vh, 200px);
+  align-self: stretch;
+  border-radius: 22px;
+  background: rgb(255 255 255 / 0.22);
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 0.52),
+    0 14px 28px -30px rgb(7 43 65 / 0.5);
+}
+.shell .page-today .today-rail {
+  grid-area: auto;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: minmax(158px, auto) minmax(0, 1fr);
+  gap: 14px;
+  align-content: start;
+}
+.shell .page-today .today-rail > .week-slot {
+  min-width: 0;
+  min-height: 158px;
+  grid-column: auto;
+  grid-row: auto;
+  position: relative;
+  pointer-events: auto;
+  z-index: auto;
+}
+.shell .page-today .today-rail > .week-slot .week {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  min-height: 158px;
+  height: auto;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 20px 14px;
+  border-radius: 22px;
+  background: rgb(255 255 255 / 0.22);
+  box-shadow: inset 0 1px 1px rgb(255 255 255 / 0.55);
+}
+.shell .page-today .today-rail > .week-slot .week-window {
+  min-height: 52px;
+  flex: 1 1 auto;
+  overflow: visible;
+}
+.shell .page-today .today-rail > .week-slot .week.month-open {
+  height: auto;
+}
+.shell .page-today .today-rail > .agenda {
+  min-width: 0;
+  min-height: 0;
+  grid-column: auto;
+  grid-row: auto;
+  height: 100%;
+  max-height: 220px;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 22px;
+  background: rgb(255 255 255 / 0.2);
+  box-shadow: inset 0 1px 1px rgb(255 255 255 / 0.52);
+}
+.shell .page-today .today-rail > .agenda .agenda-window {
+  min-height: 0;
+  height: 100%;
+  overflow: auto;
+  padding: 4px 18px;
+}
+.shell .page-today .today-rail > .agenda section,
+.shell .page-today .today-rail > .agenda section + section {
+  padding: 13px 0;
+}
+.shell .page-today .today-tasks {
+  grid-area: tasks;
+  min-width: 0;
+  min-height: 0;
+  height: auto;
+  align-self: stretch;
+  overflow: hidden;
+  border-radius: 28px;
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 0.72),
+    0 22px 54px -34px rgb(8 45 70 / 0.58);
+}
+.shell .page-today .today-tasks .day-window {
+  min-height: 0;
+}
+.shell .page-today .today-tasks .quick {
+  margin-top: 14px;
+}
+@media (min-width: 1501px) {
+  .shell .page-today .overview.today-layout {
+    grid-template-rows: auto;
+    align-content: start;
+  }
+  .shell .page-today .today-left {
+    height: min(860px, calc(100dvh - 560px));
+    align-self: start;
+    overflow: auto;
+  }
+  .shell .page-today .today-tasks {
+    height: min(860px, calc(100dvh - 560px));
+    align-self: start;
+  }
+}
+@media (max-width: 1500px) and (min-width: 861px) {
+  .shell .page-today .today-left {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .shell .page-today .today-tasks {
+    min-height: 400px;
+  }
+}
+@media (max-height: 805px) and (min-width: 861px) {
+  .shell .page-today .today-hero .day-clock {
+    min-height: 132px;
+    padding-block: 12px;
+  }
+  .shell .page-today .today-hero .clock-face {
+    --clock-height: 70px;
+  }
+  .shell .page-today .today-hero .weather-card {
+    min-height: 145px;
+  }
+  .shell .page-today .today-rail {
+    grid-template-rows: auto auto;
+  }
+  .shell .page-today .today-rail > .week-slot,
+  .shell .page-today .today-rail > .week-slot .week {
+    min-height: 142px;
+  }
+  .shell .page-today .today-rail > .agenda {
+    height: 130px;
+    min-height: 130px;
+    max-height: none;
+  }
+  .shell .page-today .today-tasks {
+    min-height: 300px;
+  }
+}
+@media (max-width: 860px) {
+  .shell .page-today {
+    width: min(100% - 32px, 720px);
+    height: auto;
+    min-height: calc(100dvh - var(--bar));
+    padding-bottom: 28px;
+  }
+  .shell .page-today .overview.today-layout {
+    display: grid;
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(560px, auto);
+    grid-template-areas:
+      'left'
+      'tasks';
+    gap: 16px;
+    overflow: visible;
+  }
+  .shell .page-today .today-left {
+    grid-template-rows: auto auto;
+    gap: 16px;
+  }
+  .shell .page-today .today-hero .day-clock {
+    min-height: 150px;
+  }
+  .shell .page-today .today-hero .weather-card {
+    min-height: 170px;
+  }
+  .shell .page-today .today-rail {
+    grid-template-rows: auto minmax(320px, auto);
+  }
+  .shell .page-today .today-tasks {
+    min-height: min(640px, 66dvh);
+    overflow: hidden;
+  }
+}
+
+/* Scheme A: four equal context cards on the left, task list as the main surface. */
+@media (min-width: 861px) {
+  .shell .page-today .overview.today-layout {
+    width: min(100%, 1840px);
+    grid-template-columns: minmax(520px, 0.82fr) minmax(620px, 1fr);
+    gap: 24px;
+    align-items: stretch;
+  }
+  .shell .page-today .today-left {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    align-self: stretch;
+    overflow: auto;
+  }
+  .shell .page-today .today-hero,
+  .shell .page-today .today-rail {
+    display: contents;
+  }
+  .shell .page-today .today-hero .day-clock {
+    grid-column: 1;
+    grid-row: 1;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    justify-content: center;
+  }
+  .shell .page-today .today-hero .clock-face {
+    --clock-height: clamp(62px, 7vh, 78px);
+  }
+  .shell .page-today .today-hero .weather-card {
+    grid-column: 2;
+    grid-row: 1;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+  }
+  .shell .page-today .today-rail > .week-slot {
+    grid-column: 1;
+    grid-row: 2;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+  }
+  .shell .page-today .today-rail > .week-slot .week {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+  }
+  .shell .page-today .today-rail > .week-slot .week .line,
+  .shell .page-today .today-rail > .week-slot .week .week-heading {
+    min-width: 0;
+    flex-wrap: nowrap;
+  }
+  .shell .page-today .today-rail > .week-slot .week .week-heading {
+    flex: 1 1 auto;
+  }
+  .shell .page-today .today-rail > .week-slot .week .week-heading > a {
+    min-width: 0;
+    gap: 7px;
+    white-space: nowrap;
+    font-size: 15px;
+  }
+  .shell .page-today .today-rail > .week-slot .week .week-heading > a svg {
+    flex: 0 0 auto;
+  }
+  .shell .page-today .today-rail > .week-slot .week .week-arrows {
+    flex: 0 0 auto;
+  }
+  .shell .page-today .today-rail > .agenda {
+    grid-column: 2;
+    grid-row: 2;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    max-height: none;
+  }
+  .shell .page-today .today-hero .clock-detail {
+    align-items: center;
+  }
+  .shell .page-today .today-hero .clock-detail .focus-now {
+    flex: 0 0 auto;
+    min-height: 28px;
+    padding: 4px 10px;
+    border-radius: 14px;
+    font-size: 12px;
+    gap: 5px;
+  }
+  .shell .page-today .today-tasks {
+    width: 100%;
+    max-width: none;
+  }
+}
+@media (max-width: 860px) {
+  .shell .page-today .today-left {
+    display: grid;
+    grid-template-columns: 1fr;
+    grid-template-rows: repeat(4, auto);
+    gap: 16px;
+    overflow: visible;
+  }
+  .shell .page-today .today-hero,
+  .shell .page-today .today-rail {
+    display: contents;
+  }
+  .shell .page-today .today-hero .day-clock {
+    grid-column: 1;
+    grid-row: 1;
+    height: auto;
+    min-height: 150px;
+  }
+  .shell .page-today .today-hero .weather-card {
+    grid-column: 1;
+    grid-row: 2;
+    height: auto;
+    min-height: 170px;
+  }
+  .shell .page-today .today-rail > .week-slot {
+    grid-column: 1;
+    grid-row: 3;
+    height: auto;
+    min-height: 158px;
+  }
+  .shell .page-today .today-rail > .week-slot .week {
+    height: auto;
+    min-height: 158px;
+  }
+  .shell .page-today .today-rail > .agenda {
+    grid-column: 1;
+    grid-row: 4;
+    height: 320px;
+    min-height: 320px;
+    max-height: none;
+  }
+}
+
+/* Final cascade for the information hierarchy. Keep this block last so the
+   dashboard layout remains deterministic across the material/glass themes. */
+@media (min-width: 861px) {
+  .shell .page-today .today-left {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: clamp(72px, 12vh, 92px) minmax(220px, 1fr) minmax(150px, 0.7fr);
+    grid-template-areas:
+      'clock focus'
+      'weather calendar'
+      'agenda agenda';
+    gap: 14px;
+    overflow: hidden;
+  }
+  .shell .page-today .today-hero .day-clock {
+    grid-area: clock;
+  }
+  .shell .page-today .today-hero .focus-card {
+    grid-area: focus;
+  }
+  .shell .page-today .today-hero .weather-card {
+    grid-area: weather;
+  }
+  .shell .page-today .today-rail > .week-slot {
+    grid-area: calendar;
+  }
+  .shell .page-today .today-rail > .agenda {
+    grid-area: agenda;
+  }
+  .shell .page-today .today-hero .day-clock,
+  .shell .page-today .today-hero .focus-card,
+  .shell .page-today .today-hero .weather-card,
+  .shell .page-today .today-rail > .week-slot,
+  .shell .page-today .today-rail > .agenda {
+    grid-column: auto;
+    grid-row: auto;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+  }
+  .shell .page-today .today-hero .day-clock {
+    padding: 8px 14px;
+    gap: 4px;
+    justify-content: center;
+    border-radius: 20px;
+  }
+  .shell .page-today .today-hero .clock-face {
+    --clock-height: clamp(38px, 5.2vh, 52px);
+    height: var(--clock-height);
+  }
+  .shell .page-today .today-hero .clock-detail {
+    min-height: 24px;
+    padding: 2px 7px;
+    border-radius: 12px;
+    gap: 5px;
+    justify-content: center;
+  }
+  .shell .page-today .today-hero .clock-detail p {
+    gap: 5px;
+    font-size: 11px;
+    letter-spacing: 0;
+  }
+  .shell .page-today .today-hero .clock-detail p > svg {
+    width: 13px;
+    height: 13px;
+  }
+  .shell .page-today .today-hero .focus-card {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    align-content: stretch;
+    gap: 2px;
+    padding: 10px 14px;
+    border-radius: 20px;
+    color: var(--lens-ink);
+    background:
+      linear-gradient(145deg, rgb(255 255 255 / 0.42), rgb(215 246 238 / 0.16)), rgb(235 255 250 / 0.18);
+    border: 1px solid rgb(255 255 255 / 0.52);
+    box-shadow:
+      inset 0 1px 1px rgb(255 255 255 / 0.72),
+      0 18px 38px -30px rgb(9 50 72 / 0.5);
+    -webkit-backdrop-filter: blur(24px) saturate(128%);
+    backdrop-filter: blur(24px) saturate(128%);
+  }
+  .shell .page-today .focus-card-head,
+  .shell .page-today .focus-card-main {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .shell .page-today .focus-card-head {
+    font-size: 12px;
+    font-weight: 650;
+  }
+  .shell .page-today .focus-card-head span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .shell .page-today .focus-card-head svg {
+    color: #318d83;
+  }
+  .shell .page-today .focus-card-head small {
+    color: color-mix(in srgb, var(--lens-ink) 56%, transparent);
+    font-size: 10px;
+    font-weight: 500;
+  }
+  .shell .page-today .focus-card-main strong {
+    font-size: clamp(20px, 2.4vw, 28px);
+    font-weight: 600;
+    letter-spacing: -0.05em;
+    font-variant-numeric: tabular-nums;
+  }
+  .shell .page-today .focus-card .focus-now {
+    margin: 0;
+    min-height: 25px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    line-height: 1;
+  }
+  .shell .page-today .today-hero .weather-card {
+    max-width: none;
+    border-radius: 22px;
+  }
+  .shell .page-today .today-hero .weather-summary {
+    cursor: default;
+  }
+  .shell .page-today .today-hero .weather-summary:hover {
+    background: transparent;
+  }
+  .shell .page-today .today-hero .weather-details {
+    height: calc(100% - 122px);
+    max-height: none;
+    padding: 8px 12px 10px;
+    overflow-y: auto;
+    animation: none;
+  }
+  .shell .page-today .today-hero .weather-detail-head p {
+    font-size: 10.5px;
+  }
+  .shell .page-today .today-hero .weather-forecast-block {
+    display: grid;
+    gap: 5px;
+    margin-top: 8px;
+  }
+  .shell .page-today .today-hero .weather-forecast-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: color-mix(in srgb, var(--lens-ink) 76%, transparent);
+    font-size: 10px;
+    font-weight: 650;
+  }
+  .shell .page-today .today-hero .weather-forecast-strip {
+    gap: 5px;
+    padding-bottom: 3px;
+  }
+  .shell .page-today .today-hero .weather-forecast-item {
+    flex-basis: 47px;
+    gap: 3px;
+    padding: 5px 3px;
+    border-radius: 9px;
+  }
+  .shell .page-today .today-hero .weather-daily-list {
+    max-height: none;
+    gap: 3px;
+  }
+  .shell .page-today .today-hero .weather-daily-item {
+    min-height: 27px;
+    padding: 3px 5px;
+    gap: 5px;
+    border-radius: 8px;
+  }
+  .shell .page-today .today-rail > .week-slot {
+    overflow: hidden;
+  }
+  .shell .page-today .today-rail > .week-slot .week {
+    height: 100%;
+    min-height: 0;
+    padding: 13px 15px 10px;
+    border-radius: 22px;
+    overflow: hidden;
+  }
+  .shell .page-today .today-rail > .week-slot .week-window {
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  .shell .page-today .today-rail > .week-slot .week.month-open .week-days {
+    gap: 2px;
+    margin-top: 6px;
+  }
+  .shell .page-today .today-rail > .week-slot .week.month-open .week-days button {
+    aspect-ratio: 1;
+    min-height: 28px;
+    padding: 2px 0;
+    border-radius: 50%;
+    align-content: center;
+  }
+  .shell .page-today .today-rail > .week-slot .week-days button[aria-pressed='true'] {
+    background: radial-gradient(
+      circle at 33% 25%,
+      rgb(255 255 255 / 0.92),
+      rgb(228 249 242 / 0.78) 58%,
+      rgb(181 230 219 / 0.54)
+    );
+    color: var(--lens-ink);
+    box-shadow:
+      inset 0 1px 1px rgb(255 255 255 / 0.9),
+      0 8px 15px -12px rgb(11 83 82 / 0.68);
+  }
+  .shell .page-today .today-rail > .week-slot .week-days button[aria-pressed='true'] span {
+    color: inherit;
+  }
+  .shell .page-today .today-rail > .week-slot .week-days button[aria-pressed='true'] .has-tasks {
+    background: #2a8f80;
+  }
+  .shell .page-today .today-rail > .agenda {
+    max-height: none;
+    border-radius: 22px;
+  }
+  .shell .page-today .today-rail > .agenda .agenda-window {
+    padding: 2px 15px;
+  }
+  .shell .page-today .today-rail > .agenda section,
+  .shell .page-today .today-rail > .agenda section + section {
+    padding: 9px 0;
+  }
+  .shell .page-today .today-rail > .agenda section + section {
+    margin-top: 2px;
+  }
+  .shell .page-today .today-rail > .agenda .subhead {
+    min-height: 24px;
+    margin-bottom: 5px;
+  }
+  .shell .page-today .today-rail > .agenda .subhead h2 {
+    gap: 6px;
+    font-size: 13px;
+  }
+  .shell .page-today .today-rail > .agenda .subhead h2 svg {
+    width: 16px;
+    height: 16px;
+  }
+  .shell .page-today .today-rail > .agenda .alarm {
+    display: grid;
+    grid-template-columns: 55px minmax(0, 1fr);
+    align-items: center;
+    gap: 10px;
+    padding: 6px 5px;
+    border-radius: 10px;
+    font-size: 12px;
+    line-height: 1.3;
+  }
+  .shell .page-today .today-rail > .agenda .alarm span:first-child {
+    gap: 1px;
+    padding-left: 7px;
+    font-size: 10px;
+  }
+  .shell .page-today .today-rail > .agenda .alarm b {
+    font-size: 13px;
+  }
+  .shell .page-today .today-rail > .agenda .alarm span:last-child {
+    min-width: 0;
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .shell .page-today .today-rail > .agenda .preview {
+    padding: 5px;
+    gap: 1px;
+    font-size: 11px;
+    line-height: 1.3;
+  }
+  .shell .page-today .today-rail > .agenda .preview span {
+    font-size: 10px;
+  }
+}
+@media (max-width: 860px) {
+  .shell .page-today .today-left {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto;
+    grid-template-areas: 'clock' 'focus' 'weather' 'calendar' 'agenda';
+  }
+  .shell .page-today .today-hero .day-clock {
+    grid-area: clock;
+    grid-column: 1;
+    grid-row: auto;
+    height: auto;
+    min-height: 112px;
+  }
+  .shell .page-today .today-hero .focus-card {
+    grid-area: focus;
+    grid-column: 1;
+    grid-row: auto;
+    height: auto;
+    min-height: 92px;
+  }
+  .shell .page-today .today-hero .weather-card {
+    grid-area: weather;
+    grid-column: 1;
+    grid-row: auto;
+    height: auto;
+    min-height: 300px;
+  }
+  .shell .page-today .today-rail > .week-slot {
+    grid-area: calendar;
+    grid-column: 1;
+    grid-row: auto;
+    height: auto;
+    min-height: 300px;
+  }
+  .shell .page-today .today-rail > .agenda {
+    grid-area: agenda;
+    grid-column: 1;
+    grid-row: auto;
+    height: auto;
+    min-height: 320px;
+  }
+  .shell .page-today .today-hero .weather-details {
+    height: auto;
+    max-height: none;
+  }
+}
+
+@media (min-width: 861px) {
+  .shell .page-today .today-hero .day-clock {
+    grid-area: clock;
+  }
+  .shell .page-today .today-hero .focus-card {
+    grid-area: focus;
+  }
+  .shell .page-today .today-hero .weather-card {
+    grid-area: weather;
+  }
+  .shell .page-today .today-rail > .week-slot {
+    grid-area: calendar;
+  }
+  .shell .page-today .today-rail > .agenda {
+    grid-area: agenda;
+  }
+}
+
+@media (min-width: 861px) {
+  .shell .page-today .today-rail > .agenda {
+    animation: none !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+  }
+}
+.shell .page-today .weather-forecast-empty {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 100%;
+  padding: 8px 10px;
+  border-radius: 9px;
+  color: color-mix(in srgb, var(--lens-ink) 58%, transparent);
+  background: rgb(255 255 255 / 0.13);
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+@media (min-width: 861px) {
+  .shell .page-today .today-hero .weather-card {
+    display: flex;
+    flex-direction: column;
+  }
+  .shell .page-today .today-hero .weather-card-header {
+    flex: 0 0 auto;
+    padding: 8px 12px 0;
+  }
+  .shell .page-today .today-hero .weather-summary {
+    flex: 0 0 auto;
+    padding: 7px 12px 5px;
+    gap: 8px;
+  }
+  .shell .page-today .today-hero .weather-icon {
+    width: 43px;
+    height: 43px;
+    border-radius: 14px;
+  }
+  .shell .page-today .today-hero .weather-reading small {
+    font-size: 9px;
+  }
+  .shell .page-today .today-hero .weather-reading strong {
+    font-size: 25px;
+  }
+  .shell .page-today .today-hero .weather-reading > span {
+    font-size: 11px;
+  }
+  .shell .page-today .today-hero .weather-metrics {
+    flex: 0 0 auto;
+    gap: 4px 8px;
+    padding: 0 12px 7px;
+    font-size: 9.5px;
+  }
+  .shell .page-today .today-hero .weather-refresh {
+    font-size: 9px;
+  }
+  .shell .page-today .today-hero .weather-details {
+    flex: 1 1 auto;
+    height: auto !important;
+    min-height: 0;
+  }
+}
+
+.shell .page-today .weather-summary {
+  display: flex;
+  align-items: center;
+}
+
+/* The clock and focus cards are intentionally quarter-area tiles. Their
+   width and height are both half of the former time card. */
+@media (min-width: 861px) {
+  .shell .page-today .today-left {
+    grid-template-rows: 119px minmax(220px, 1fr) minmax(130px, 0.7fr);
+  }
+  .shell .page-today .today-hero .day-clock,
+  .shell .page-today .today-hero .focus-card {
+    width: 140px;
+    min-width: 140px;
+    height: 119px;
+    justify-self: center;
+    align-self: center;
+  }
+  .shell .page-today .today-hero .day-clock {
+    padding: 8px 10px;
+  }
+  .shell .page-today .today-hero .focus-card {
+    padding: 10px;
+  }
+}
+
+@media (min-width: 861px) {
+  .shell .page-today .today-left {
+    grid-template-rows: 119px 231px minmax(0, 1fr);
+  }
+  .shell .page-today .focus-card-main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: center;
+    gap: 5px;
+  }
+  .shell .page-today .focus-card-main strong {
+    min-width: 0;
+    white-space: nowrap;
+    font-size: 15px;
+    letter-spacing: -0.06em;
+  }
+  .shell .page-today .focus-card .focus-now {
+    justify-self: end;
+    padding-inline: 8px;
+  }
+}
+
+@media (min-width: 861px) {
+  .shell .page-today .focus-card-main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    align-content: center;
+    justify-items: start;
+    gap: 4px;
+  }
+  .shell .page-today .focus-card-main strong {
+    font-size: 15px;
+    white-space: nowrap;
+  }
+  .shell .page-today .focus-card .focus-now {
+    justify-self: start;
+    min-height: 24px;
+  }
+}
+
+@media (min-width: 861px) {
+  .shell .page-today .today-rail > .week-slot .week-days button[aria-pressed='true'] > .liquid-selection {
+    opacity: 0 !important;
+    background: transparent;
+    box-shadow: none;
+  }
+}
+
+@media (min-width: 861px) {
+  .shell .page-today .today-hero .weather-daily-list {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 2px;
+    overflow: visible;
+    padding-right: 0;
+  }
+  .shell .page-today .today-hero .weather-daily-item {
+    min-width: 0;
+    min-height: 52px;
+    grid-template-columns: 1fr;
+    justify-items: center;
+    gap: 1px;
+    padding: 3px 1px;
+    text-align: center;
+  }
+  .shell .page-today .today-hero .weather-daily-item b,
+  .shell .page-today .today-hero .weather-daily-item span {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 8px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .shell .page-today .today-hero .weather-daily-item svg {
+    width: 14px;
+    height: 14px;
+  }
+  .shell .page-today .today-hero .weather-daily-item strong {
+    font-size: 9px;
+  }
+  .shell .page-today .today-hero .weather-daily-item small {
+    display: none;
+  }
+  .shell .page-today .today-rail > .agenda section + section {
+    padding-block: 5px;
+  }
+  .shell .page-today .today-rail > .agenda section + section .rest,
+  .shell .page-today .today-rail > .agenda section + section .preview {
+    display: none;
+  }
+}
+
+@media (min-width: 861px) {
+  .shell .page-today .today-hero .weather-card:has(.weather-live-ready) .weather-detail-head {
+    display: none;
+  }
+  .shell .page-today .today-hero .weather-forecast-item {
+    gap: 2px;
+    padding: 3px 2px;
+  }
+  .shell .page-today .today-hero .weather-forecast-item svg {
+    width: 14px;
+    height: 14px;
+  }
+  .shell .page-today .today-hero .weather-forecast-item b {
+    font-size: 9px;
+  }
+  .shell .page-today .today-hero .weather-forecast-item strong {
+    font-size: 11px;
+  }
+  .shell .page-today .today-hero .weather-forecast-item small {
+    font-size: 8px;
+  }
+}
+
+/* Editable home surface. Each widget occupies logical cells and keeps the
+   existing cards as content so the desktop can be personalized without
+   changing the data model behind Today. */
+.shell .page-today .widget-board.overview.today-layout {
+  position: relative;
+  display: grid !important;
+  grid-template-columns: repeat(8, var(--widget-cell-size, 64px)) !important;
+  grid-template-rows: none !important;
+  grid-template-areas: none !important;
+  grid-auto-rows: var(--widget-cell-size, 64px);
+  gap: 14px;
+  align-items: stretch;
+  align-content: start;
+  justify-content: stretch;
+  width: min(100%, 1840px);
+  height: auto;
+  min-height: 0;
+  max-height: calc(100dvh - var(--bar) - 20px);
+  margin: 0 auto;
+  padding: 70px 0 22px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.shell .page-today .widget-board-toolbar {
+  position: absolute;
+  z-index: 12;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  min-height: 54px;
+  padding: 0 2px;
+}
+.shell .page-today .widget-board-title {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 12px;
+}
+.shell .page-today .widget-board-title > span {
+  color: rgb(7 53 57 / 0.92);
+  font-size: clamp(22px, 2vw, 30px);
+  font-weight: 760;
+  letter-spacing: -0.06em;
+}
+.shell .page-today .widget-board-title > small {
+  color: rgb(18 74 76 / 0.62);
+  font-size: 12px;
+  font-weight: 650;
+}
+.shell .page-today .widget-board-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.shell .page-today .widget-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
+  color: rgb(8 63 65 / 0.82);
+  border: 1px solid rgb(255 255 255 / 0.52);
+  border-radius: 999px;
+  background: rgb(239 255 250 / 0.46);
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 0.64),
+    0 8px 18px -16px rgb(3 56 63 / 0.72);
+  -webkit-backdrop-filter: blur(16px) saturate(130%);
+  backdrop-filter: blur(16px) saturate(130%);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    transform 160ms ease,
+    background 160ms ease,
+    box-shadow 160ms ease;
+}
+.shell .page-today .widget-action:hover {
+  background: rgb(255 255 255 / 0.68);
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 0.8),
+    0 10px 22px -16px rgb(3 56 63 / 0.82);
+  transform: translateY(-1px);
+}
+.shell .page-today .widget-action.primary {
+  color: rgb(255 255 255 / 0.96);
+  border-color: rgb(4 145 137 / 0.42);
+  background: linear-gradient(135deg, rgb(0 154 145 / 0.88), rgb(0 112 119 / 0.84));
+}
+.shell .page-today .widget-picker {
+  position: absolute;
+  z-index: 20;
+  top: 56px;
+  right: 0;
+  display: grid;
+  min-width: 246px;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid rgb(255 255 255 / 0.64);
+  border-radius: 18px;
+  background: rgb(238 255 250 / 0.88);
+  box-shadow:
+    0 18px 42px -22px rgb(0 49 63 / 0.58),
+    inset 0 1px 1px rgb(255 255 255 / 0.8);
+  -webkit-backdrop-filter: blur(28px) saturate(140%);
+  backdrop-filter: blur(28px) saturate(140%);
+}
+.shell .page-today .widget-picker button {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: center;
+  gap: 2px 9px;
+  padding: 9px 10px;
+  color: rgb(7 65 67 / 0.9);
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.shell .page-today .widget-picker button:hover {
+  background: rgb(255 255 255 / 0.54);
+}
+.shell .page-today .widget-picker button small {
+  grid-column: 2;
+  color: rgb(20 79 80 / 0.6);
+  font-size: 11px;
+}
+.shell .page-today .widget-picker p {
+  margin: 8px 10px;
+  color: rgb(20 79 80 / 0.64);
+  font-size: 12px;
+}
+.shell .page-today .widget-item {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: visible;
+  isolation: isolate;
+}
+.shell .page-today .widget-content {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.shell .page-today .widget-legacy-shell {
+  display: contents !important;
+}
+.shell .page-today .widget-legacy-shell .today-hero,
+.shell .page-today .widget-legacy-shell .today-rail {
+  display: contents !important;
+}
+.shell .page-today .widget-item .today-hero .day-clock,
+.shell .page-today .widget-item .today-hero .weather-card,
+.shell .page-today .widget-item .today-rail > .week-slot,
+.shell .page-today .widget-item .today-rail > .agenda,
+.shell .page-today .widget-item .today-tasks {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+}
+.shell .page-today .widget-item .today-hero .day-clock {
+  align-self: stretch;
+}
+.shell .page-today .widget-item .today-rail > .week-slot .week {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+.shell .page-today .widget-item .today-rail > .agenda {
+  max-height: none;
+}
+.shell .page-today .widget-item .today-tasks {
+  align-self: stretch;
+  overflow: hidden;
+}
+.shell .page-today .widget-item .today-tasks .day-items,
+.shell .page-today .widget-item .today-tasks .day-entry {
+  width: 100%;
+  min-width: 0;
+}
+.shell .page-today .widget-item .today-tasks .task-row {
+  box-sizing: border-box;
+  width: 100%;
+  gap: 8px;
+  padding: 10px 8px;
+}
+.shell .page-today .widget-item .today-tasks .task-link {
+  min-width: 0;
+}
+.shell .page-today .widget-item .today-tasks .task-title {
+  font-size: 13px;
+  line-height: 1.35;
+}
+.shell .page-today .widget-item[data-widget-size='task-compact'] .today-tasks .task-state-pill,
+.shell .page-today .widget-item[data-widget-size='task-standard'] .today-tasks .task-state-pill {
+  display: none;
+}
+.shell .page-today .widget-item[data-widget-size='task-compact'] .today-tasks .task-row,
+.shell .page-today .widget-item[data-widget-size='task-standard'] .today-tasks .task-row {
+  padding-inline: 6px;
+}
+.shell .page-today .widget-edit-chrome {
+  position: absolute;
+  z-index: 5;
+  inset: 8px 8px auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+}
+.shell .page-today .widget-edit-chrome > span {
+  max-width: 70%;
+  padding: 4px 8px;
+  color: rgb(5 55 59 / 0.84);
+  border: 1px solid rgb(255 255 255 / 0.58);
+  border-radius: 999px;
+  background: rgb(241 255 251 / 0.74);
+  box-shadow: 0 6px 16px -12px rgb(0 48 59 / 0.65);
+  font-size: 10px;
+  font-weight: 760;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shell .page-today .widget-remove {
+  display: grid;
+  width: 25px;
+  height: 25px;
+  place-items: center;
+  color: rgb(155 46 58 / 0.9);
+  border: 1px solid rgb(255 255 255 / 0.58);
+  border-radius: 50%;
+  background: rgb(255 242 242 / 0.76);
+  pointer-events: auto;
+  cursor: pointer;
+}
+.shell .page-today .widget-drag-handle,
+.shell .page-today .widget-resize-handle {
+  position: absolute;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  color: rgb(8 76 77 / 0.86);
+  border: 1px solid rgb(255 255 255 / 0.64);
+  background: rgb(243 255 251 / 0.78);
+  box-shadow: 0 6px 16px -12px rgb(0 48 59 / 0.74);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  touch-action: none;
+  cursor: grab;
+}
+.shell .page-today .widget-drag-handle {
+  right: 38px;
+  bottom: 8px;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+}
+.shell .page-today .widget-resize-handle {
+  right: 8px;
+  bottom: 8px;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  cursor: nwse-resize;
+}
+.shell .page-today .widget-drag-handle:active,
+.shell .page-today .widget-resize-handle:active {
+  cursor: grabbing;
+  transform: scale(0.96);
+}
+.shell .page-today .widget-board.is-editing .widget-item {
+  animation: widget-board-wiggle 2.2s ease-in-out infinite;
+}
+.shell .page-today .widget-board.is-editing .widget-content {
+  pointer-events: none;
+}
+.shell .page-today .widget-board.is-editing .widget-item:nth-of-type(3n + 2) {
+  animation-delay: -0.5s;
+}
+.shell .page-today .widget-board.is-editing .widget-item:nth-of-type(3n + 3) {
+  animation-delay: -1s;
+}
+@keyframes widget-board-wiggle {
+  0%,
+  100% {
+    transform: rotate(-0.18deg);
+  }
+  50% {
+    transform: rotate(0.18deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell .page-today .widget-board.is-editing .widget-item {
+    animation: none;
+  }
+}
+@media (max-width: 860px) {
+  .shell .page-today .widget-board.overview.today-layout {
+    grid-template-columns: repeat(8, var(--widget-cell-size, 56px)) !important;
+    grid-auto-rows: var(--widget-cell-size, 56px);
+    max-height: none;
+    padding-top: 64px;
+  }
+  .shell .page-today .widget-board-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 4px;
+  }
+  .shell .page-today .widget-board-actions {
+    width: 100%;
+    justify-content: flex-start;
+    overflow-x: auto;
+  }
+  .shell .page-today .widget-picker {
+    left: 0;
+    right: auto;
+  }
+}
+@media (max-width: 520px) {
+  .shell .page-today .widget-board.overview.today-layout {
+    grid-template-columns: repeat(8, var(--widget-cell-size, 52px)) !important;
+    grid-auto-rows: var(--widget-cell-size, 52px);
+  }
+  .shell .page-today .widget-board-toolbar {
+    min-height: 58px;
+  }
+}
+
+/* Custom cards and stack-like editing controls for the synchronized home surface. */
+.shell .page-today .widget-edit-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  pointer-events: auto;
+}
+.shell .page-today .widget-edit,
+.shell .page-today .widget-create-close {
+  display: grid;
+  width: 25px;
+  height: 25px;
+  place-items: center;
+  color: rgb(8 76 77 / 0.86);
+  border: 1px solid rgb(255 255 255 / 0.58);
+  border-radius: 50%;
+  background: rgb(242 255 251 / 0.78);
+  cursor: pointer;
+}
+.shell .page-today .custom-widget-card {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+  gap: 10px;
+  padding: 20px;
+  overflow: hidden;
+  color: rgb(8 59 62 / 0.92);
+  border: 1px solid rgb(255 255 255 / 0.58);
+  border-radius: 22px;
+  background:
+    radial-gradient(
+      circle at 88% 8%,
+      color-mix(in srgb, var(--custom-accent) 24%, transparent),
+      transparent 45%
+    ),
+    linear-gradient(145deg, rgb(255 255 255 / 0.58), rgb(218 249 241 / 0.36));
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 0.76),
+    0 18px 38px -28px rgb(5 52 61 / 0.6);
+  -webkit-backdrop-filter: blur(24px) saturate(135%);
+  backdrop-filter: blur(24px) saturate(135%);
+}
+.shell .page-today .custom-widget-card::after {
+  position: absolute;
+  right: -30px;
+  bottom: -40px;
+  width: 150px;
+  height: 150px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--custom-accent) 14%, transparent);
+  content: '';
+  filter: blur(8px);
+}
+.shell .page-today .custom-widget-card-head {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.shell .page-today .custom-widget-card-head strong {
+  min-width: 0;
+  overflow: hidden;
+  font-size: clamp(15px, 1.4vw, 20px);
+  font-weight: 760;
+  letter-spacing: -0.04em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shell .page-today .custom-widget-card-head a {
+  display: grid;
+  margin-left: auto;
+  color: var(--custom-accent);
+  place-items: center;
+}
+.shell .page-today .custom-widget-dot {
+  width: 10px;
+  height: 10px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--custom-accent);
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--custom-accent) 12%, transparent);
+}
+.shell .page-today .custom-widget-card p {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  color: rgb(17 75 76 / 0.8);
+  font-size: 13px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow: auto;
+}
+.shell .page-today .custom-widget-image {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-height: 180px;
+  border-radius: 14px;
+  object-fit: cover;
+  box-shadow: 0 12px 24px -18px rgb(5 52 61 / 0.72);
+}
+.shell .page-today .custom-widget-richtext {
+  position: relative;
+  z-index: 1;
+  min-height: 0;
+  overflow: auto;
+  color: rgb(17 75 76 / 0.8);
+  font-size: 13px;
+  line-height: 1.65;
+}
+.shell .page-today .custom-widget-richtext p {
+  margin: 0;
+  overflow: visible;
+}
+.shell .page-today .custom-widget-richtext h2,
+.shell .page-today .custom-widget-richtext h3,
+.shell .page-today .custom-widget-richtext h4 {
+  margin: 0 0 4px;
+  color: rgb(8 59 62 / 0.94);
+  line-height: 1.25;
+}
+.shell .page-today .custom-widget-richtext h2 {
+  font-size: 17px;
+}
+.shell .page-today .custom-widget-richtext h3 {
+  font-size: 15px;
+}
+.shell .page-today .custom-widget-richtext h4 {
+  font-size: 14px;
+}
+.shell .page-today .custom-widget-richtext strong {
+  color: rgb(8 59 62 / 0.96);
+  font-weight: 760;
+}
+.shell .page-today .custom-widget-richtext em {
+  color: var(--custom-accent);
+}
+.shell .page-today .custom-widget-richtext code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgb(7 96 95 / 0.09);
+  font-size: 11px;
+}
+.shell .page-today .custom-widget-richtext a {
+  color: var(--custom-accent);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--custom-accent) 38%, transparent);
+  text-underline-offset: 2px;
+}
+.shell .page-today .custom-widget-richtext-list {
+  margin: 0;
+}
+.shell .page-today .custom-widget-actions {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.shell .page-today .custom-widget-actions a {
+  padding: 5px 9px;
+  color: var(--custom-accent);
+  border: 1px solid color-mix(in srgb, var(--custom-accent) 28%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--custom-accent) 8%, transparent);
+  font-size: 11px;
+  font-weight: 700;
+  text-decoration: none;
+  transition:
+    transform 160ms ease,
+    background 160ms ease;
+}
+.shell .page-today .custom-widget-actions a:hover {
+  transform: translateY(-1px);
+  background: color-mix(in srgb, var(--custom-accent) 17%, transparent);
+}
+.shell .page-today .custom-widget-card small {
+  position: relative;
+  z-index: 1;
+  margin-top: auto;
+  color: var(--custom-accent);
+  font-size: 10px;
+  font-weight: 760;
+  letter-spacing: 0.04em;
+}
+.shell .page-today .widget-create-panel {
+  position: absolute;
+  z-index: 30;
+  top: 56px;
+  right: 0;
+  display: grid;
+  width: min(390px, calc(100vw - 32px));
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid rgb(255 255 255 / 0.68);
+  border-radius: 20px;
+  background: rgb(239 255 251 / 0.92);
+  box-shadow:
+    0 20px 46px -24px rgb(0 48 59 / 0.62),
+    inset 0 1px 1px rgb(255 255 255 / 0.82);
+  -webkit-backdrop-filter: blur(30px) saturate(145%);
+  backdrop-filter: blur(30px) saturate(145%);
+}
+.shell .page-today .widget-create-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.shell .page-today .widget-create-heading > div {
+  display: grid;
+  gap: 3px;
+}
+.shell .page-today .widget-create-heading strong {
+  color: rgb(6 58 61 / 0.95);
+  font-size: 15px;
+}
+.shell .page-today .widget-create-heading small {
+  color: rgb(16 75 77 / 0.62);
+  font-size: 11px;
+}
+.shell .page-today .widget-create-panel input,
+.shell .page-today .widget-create-panel textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 11px;
+  color: rgb(5 60 62 / 0.92);
+  border: 1px solid rgb(155 210 202 / 0.4);
+  border-radius: 12px;
+  outline: 0;
+  background: rgb(255 255 255 / 0.5);
+  font: inherit;
+  font-size: 12px;
+}
+.shell .page-today .widget-create-panel textarea {
+  min-height: 94px;
+  resize: vertical;
+}
+.shell .page-today .widget-create-panel input:focus,
+.shell .page-today .widget-create-panel textarea:focus {
+  border-color: rgb(12 139 130 / 0.62);
+  box-shadow: 0 0 0 3px rgb(12 139 130 / 0.12);
+}
+.shell .page-today .widget-create-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+.shell .page-today .widget-create-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 9px;
+  color: rgb(12 75 76 / 0.72);
+  border: 1px solid rgb(155 210 202 / 0.4);
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.5);
+  font-size: 11px;
+}
+.shell .page-today .widget-create-row label input[type='color'] {
+  width: 23px;
+  height: 23px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+}
+.shell .page-today .widget-rich-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  color: rgb(12 75 76 / 0.58);
+}
+.shell .page-today .widget-rich-toolbar button {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  color: rgb(8 74 76 / 0.76);
+  border: 1px solid rgb(155 210 202 / 0.42);
+  border-radius: 8px;
+  background: rgb(255 255 255 / 0.5);
+  cursor: pointer;
+}
+.shell .page-today .widget-rich-toolbar button:hover {
+  background: rgb(255 255 255 / 0.8);
+}
+.shell .page-today .widget-rich-toolbar small {
+  margin-left: 2px;
+  font-size: 10px;
+}
+.shell .page-today .widget-create-media {
+  display: grid;
+  gap: 8px;
+}
+.shell .page-today .widget-create-media label {
+  display: grid;
+  gap: 5px;
+}
+.shell .page-today .widget-create-media label > span,
+.shell .page-today .widget-create-actions-heading > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: rgb(12 75 76 / 0.68);
+  font-size: 11px;
+  font-weight: 700;
+}
+.shell .page-today .widget-create-actions-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 2px;
+}
+.shell .page-today .widget-action.subtle {
+  padding: 5px 8px;
+  font-size: 11px;
+}
+.shell .page-today .widget-create-action-row {
+  display: grid;
+  grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.3fr) 28px;
+  gap: 6px;
+}
+.shell .page-today .widget-create-remove-action {
+  display: grid;
+  width: 28px;
+  height: 36px;
+  place-items: center;
+  color: rgb(136 59 64 / 0.74);
+  border: 1px solid rgb(213 135 138 / 0.32);
+  border-radius: 10px;
+  background: rgb(255 245 244 / 0.55);
+  cursor: pointer;
+}
+.shell .page-today .widget-create-preview {
+  display: grid;
+  gap: 6px;
+  margin-top: 2px;
+  padding: 8px;
+  border: 1px dashed rgb(126 192 182 / 0.5);
+  border-radius: 14px;
+  background: rgb(235 255 250 / 0.42);
+}
+.shell .page-today .widget-create-preview > small {
+  color: rgb(12 75 76 / 0.58);
+  font-size: 10px;
+  font-weight: 700;
+}
+.shell .page-today .widget-create-preview .custom-widget-card {
+  min-height: 150px;
+  padding: 14px;
+  border-radius: 16px;
+}
+.shell .page-today .widget-create-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+@media (max-width: 860px) {
+  .shell .page-today .widget-create-panel {
+    left: 0;
+    right: auto;
+  }
+}
+.shell .page-today .widget-stack-card {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 0.62);
+  border-radius: 22px;
+  background: linear-gradient(145deg, rgb(255 255 255 / 0.62), rgb(220 249 242 / 0.38));
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 0.78),
+    0 18px 38px -28px rgb(5 52 61 / 0.6);
+  -webkit-backdrop-filter: blur(25px) saturate(135%);
+  backdrop-filter: blur(25px) saturate(135%);
+}
+.shell .page-today .widget-stack-head {
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 34px;
+  padding: 8px 12px 0;
+  color: rgb(6 63 65 / 0.82);
+  font-size: 11px;
+}
+.shell .page-today .widget-stack-head span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 760;
+}
+.shell .page-today .widget-stack-head small {
+  max-width: 50%;
+  overflow: hidden;
+  color: rgb(16 78 78 / 0.58);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shell .page-today .widget-stack-content {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+.shell .page-today .widget-stack-content > * {
+  height: 100%;
+  min-height: 0;
+}
+.shell .page-today .widget-stack-content .today-hero .day-clock,
+.shell .page-today .widget-stack-content .today-hero .weather-card,
+.shell .page-today .widget-stack-content .today-rail > .week-slot,
+.shell .page-today .widget-stack-content .today-rail > .agenda {
+  border-radius: 0;
+  box-shadow: none;
+}
+.shell .page-today .widget-stack-dots {
+  z-index: 5;
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  padding: 3px 0 8px;
+}
+.shell .page-today .widget-stack-dots button {
+  width: 5px;
+  height: 5px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(13 91 91 / 0.26);
+  cursor: pointer;
+}
+.shell .page-today .widget-stack-dots button.active {
+  width: 14px;
+  border-radius: 99px;
+  background: rgb(9 133 125 / 0.78);
+}
+
+/* Edit mode uses a visible grid, a snapped drop target and a short collision
+   response so the board explains where a card will land before release. */
+.shell .page-today .widget-board.is-editing {
+  --widget-row-height: var(--widget-cell-size, 64px);
+}
+.shell .page-today .widget-board.is-editing::before {
+  position: absolute;
+  z-index: 0;
+  inset: 70px 0 22px;
+  border: 1px solid rgb(9 133 125 / 0.12);
+  border-radius: 24px;
+  background-image:
+    linear-gradient(rgb(9 133 125 / 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(9 133 125 / 0.07) 1px, transparent 1px);
+  background-position: 0 0;
+  background-size:
+    calc(var(--widget-cell-size, 64px) + 14px) calc(var(--widget-cell-size, 64px) + 14px),
+    calc(var(--widget-cell-size, 64px) + 14px) calc(var(--widget-cell-size, 64px) + 14px);
+  content: '';
+  pointer-events: none;
+}
+.shell .page-today .widget-board.has-interaction {
+  cursor: grabbing;
+}
+.shell .page-today .widget-drag-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  border: 0;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+}
+.shell .page-today .widget-preview-layer {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  display: grid;
+    grid-template-columns: repeat(8, var(--widget-cell-size, 64px));
+  grid-auto-rows: var(--widget-cell-size, 64px);
+  gap: 14px;
+  align-content: start;
+  justify-content: stretch;
+  padding: 70px 0 22px;
+  pointer-events: none;
+}
+.shell .page-today .widget-drop-preview {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  padding: 12px;
+  overflow: hidden;
+  border: 2px dashed rgb(8 149 140 / 0.86);
+  border-radius: 22px;
+  background:
+    linear-gradient(135deg, rgb(202 255 246 / 0.48), rgb(255 255 255 / 0.24)),
+    repeating-linear-gradient(135deg, rgb(8 149 140 / 0.08) 0 8px, transparent 8px 16px);
+  box-shadow:
+    0 0 0 5px rgb(8 149 140 / 0.08),
+    0 18px 34px -24px rgb(0 106 105 / 0.64),
+    inset 0 1px 1px rgb(255 255 255 / 0.72);
+  animation: widget-drop-pulse 900ms ease-in-out infinite;
+  transition:
+    box-shadow 180ms ease,
+    opacity 180ms ease,
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+.shell .page-today .widget-drop-preview::before {
+  position: absolute;
+  z-index: -1;
+  inset: -6px;
+  border: 1px solid rgb(8 149 140 / 0.32);
+  border-radius: 26px;
+  content: '';
+  animation: widget-drop-ring 1.25s ease-out infinite;
+}
+.shell .page-today .widget-drop-preview span {
+  padding: 5px 9px;
+  color: rgb(4 91 91 / 0.92);
+  border: 1px solid rgb(255 255 255 / 0.72);
+  border-radius: 999px;
+  background: rgb(242 255 252 / 0.82);
+  box-shadow: 0 8px 18px -14px rgb(0 80 84 / 0.72);
+  font-size: 11px;
+  font-weight: 780;
+  white-space: nowrap;
+}
+.shell .page-today .widget-item.is-dragging {
+  z-index: 8;
+}
+.shell .page-today .widget-item.is-dragging .widget-content {
+  opacity: 0.36;
+  filter: saturate(0.72);
+  transform: scale(0.975);
+  transition:
+    opacity 140ms ease,
+    transform 180ms ease,
+    filter 180ms ease;
+}
+.shell .page-today .widget-item.is-pushed {
+  position: relative;
+  will-change: transform, filter;
+  animation: widget-collision-push 360ms cubic-bezier(0.22, 1.1, 0.36, 1);
+}
+.shell .page-today .widget-collision-bloom {
+  position: absolute;
+  z-index: 0;
+  inset: -7px;
+  border: 2px solid rgb(8 149 140 / 0.5);
+  border-radius: 28px;
+  background: radial-gradient(circle, rgb(117 255 236 / 0.28), transparent 68%);
+  box-shadow:
+    0 0 0 5px rgb(8 149 140 / 0.08),
+    0 12px 34px -20px rgb(0 145 135 / 0.62);
+  pointer-events: none;
+  animation: widget-collision-bloom 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.shell .page-today .widget-size-select {
+  min-width: 66px;
+  height: 25px;
+  padding: 0 7px;
+  color: rgb(8 76 77 / 0.9);
+  border: 1px solid rgb(255 255 255 / 0.64);
+  border-radius: 999px;
+  outline: 0;
+  background: rgb(242 255 251 / 0.78);
+  box-shadow: 0 6px 16px -12px rgb(0 48 59 / 0.74);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 760;
+  cursor: pointer;
+}
+.shell .page-today .widget-size-select:focus {
+  border-color: rgb(8 149 140 / 0.72);
+  box-shadow: 0 0 0 3px rgb(8 149 140 / 0.12);
+}
+@keyframes widget-drop-pulse {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: scale(0.995);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes widget-drop-ring {
+  0% {
+    opacity: 0.8;
+    transform: scale(0.985);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.04);
+  }
+}
+@keyframes widget-collision-push {
+  0% {
+    filter: brightness(1.08);
+    transform: translateY(-8px) scale(0.985);
+  }
+  55% {
+    filter: brightness(1.02);
+    transform: translateY(2px) scale(1.005);
+  }
+  100% {
+    filter: none;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes widget-collision-bloom {
+  0% {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  18% {
+    opacity: 1;
+    transform: scale(1.015);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.045);
+  }
+}
+@media (max-width: 860px) {
+  .shell .page-today .widget-board.is-editing {
+    --widget-row-height: var(--widget-cell-size, 56px);
+  }
+  .shell .page-today .widget-preview-layer {
+    padding-top: 64px;
+  }
+  .shell .page-today .widget-board.is-editing::before {
+    inset: 64px 0 22px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell .page-today .widget-drop-preview,
+  .shell .page-today .widget-drop-preview::before,
+  .shell .page-today .widget-item.is-pushed,
+  .shell .page-today .widget-collision-bloom {
+    animation: none;
+  }
+}
+
+/* The calendar keeps its requested 2x2 logical size while fitting the full
+   month grid inside that tile. The cells become compact instead of stacking
+   over one another when the board is using literal grid units. */
+.shell .page-today .widget-item[data-widget-id='calendar'] .week {
+  padding: 8px 12px 6px;
+  overflow: hidden;
+}
+.shell .page-today .widget-item[data-widget-id='calendar'] .week-heading {
+  min-height: 20px;
+}
+.shell .page-today .widget-item[data-widget-id='calendar'] .week-heading > a {
+  gap: 5px;
+  font-size: 12px;
+}
+.shell .page-today .widget-item[data-widget-id='calendar'] .week-heading > a svg {
+  width: 14px;
+  height: 14px;
+}
+.shell .page-today .widget-item[data-widget-id='calendar'] .week-arrows {
+  gap: 2px;
+}
+.shell .page-today .widget-item[data-widget-id='calendar'] .weekday-names {
+  margin-top: 3px;
+  font-size: 9px;
+}
+.shell .page-today .widget-item[data-widget-id='calendar'] .week-window,
+.shell .page-today .widget-item[data-widget-id='calendar'] .date-window,
+.shell .page-today .widget-item[data-widget-id='calendar'] .date-track {
+  height: auto !important;
+  min-height: 0;
+  overflow: visible;
+}
+.shell .page-today .widget-item[data-widget-id='calendar'] .week-days {
+  height: auto !important;
+  grid-auto-rows: 14px !important;
+  gap: 2px;
+  margin-top: 3px;
+}
+.shell .page-today .widget-item[data-widget-id='calendar'] .week-days button {
+  width: 24px;
+  height: 14px !important;
+  min-height: 0 !important;
+  max-width: 24px;
+  padding: 0;
+  font-size: 10px;
+}
+.shell .page-today .widget-item[data-widget-id='calendar'] .week-days button b {
+  font-size: 10px;
+}
+.shell .page-today .widget-item[data-widget-id='calendar'] .week-days .has-tasks,
+.shell .page-today .widget-item[data-widget-id='calendar'] .week-days .task-dot {
+  width: 3px;
+  height: 3px;
+  bottom: 0;
+  left: calc(50% - 1.5px);
+}
+
+/* Information density follows the selected logical size. A compact tile keeps
+   its identity and primary value, while larger tiles progressively reveal
+   metrics, forecasts, calendar cells and reminders. */
+.shell .page-today .widget-item[data-widget-size='1x1'] .day-clock .clock-detail {
+  display: none;
+}
+.shell .page-today .widget-item[data-widget-size='1x1'] .day-clock {
+  justify-content: center;
+  padding: 8px;
+}
+.shell .page-today .widget-item[data-widget-size='1x1'] .day-clock .clock-face {
+  --clock-height: 42px;
+}
+.shell .page-today .widget-item[data-widget-size='1x1'] .focus-card-main {
+  justify-content: center;
+}
+.shell .page-today .widget-item[data-widget-size='1x1'] .focus-card-main strong {
+  font-size: 21px;
+}
+.shell .page-today .widget-item[data-widget-size='1x1'] .focus-now {
+  display: none;
+}
+.shell .page-today .widget-item[data-widget-size='1x1'] .weather-card-header .weather-live,
+.shell .page-today .widget-item[data-widget-size='1x1'] .weather-metrics,
+.shell .page-today .widget-item[data-widget-size='1x1'] .weather-details {
+  display: none;
+}
+.shell .page-today .widget-item[data-widget-size='1x1'] .weather-card {
+  padding: 9px 10px;
+}
+.shell .page-today .widget-item[data-widget-size='1x1'] .weather-summary {
+  gap: 8px;
+}
+.shell .page-today .widget-item[data-widget-size='1x1'] .weather-summary .weather-reading small,
+.shell .page-today .widget-item[data-widget-size='1x1'] .weather-summary .weather-reading > span {
+  display: none;
+}
+.shell .page-today .widget-item[data-widget-size='2x1'] .weather-details {
+  display: none;
+}
+.shell .page-today .widget-item[data-widget-size='2x1'] .weather-metrics {
+  gap: 7px;
+  padding-top: 4px;
+  font-size: 10px;
+}
+.shell .page-today .widget-item[data-widget-size='1x1'] .week-heading > a {
+  font-size: 11px;
+}
+.shell .page-today .widget-item[data-widget-size='1x1'] .week-heading > a svg,
+.shell .page-today .widget-item[data-widget-size='1x1'] .week-arrows,
+.shell .page-today .widget-item[data-widget-size='1x1'] .weekday-names,
+.shell .page-today .widget-item[data-widget-size='1x1'] .week-window {
+  display: none;
+}
+.shell .page-today .widget-item[data-widget-size='1x1'] .week {
+  align-items: flex-start;
+  justify-content: center;
+  padding: 10px;
+}
+.shell .page-today .widget-item[data-widget-size='2x1'] .week-window {
+  max-height: 34px;
+  overflow: hidden;
+}
+.shell .page-today .widget-item[data-widget-size='1x1'] .agenda > .agenda-window > section + section,
+.shell .page-today .widget-item[data-widget-size='1x1'] .agenda .alarm:nth-of-type(n + 2),
+.shell .page-today .widget-item[data-widget-size='2x1'] .agenda > .agenda-window > section + section {
+  display: none;
+}
+.shell .page-today .widget-item[data-widget-size='1x1'] .agenda-window {
+  padding: 8px 10px;
+}
+
+/* Widget content follows the selected size like an Apple-style widget. The
+   small tile keeps one clear signal, while larger tiles progressively reveal
+   supporting context and forecasts. */
+.shell .page-today .widget-item[data-widget-size='1x1'] .clock-detail,
+.shell .page-today .widget-item[data-widget-size='1x1'] .focus-card-head small,
+.shell .page-today .widget-item[data-widget-size='1x1'] .focus-now,
+.shell .page-today .widget-item[data-widget-size='1x1'] .weather-card-header,
+.shell .page-today .widget-item[data-widget-size='1x1'] .weather-metrics,
+.shell .page-today .widget-item[data-widget-size='1x1'] .weather-details,
+.shell .page-today .widget-item[data-widget-size='1x1'] .weekday-names,
+.shell .page-today .widget-item[data-widget-size='1x1'] .week-window,
+.shell .page-today .widget-item[data-widget-size='1x1'] .agenda-window > section:not(:first-child),
+.shell .page-today .widget-item[data-widget-size='1x1'] .agenda-window .alarm,
+.shell .page-today .widget-item[data-widget-size='1x1'] .agenda-window .link {
+  display: none;
+}
+.shell .page-today .widget-item[data-widget-size='1x1'] .weather-summary {
+  height: 100%;
+  padding: 8px;
+  align-items: center;
+  justify-content: center;
+}
+.shell .page-today .widget-item[data-widget-size='1x1'] .weather-reading small,
+.shell .page-today .widget-item[data-widget-size='1x1'] .weather-reading > span {
+  display: none;
+}
+.shell .page-today .widget-item[data-widget-size='1x1'] .weather-reading strong {
+  font-size: 28px;
+}
+.shell .page-today .widget-item[data-widget-size='1x1'] .weather-card {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding: 0;
+  overflow: hidden;
+}
+.shell .page-today .widget-item[data-widget-size='1x1'] .weather-summary {
+  height: auto !important;
+  min-height: 0;
+  flex: 1 1 auto;
+  padding: 14px;
+  gap: 10px;
+}
+.shell .page-today .widget-item[data-widget-size='1x1'] .weather-icon {
+  width: 46px;
+  height: 46px;
+  flex: 0 0 46px;
+}
+.shell .page-today .widget-item[data-widget-size='1x1'] .weather-reading strong {
+  font-size: clamp(28px, 3vw, 36px);
+  line-height: 1;
+}
+.shell .page-today .widget-item[data-widget-size='1x1'] .week {
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+}
+.shell .page-today .widget-item[data-widget-size='1x1'] .week-heading {
+  width: 100%;
+  justify-content: center;
+}
+.shell .page-today .widget-item[data-widget-size='1x1'] .week-heading > a {
+  font-size: 12px;
+}
+.shell .page-today .widget-item[data-widget-size='1x1'] .agenda-window {
+  display: grid;
+  place-items: center;
+  padding: 8px;
+}
+.shell .page-today .widget-item[data-widget-size='1x1'] .agenda-window > section {
+  width: 100%;
+  padding: 0;
+}
+.shell .page-today .widget-item[data-widget-size='1x1'] .agenda-window .subhead h2 {
+  font-size: 12px;
+}
+.shell .page-today .widget-item[data-widget-size='2x1'] .weather-details,
+.shell .page-today .widget-item[data-widget-size='2x1'] .weather-card-header,
+.shell .page-today .widget-item[data-widget-size='2x1'] .weekday-names,
+.shell .page-today .widget-item[data-widget-size='2x1'] .week-window,
+.shell .page-today .widget-item[data-widget-size='2x1'] .agenda-window > section:nth-child(2),
+.shell .page-today .widget-item[data-widget-size='2x1'] .agenda-window .alarm:nth-of-type(n + 2) {
+  display: none;
+}
+.shell .page-today .widget-item[data-widget-size='2x1'] .weather-summary {
+  height: calc(100% - 2px);
+  padding: 8px 12px;
+}
+.shell .page-today .widget-item[data-widget-size='2x1'] .weather-metrics {
+  display: flex;
+  padding: 4px 12px;
+  gap: 8px;
+  font-size: 10px;
+}
+.shell .page-today .widget-item[data-widget-size='2x1'] .weather-metrics span:nth-child(n + 2),
+.shell .page-today .widget-item[data-widget-size='2x1'] .weather-refresh {
+  display: none;
+}
+.shell .page-today .widget-item[data-widget-size='2x1'] .week {
+  padding: 8px 12px;
+}
+.shell .page-today .widget-item[data-widget-size='2x1'] .week-heading {
+  min-height: 20px;
+}
+.shell .page-today .widget-item[data-widget-size='2x1'] .week-days button {
+  min-height: 20px;
+  font-size: 11px;
+}
+
+/* Every logical tile owns its full square surface. The focus card was the one
+   built-in surface that still sized itself to its text content. */
+.shell .page-today .widget-item .today-hero .focus-card {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+}
+
+/* Size presets own the physical tile geometry. Older Today layout rules set
+   the focus tile to a fixed 140px width, which breaks the square 1x1 contract
+   inside the editable board. */
+.shell .page-today .widget-item[data-widget-size='1x1'] .today-hero .day-clock,
+.shell .page-today .widget-item[data-widget-size='1x1'] .today-hero .focus-card {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  justify-self: stretch;
+  align-self: stretch;
+}
+
+/* Weather 2x2 is a single compact surface. The hourly forecast is a chart,
+   so its full 24-hour context fits without nested horizontal or vertical
+   scrollbars. */
+.shell .page-today .widget-item[data-widget-size='2x2'] .weather-details {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  height: auto !important;
+  max-height: none !important;
+  overflow: hidden !important;
+  padding: 8px 12px 10px;
+}
+.shell .page-today .widget-item[data-widget-size='2x2'] .weather-detail-head,
+.shell .page-today .widget-item[data-widget-size='2x2'] .weather-preview,
+.shell .page-today .widget-item[data-widget-size='2x2'] .weather-footnote {
+  display: none;
+}
+.shell .page-today .widget-item[data-widget-size='2x2'] .weather-forecast-block {
+  min-height: 0;
+  margin: 0;
+  gap: 5px;
+}
+.shell .page-today .weather-hourly-chart {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  height: 154px;
+  overflow: hidden;
+  color: #168f96;
+}
+.shell .page-today .weather-hourly-chart > svg {
+  display: block;
+  width: 100%;
+  height: 112px;
+  overflow: visible;
+}
+.shell .page-today .weather-chart-gridline {
+  stroke: currentColor;
+  stroke-width: .45;
+  opacity: .16;
+  vector-effect: non-scaling-stroke;
+}
+.shell .page-today .weather-chart-area {
+  fill: url(#weather-line-fill);
+}
+.shell .page-today .weather-chart-line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.shell .page-today .weather-chart-dot {
+  fill: #f7ffff;
+  stroke: currentColor;
+  stroke-width: 1.2;
+  vector-effect: non-scaling-stroke;
+}
+.shell .page-today .weather-chart-labels {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  min-width: 0;
+  align-items: end;
+}
+.shell .page-today .weather-chart-labels span {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  text-align: center;
+}
+.shell .page-today .weather-chart-labels b,
+.shell .page-today .weather-chart-labels strong {
+  overflow: hidden;
+  color: color-mix(in srgb, var(--lens-ink) 72%, transparent);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1.1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.shell .page-today .weather-chart-labels strong {
+  color: var(--lens-ink);
+  font-size: 11px;
+}
+
+/* The 2x2 calendar uses the whole tile for its month grid instead of leaving
+   an empty lower half beneath the dates. */
+.shell .page-today .widget-item[data-widget-id='calendar'] .week {
+  display: flex !important;
+  flex-direction: column;
+  height: 100% !important;
+  min-height: 0 !important;
+  padding: 14px 16px 12px;
+  overflow: hidden;
+}
+.shell .page-today .widget-item[data-widget-id='calendar'] .week-window,
+.shell .page-today .widget-item[data-widget-id='calendar'] .date-window,
+.shell .page-today .widget-item[data-widget-id='calendar'] .date-track {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  height: auto !important;
+  overflow: visible !important;
+}
+.shell .page-today .widget-item[data-widget-id='calendar'] .week-days {
+  flex: 1 1 auto;
+  grid-template-rows: repeat(6, minmax(0, 1fr));
+  align-content: stretch;
+  height: auto !important;
+  min-height: 0;
+  margin-top: 8px;
+  gap: 4px 5px;
+}
+.shell .page-today .widget-item[data-widget-id='calendar'] .week-days button {
+  width: 100%;
+  max-width: none;
+  height: 100% !important;
+  min-height: 0 !important;
+  padding: 0;
+  border-radius: 12px;
+}
+
+/* Keep the snap grid in the DOM for geometry and accessibility while making
+   its visual lines imperceptible in the finished editor. */
+.shell .page-today .widget-board.is-editing::before {
+  opacity: 0;
+}
+
+/* The focus tile carries the running target and the selected sound alongside
+   its accumulated time, including when it is kept at 1x1. */
+.shell .page-today .widget-item[data-widget-id='focus'] .focus-card {
+  grid-template-rows: auto auto auto 1fr;
+  gap: 5px;
+  padding: 11px;
+  overflow: hidden;
+}
+.shell .page-today .focus-card-context {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  text-align: left;
+}
+.shell .page-today .focus-card-context strong,
+.shell .page-today .focus-card-context span {
+  overflow: hidden;
+  min-width: 0;
+  color: color-mix(in srgb, var(--lens-ink) 84%, transparent);
+  font-size: 10px;
+  line-height: 1.25;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.shell .page-today .focus-card-context strong {
+  color: var(--lens-ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+.shell .page-today .widget-item[data-widget-id='focus'] .fm-compact {
+  align-self: end;
+  min-width: 0;
+  padding: 4px 6px;
+  border-radius: 13px;
+  gap: 2px;
+  font-size: 10px;
+}
+.shell .page-today .widget-item[data-widget-id='focus'] .fm-compact .fm-open {
+  gap: 4px;
+  padding: 1px 2px 1px 0;
+}
+.shell .page-today .widget-item[data-widget-id='focus'] .fm-compact .fm-open > svg {
+  width: 14px;
+  height: 14px;
+}
+.shell .page-today .widget-item[data-widget-id='focus'] .fm-name strong {
+  font-size: 10px;
+}
+.shell .page-today .widget-item[data-widget-id='focus'] .fm-name small {
+  font-size: 8px;
+}
+.shell .page-today .widget-item[data-widget-id='focus'] .fm-tool {
+  width: 22px;
+  height: 22px;
+}
+
+/* Final home-surface calibration. The board uses one physical gap in both
+   directions and every frame stays an integer count of those logical cells. */
+.shell .page-today .widget-board.overview.today-layout {
+  --widget-gap: 14px;
+  --widget-surface:
+    linear-gradient(130deg, rgb(255 255 255 / 0.31), rgb(255 255 255 / 0.016) 38%, rgb(255 255 255 / 0.008) 76%, rgb(255 255 255 / 0.16)),
+    linear-gradient(rgb(224 252 237 / 0.35), rgb(224 252 237 / 0.35)),
+    rgb(224 252 237 / 0.13);
+  --widget-border: rgb(255 255 255 / 0.3);
+  --widget-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 0.72),
+    inset 0 -1px 0 rgb(255 255 255 / 0.14),
+    0 22px 54px -34px rgb(8 45 70 / 0.58);
+  column-gap: var(--widget-gap) !important;
+  row-gap: var(--widget-gap) !important;
+  gap: var(--widget-gap) !important;
+}
+
+/* Align every built-in surface to the Today card's cool green glass material. */
+.shell .page-today .widget-item .day-clock,
+.shell .page-today .widget-item .focus-card,
+.shell .page-today .widget-item .weather-card,
+.shell .page-today .widget-item .week,
+.shell .page-today .widget-item .agenda,
+.shell .page-today .widget-item .today-tasks,
+.shell .page-today .widget-item .custom-widget-card,
+.shell .page-today .widget-item .widget-stack-card {
+  border: 1px solid var(--widget-border) !important;
+  background: var(--widget-surface) !important;
+  box-shadow: var(--widget-shadow) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(145%);
+  backdrop-filter: blur(24px) saturate(145%);
+}
+
+.shell .page-today .widget-item .day-clock,
+.shell .page-today .widget-item .focus-card,
+.shell .page-today .widget-item .weather-card,
+.shell .page-today .widget-item .week,
+.shell .page-today .widget-item .agenda,
+.shell .page-today .widget-item .today-tasks {
+  color: var(--lens-ink, #123e39);
+}
+
+/* The chart stays above the composer-safe line. A shorter plot with more
+   breathing room between line and labels keeps every caption legible. */
+.shell .page-today .widget-item[data-widget-id='weather'] .weather-hourly-chart {
+  height: clamp(96px, 30vw, 120px);
+  grid-template-rows: minmax(58px, 1fr) 32px;
+  gap: 4px;
+  padding-bottom: 2px;
+}
+.shell .page-today .widget-item[data-widget-id='weather'] .weather-hourly-chart > svg {
+  height: 100%;
+}
+.shell .page-today .widget-item[data-widget-id='weather'] .weather-chart-gridline {
+  stroke-width: 0.6;
+  opacity: 0.2;
+}
+.shell .page-today .widget-item[data-widget-id='weather'] .weather-chart-area {
+  opacity: 0.86;
+}
+.shell .page-today .widget-item[data-widget-id='weather'] .weather-chart-line {
+  stroke-width: 2.8;
+  filter: drop-shadow(0 2px 3px rgb(22 143 150 / 0.2));
+}
+.shell .page-today .widget-item[data-widget-id='weather'] .weather-chart-labels {
+  gap: 2px;
+  padding-inline: 2px;
+}
+.shell .page-today .widget-item[data-widget-id='weather'] .weather-chart-labels b {
+  font-size: 9px;
+  letter-spacing: -0.01em;
+}
+.shell .page-today .widget-item[data-widget-id='weather'] .weather-chart-labels strong {
+  font-size: 11px;
+}
+
+/* Calendar is a glass sheet with an even 7-column rhythm and a soft wet
+   highlight. The date cells remain quiet until hover or selection. */
+.shell .page-today .widget-item[data-widget-id='calendar'] .week {
+  position: relative;
+  isolation: isolate;
+  padding: 14px 16px 12px;
+  border-radius: 24px;
+  overflow: hidden;
+}
+.shell .page-today .widget-item[data-widget-id='calendar'] .week::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(120% 70% at 15% 0%, rgb(255 255 255 / 0.34), transparent 56%),
+    radial-gradient(90% 80% at 92% 100%, rgb(138 219 195 / 0.12), transparent 62%);
+}
+.shell .page-today .widget-item[data-widget-id='calendar'] .week > * {
+  position: relative;
+  z-index: 1;
+}
+.shell .page-today .widget-item[data-widget-id='calendar'] .week-heading {
+  min-height: 30px;
+}
+.shell .page-today .widget-item[data-widget-id='calendar'] .week-heading > a {
+  color: var(--lens-ink, #123e39);
+  font-size: 14px;
+  font-weight: 720;
+  letter-spacing: -0.03em;
+}
+.shell .page-today .widget-item[data-widget-id='calendar'] .week-heading > a svg {
+  width: 16px;
+  height: 16px;
+}
+.shell .page-today .widget-item[data-widget-id='calendar'] .week-arrows button,
+.shell .page-today .widget-item[data-widget-id='calendar'] .week-heading button {
+  width: 26px;
+  height: 26px;
+  border: 1px solid rgb(255 255 255 / 0.25);
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.16);
+  color: color-mix(in srgb, var(--lens-ink, #123e39) 82%, transparent);
+}
+.shell .page-today .widget-item[data-widget-id='calendar'] .weekday-names {
+  margin-top: 8px;
+  color: color-mix(in srgb, var(--lens-ink, #123e39) 60%, transparent);
+  font-size: 10px;
+  font-weight: 700;
+}
+.shell .page-today .widget-item[data-widget-id='calendar'] .week-days {
+  gap: 4px 5px;
+  margin-top: 8px;
+}
+.shell .page-today .widget-item[data-widget-id='calendar'] .week-days button {
+  position: relative;
+  border: 1px solid transparent;
+  border-radius: 13px;
+  background: rgb(255 255 255 / 0.045);
+  color: color-mix(in srgb, var(--lens-ink, #123e39) 92%, transparent);
+  transition:
+    background 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
+}
+.shell .page-today .widget-item[data-widget-id='calendar'] .week-days button:hover {
+  border-color: rgb(255 255 255 / 0.38);
+  background: rgb(255 255 255 / 0.26);
+  transform: translateY(-1px);
+}
+.shell .page-today .widget-item[data-widget-id='calendar'] .week-days button[aria-pressed='true'] {
+  border-color: rgb(255 255 255 / 0.7);
+  background: rgb(255 255 255 / 0.68);
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 0.92),
+    0 8px 18px -14px rgb(6 67 67 / 0.64);
+  color: #0d5c57;
+}
+.shell .page-today .widget-item[data-widget-id='calendar'] .week-days button[aria-pressed='true'] > .liquid-selection {
+  opacity: 0 !important;
+}
+.shell .page-today .widget-item[data-widget-id='calendar'] .week-days button b {
+  position: relative;
+  z-index: 2;
+  font-size: 12px;
+  font-weight: 680;
+}
+.shell .page-today .widget-item[data-widget-id='calendar'] .week-days button .has-tasks,
+.shell .page-today .widget-item[data-widget-id='calendar'] .week-days button .task-dot {
+  background: #168f88;
+  box-shadow: 0 0 0 2px rgb(255 255 255 / 0.34);
+}
+
+/* Make the entire focus surface a clear detail affordance while preserving
+   the compact start and music controls inside it. */
+.shell .page-today .widget-item[data-widget-id='focus'] .focus-card {
+  cursor: pointer;
+  transition:
+    transform 180ms ease,
+    box-shadow 180ms ease,
+    border-color 180ms ease;
+}
+.shell .page-today .widget-item[data-widget-id='focus'] .focus-card:hover {
+  transform: translateY(-2px);
+  border-color: rgb(255 255 255 / 0.58) !important;
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 0.8),
+    0 24px 58px -32px rgb(8 45 70 / 0.64) !important;
+}
+.shell .page-today .widget-item[data-widget-id='focus'] .focus-card:focus-visible {
+  outline: 2px solid rgb(22 143 136 / 0.78);
+  outline-offset: 3px;
+}
+
+/* The Today task surface follows the weather tile's measured bottom edge.
+   Older dashboard rules capped its inner card to the viewport, which left a
+   transparent tail inside the grid item. */
+.shell .page-today .widget-item[data-widget-id='tasks'] .today-tasks {
+  height: 100% !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  align-self: stretch;
+}
+
+/* Keep the reminder surface anchored to its widget-content box. The legacy
+   rail rules otherwise pull it ten pixels upward and make one gap look tighter
+   than the rest of the board. */
+.shell .page-today .widget-item[data-widget-id='reminders'] .agenda {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  transform: translateY(10px) !important;
+}
+
+/* Optional capability cards share the same material but use one quiet accent
+   per capability. They stay hidden by default and can be added from the
+   component picker without changing the default board rhythm. */
+.shell .page-today .capability-card {
+  --capability-accent: #168f88;
+  display: grid;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  gap: 7px;
+  padding: 14px 16px;
+  overflow: hidden;
+  border: 1px solid var(--widget-border, rgb(255 255 255 / 0.3));
+  border-radius: 22px;
+  background: var(--widget-surface) !important;
+  box-shadow: var(--widget-shadow) !important;
+  color: var(--lens-ink, #123e39);
+  -webkit-backdrop-filter: blur(24px) saturate(145%);
+  backdrop-filter: blur(24px) saturate(145%);
+}
+.shell .page-today .capability-card-blue {
+  --capability-accent: #2d82a1;
+}
+.shell .page-today .capability-card-amber {
+  --capability-accent: #b78335;
+}
+.shell .page-today .capability-card-head {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.shell .page-today .capability-card-head span {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+  color: color-mix(in srgb, var(--lens-ink, #123e39) 78%, transparent);
+  font-size: 12px;
+  font-weight: 700;
+}
+.shell .page-today .capability-card-head span svg {
+  color: var(--capability-accent);
+}
+.shell .page-today .capability-card-head strong {
+  color: var(--lens-ink, #123e39);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.06em;
+}
+.shell .page-today .capability-card p {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: color-mix(in srgb, var(--lens-ink, #123e39) 72%, transparent);
+  font-size: 11px;
+  line-height: 1.35;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.shell .page-today .capability-card > a {
+  display: inline-flex;
+  width: max-content;
+  align-items: center;
+  gap: 4px;
+  margin-top: auto;
+  color: var(--capability-accent);
+  font-size: 10px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.shell .page-today .capability-card > a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Compact the workspace masthead so the first row of widgets starts close to
+   the navigation while keeping the title and edit affordance readable. */
+@media (min-width: 861px) {
+  .shell .page-today {
+    padding-top: 10px;
+  }
+
+  .shell .page-today .widget-board.overview.today-layout {
+    padding-top: 48px;
+  }
+
+  .shell .page-today .widget-board-toolbar {
+    min-height: 42px;
+    padding-inline: 2px;
+  }
+
+  .shell .page-today .widget-board-title {
+    gap: 10px;
+  }
+
+  .shell .page-today .widget-board-title > span {
+    font-size: clamp(22px, 1.8vw, 28px);
+  }
+
+  .shell .page-today .widget-board-title > small {
+    font-size: 11px;
+  }
+
+  .shell .page-today .widget-action {
+    min-height: 32px;
+    padding-inline: 11px;
+  }
+}

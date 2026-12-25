@@ -67,10 +67,19 @@ export const taskStatusLabels = Object.fromEntries(
   TASK_STATE_ORDER.map((key) => [key, TASK_VISUAL_STATES[key].label]),
 )
 
-// Omit today in manual controls to show the editable progress beneath a missed deadline.
+// A missed plan and a missed deadline describe the same delay. Count it once
+// from the first missed day, without making a planned date a hard deadline.
+export function taskDelayDate(task) {
+  const { planDate, dueDate } = task ?? {}
+  if (!planDate || !dueDate) return planDate || dueDate || null
+  return planDate < dueDate ? planDate : dueDate
+}
+
+// Omit today in manual controls to show the editable progress beneath a delay.
 export function taskStatus(task, today) {
   if (task?.status === 'completed' || task?.status === 'cancelled') return task.status
-  if (today && task?.dueDate && task.dueDate < today) return 'delayed'
+  const start = taskDelayDate(task)
+  if (today && start && start < today) return 'delayed'
   return task?.inProgress ? 'inProgress' : 'notStarted'
 }
 
@@ -90,13 +99,22 @@ export function delayDays(task, today) {
     ).toISODate()
   }
   // ISO dates represent calendar days, independent of the browser's time zone.
-  if (!end || !task.dueDate || end <= task.dueDate) return 0
-  return (Date.parse(end) - Date.parse(task.dueDate)) / 86400000
+  const start = taskDelayDate(task)
+  if (!end || !start || end <= start) return 0
+  return (Date.parse(end) - Date.parse(start)) / 86400000
 }
 
 export function taskStatusInfo(task, today) {
   const state = taskStatus(task, today)
   return { taskStatus: state, taskStatusLabel: taskStatusLabels[state], delayDays: delayDays(task, today) }
+}
+
+export function taskStatusText(task, today) {
+  const key = taskStatus(task, today)
+  const days = delayDays(task, today)
+  if (key === 'delayed') return `已延误 ${days} 天 · ${taskStatusLabels[taskStatus(task)]}`
+  if (key === 'completed' && days > 0) return `已完成 · 延误 ${days} 天`
+  return taskStatusLabels[key]
 }
 
 export function taskStateMeta(task, today) {

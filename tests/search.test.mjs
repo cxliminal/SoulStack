@@ -69,12 +69,13 @@ test('待办搜索的五种状态互斥，今天按日期独立筛选，项目�
     { id: 'c', kind: 'task', title: '昨天截止', status: 'active', dueDate: '2026-12-19', inProgress: true },
     { id: 'd', kind: 'task', title: '延误完成', status: 'completed', planDate: today, dueDate: '2026-12-19' },
     { id: 'e', kind: 'task', title: '取消', status: 'cancelled', dueDate: '2026-12-19' },
+    { id: 'f', kind: 'task', title: '计划在明天', status: 'active', planDate: '2026-12-21' },
     { id: 'p', kind: 'project', title: '项目', status: 'active' },
   ]
   const ids = (attr) => search({ records }, '', attr).map((r) => r.id).sort()
-  assert.deepEqual(ids('notStarted'), ['a'])
+  assert.deepEqual(ids('notStarted'), ['f'])
   assert.deepEqual(ids('inProgress'), ['b', 'p'])
-  assert.deepEqual(ids('delayed'), ['c'])
+  assert.deepEqual(ids('delayed'), ['a', 'c'])
   assert.deepEqual(ids('completed'), ['d'])
   assert.deepEqual(ids('cancelled'), ['e'])
   assert.deepEqual(ids('today'), ['b', 'd'])

@@ -45,9 +45,9 @@ failed=()
 if ! node --test --test-concurrency=1 tests/*.test.mjs; then
   failed+=(tests)
 fi
-flows=(home today models agent-modes navigation notes note-tree attachments task-attachments project-attachments chat-project-files thread-sidebar recurring
-  learning-phase2 learning focus-audio automations people relation-types typed-fields person-fields birthdays
-  observations voice approval-settings batch-decisions proposal-feedback notifications sounds meetings meeting-recovery memory-v2 productivity planning task-calendar task-sort auto-reminders
+flows=(home today models agent-modes navigation notes note-tree note-fullscreen note-live note-chat attachments task-attachments project-attachments chat-project-files thread-sidebar recurring
+  learning-phase2 learning focus-audio focus-modes automations people relation-types typed-fields person-fields birthdays
+  observations voice approval-settings batch-decisions proposal-feedback notifications sounds meetings meeting-recovery memory-v2 productivity planning task-calendar task-delay task-sort auto-reminders
   modules media-downloads github-stars dbstudio project-views functional pages dawn orbit)
 passed=0
 for flow in "${flows[@]}"; do

@@ -1,0 +1,26 @@
+name: SoulStackMobile
+options:
+  minimumXcodeGenVersion: 2.38.0
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: 5.9
+    PRODUCT_BUNDLE_IDENTIFIER: local.soulstack.mobile
+    INFOPLIST_FILE: SoulStackMobile/Info.plist
+    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    GENERATE_INFOPLIST_FILE: NO
+targets:
+  SoulStackMobile:
+    type: application
+    platform: iOS
+    sources:
+      - path: SoulStackMobile
+        excludes:
+          - Info.plist
+    settings:
+      base:
+        PRODUCT_NAME: SoulStack
+        TARGETED_DEVICE_FAMILY: "1"
+    scheme:
+      testTargets: []

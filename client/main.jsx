@@ -1,6 +1,11 @@
 import { useDesktop } from './desktop'
+import { captureState, useRecordingActivity } from './recording-activity.mjs'
+import { MeetingReminder, QuickRecording } from './meeting-reminders'
+import { MediaHost } from './media-dock'
 import { FullscreenButton } from './fullscreen'
 import { ProjectCategoryManager } from './project-categories'
+import { ProjectPinMark } from './project-directory'
+import { DEFAULT_PROJECT_SORT, orderProjects, sortChange, moveProject } from '../shared/project-order.mjs'
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
@@ -34,6 +39,7 @@ import {
   Blocks,
   Star,
   Download,
+  Clapperboard,
 } from 'lucide-react'
 import { createNavigation } from './navigation.mjs'
 import { workspacePages as launchPages, defaultDockItems, dockLimit } from '../shared/dock.mjs'
@@ -43,9 +49,11 @@ import { Today, Tasks, Projects, Project, HistoryPage, Trash } from './lists'
 import { ChatPage, Receipt } from './chat'
 import { useThreadActivity } from './thread-activity.mjs'
 import { chatTarget, mergeChatResponse } from './chat-state.mjs'
+import { submitApprovals } from '../shared/approval-requests.mjs'
 import { deriveTitle } from '../shared/thread-title.mjs'
 import { Editor } from './editor'
 import { People, PeopleEditor } from './people'
+import { focusLocksWorkspace } from '../shared/focus-clock.mjs'
 import { FocusBar, FocusLauncherModal, FocusSettleModal } from './focus'
 import { AutomationsPage, AutomationEditor } from './automations'
 import { ModulesPage, ModuleNotInstalledPage, ModuleIcon } from './modules-page'
@@ -81,14 +89,18 @@ import './field-manager.css'
 import './birthdays.css'
 import './notifications.css'
 import './style.css'
+import './material/mobile-app.css'
 import './dawn.css'
+import './weather.css'
 import './glass.css'
 import './liquid.css'
+import './today-redesign.css'
 import './agent-modes.css'
 import { AnimatePresence, motion, MotionConfig } from 'motion/react'
 import { spring } from './liquid'
 import { Dock } from './dock'
 import { SearchWindow } from './search-window'
+import { cacheWorkspaceSnapshot, loadWorkspaceSnapshot, registerMobileApp } from './mobile-app.mjs'
 
 // Keep the default dock destinations ready on first paint. Secondary
 // pages resolve under the route's PageBoundary.
@@ -116,6 +128,7 @@ const Birthdays = lazyRoute(() => import('./birthdays'), 'Birthdays')
 const FieldManager = lazyRoute(() => import('./field-manager'), 'FieldManager')
 const DbStudioPage = lazyRoute(() => import('./dbstudio'), 'DbStudioPage')
 const MediaDownloadsPage = lazyRoute(() => import('./media-downloads'), 'MediaDownloadsPage')
+const VideoEncoderPage = lazyRoute(() => import('./video-encoder'), 'VideoEncoderPage')
 const GithubStarsPage = lazyRoute(() => import('./github-stars'), 'GithubStarsPage')
 const McpPage = lazyRoute(() => import('./mcp'), 'McpPage')
 
@@ -151,7 +164,7 @@ class PageBoundary extends React.Component {
 }
 
 function StandaloneRouteHost({ page, arg, meta, onBack, refreshPermission }) {
-  const { data } = useStack()
+  const { data, edit } = useStack()
   if (page === 'notifications')
     return <NotificationsPage initialTab={arg} onBack={onBack} refreshPermission={refreshPermission} />
   if (page === 'tools')
@@ -183,18 +196,29 @@ function StandaloneRouteHost({ page, arg, meta, onBack, refreshPermission }) {
   if (page === 'review')
     return <ReviewQueueModal embedded planId={arg || meta?.planId || null} onClose={onBack} />
   if (page === 'review-settings') return <ReviewSettingsModal embedded onClose={onBack} />
+  if (page === 'focus' && data.focus?.active)
+    return (
+      <PageShell title="深度专注" onBack={onBack}>
+        <div className="soul-page-card">
+          <p>已有专注计时，结束或取消后可以开启新的专注。</p>
+          <button className="primary" onClick={() => edit({ special: 'focusLaunch' })}>
+            查看当前专注
+          </button>
+        </div>
+      </PageShell>
+    )
   if (page === 'focus') return <FocusLauncherModal embedded initial={meta?.initial || {}} onClose={onBack} />
   if (page === 'focus-settle') {
     const session =
       data.focus?.recent?.find((s) => s.id === arg) || data.focus?.older?.find((s) => s.id === arg)
-    if (!session || session.loggedEntryId) {
+    if (!session) {
       return (
         <PageShell title="专注复盘" onBack={onBack}>
-          <p>{session ? '这次专注已登记学习记录。' : '找不到这次已结束的专注。'}</p>
+          <p>找不到这次已结束的专注。</p>
         </PageShell>
       )
     }
-    return <FocusSettleModal embedded session={session} onClose={onBack} />
+    return <FocusSettleModal key={session.id} embedded session={session} onClose={onBack} />
   }
   if (page === 'receipt') {
     const rec = (data.receipts || []).find((r) => r.id === arg)
@@ -240,6 +264,7 @@ const nav = {
   mcp: ['MCP', Plug, McpPage],
   'github-stars': ['GitHub Stars', Star, GithubStarsPage],
   'media-downloads': ['媒体下载', Download, MediaDownloadsPage],
+  'video-encoder': ['视频编码', Clapperboard, VideoEncoderPage],
   people: ['人脉', UsersRound, People],
   notes: ['笔记', NotebookPen, NotesPage],
   memory: ['记忆', Brain, MemoryPage],
@@ -342,15 +367,20 @@ function Workbar({ navigation, page, arg, compact, saveNavigation, drawer, setDr
     .map((m) => getModule(m.moduleId, extensions))
     .filter((m) => m?.route)
   const meetings = (data.meetings || []).filter((m) => !m.deletedAt)
+  const recorder = useRecordingActivity()
   const recording =
-    meetings.find((m) => m.status === 'recording') || meetings.find((m) => m.status === 'paused')
-  const paused = recording?.status === 'paused'
+    meetings.find((m) => m.id === recorder?.id && ['recording', 'paused'].includes(m.status)) ||
+    meetings.find((m) => m.status === 'recording') ||
+    meetings.find((m) => m.status === 'paused')
+  const recordingState = captureState(recording, recorder)
+  const recordingLabel =
+    recordingState === 'paused' ? '已暂停' : recordingState === 'recording' ? '录音中' : '待录音'
   const counts = {
     chat: pending.length,
     memory: (data.observations?.pending.length || 0) + (data.memoryConflicts?.length || 0),
     learning: live.filter((r) => r.kind === 'learningCard' && isCardDue(r, data.today)).length,
     automations: data.automations?.unreadCount || 0,
-    meetings: recording && !paused ? 1 : 0,
+    meetings: recordingState === 'recording' ? 1 : 0,
   }
   const close = () => setDrawer(false)
   function toggleLibrary(event) {
@@ -413,33 +443,50 @@ function Workbar({ navigation, page, arg, compact, saveNavigation, drawer, setDr
   return (
     <>
       <header className="workbar" inert={locked}>
-        <div className="work-origin"><a href="#today" className="wordmark" aria-label="Soul Stack 首页">
-          <img src="/mark.svg" alt="" />
-          <span>Soul Stack</span>
-        </a>
-        <div className="history-buttons lens" role="group" aria-label="浏览历史">
-          {[-1, 1].map((step) => {
-            const name = step < 0 ? '返回' : '前进'
-            const Arrow = step < 0 ? ChevronLeft : ChevronRight
-            return <button key={step} type="button" aria-label={name} title={name + (step < 0 ? ' ⌘[' : ' ⌘]')} disabled={!navigation.canMove(step)} onClick={() => {
-              if (!navigation.canMove(step)) return
-              if (document.querySelector('dialog[open],.focus-overlay,[data-page-surface="true"]')) return
-              history.go(step)
-            }}><Arrow size={19} /></button>
-          })}
-        </div></div>
+        <div className="work-origin">
+          <a href="#today" className="wordmark" aria-label="Soul Stack 首页">
+            <img src="/mark.svg" alt="" />
+            <span>Soul Stack</span>
+          </a>
+          <div className="history-buttons lens" role="group" aria-label="浏览历史">
+            {[-1, 1].map((step) => {
+              const name = step < 0 ? '返回' : '前进'
+              const Arrow = step < 0 ? ChevronLeft : ChevronRight
+              return (
+                <button
+                  key={step}
+                  type="button"
+                  aria-label={name}
+                  title={name + (step < 0 ? ' ⌘[' : ' ⌘]')}
+                  disabled={!navigation.canMove(step)}
+                  onClick={() => {
+                    if (!locked) navigation.move(step)
+                  }}
+                >
+                  <Arrow size={19} />
+                </button>
+              )
+            })}
+          </div>
+        </div>
         <Dock {...{ buttons, current, drawer, badge, compact, customize }} />
         <div className="work-tools">
           {recording && (
             <a
               className="recording-status"
-              data-paused={paused}
+              data-paused={recordingState !== 'recording'}
               href={'#meetings/' + recording.id}
               title={'返回会议 · ' + recording.title}
-              aria-label={paused ? '会议录音已暂停，返回会议' : '会议录音中，返回会议'}
+              aria-label={
+                recordingState === 'ready'
+                  ? '会议待录音，返回会议'
+                  : recordingState === 'paused'
+                    ? '会议录音已暂停，返回会议'
+                    : '会议录音中，返回会议'
+              }
             >
               <span aria-hidden="true" />
-              {paused ? '已暂停' : '录音中'}
+              {recordingLabel}
             </a>
           )}
           <button
@@ -454,7 +501,7 @@ function Workbar({ navigation, page, arg, compact, saveNavigation, drawer, setDr
           >
             <Search size={20} />
           </button>
-          <FullscreenButton />
+          <FullscreenButton nativeWindow={page === 'notes'} />
           <AppearanceButton />
         </div>
       </header>
@@ -550,6 +597,7 @@ function Workbar({ navigation, page, arg, compact, saveNavigation, drawer, setDr
               >
                 <Dot id={p.id} />
                 <span className="truncate">{p.title}</span>
+                <ProjectPinMark project={p} />
               </button>
             ))}
             {!active.length && (
@@ -640,6 +688,7 @@ function Dialogs({ dialog: d, close }) {
 
 function App() {
   useEffect(installSounds, [])
+  useEffect(registerMobileApp, [])
   const [legacyCompact] = useState(() => {
     try {
       return localStorage.getItem('soulstack_compact') === '1'
@@ -656,10 +705,15 @@ function App() {
   const background = entry.route === 'search' ? navigation.parent(entry) : null
   const view = background || entry
   const route = view.route === 'search' ? 'today' : view.route
-  const [data, setData] = useState(null),
-    [offline, setOffline] = useState(false),
+  const [data, setData] = useState(() => loadWorkspaceSnapshot()),
+    [offline, setOffline] = useState(() => typeof navigator !== 'undefined' && !navigator.onLine),
     [permission, setPermission] = useState(null)
+  const locked = focusLocksWorkspace(data?.focus?.active)
+  const [expandedFocus, setExpandedFocus] = useState(null)
   const compact = data?.navigation?.compact ?? legacyCompact
+  const recordingActivity = useRecordingActivity()
+  const recordingActivityRef = useRef(recordingActivity)
+  recordingActivityRef.current = recordingActivity
   async function saveNavigation(change) {
     try {
       const { navigation } = await api('navigation', change)
@@ -669,6 +723,22 @@ function App() {
       stateRequest.current.tag = null
       setData((previous) => ({ ...previous, navigation }))
       return navigation
+    } catch (error) {
+      if (error.status === 409) await refresh()
+      throw error
+    }
+  }
+  async function saveHomeLayout(change) {
+    try {
+      const { homeLayout } = await api('home-layout', change)
+      fetchId.current++
+      stateRequest.current.tag = null
+      setData((previous) => {
+        const next = { ...previous, homeLayout }
+        cacheWorkspaceSnapshot(next)
+        return next
+      })
+      return homeLayout
     } catch (error) {
       if (error.status === 409) await refresh()
       throw error
@@ -692,7 +762,7 @@ function App() {
   const chatKey = activeChat?.activeThread?.id
   const threadActivity = useThreadActivity({
     threads: activeChat?.threads || data?.threads || [],
-    activeId: data?.focus?.active || search || dialog || drawer ? null : chatKey,
+    activeId: locked || search || dialog || drawer ? null : chatKey,
     data,
     outgoing,
   })
@@ -717,21 +787,21 @@ function App() {
     go('chat/compose')
   }
   const [message, setMessage] = useState(''),
-    [toastUndo, setToastUndo] = useState(null),
+    [toastAction, setToastAction] = useState(null),
     timer = useRef(),
     fetchId = useRef(0),
     stateRequest = useRef({ tag: null, active: 0 })
-  const toast = (text, undoMeta = null) => {
+  const toast = (text, action = null) => {
     clearTimeout(timer.current)
     setMessage(text)
-    setToastUndo(undoMeta)
+    setToastAction(action)
     if (!text) return
     timer.current = setTimeout(
       () => {
         setMessage('')
-        setToastUndo(null)
+        setToastAction(null)
       },
-      undoMeta ? 5500 : 4200,
+      action ? 5500 : 4200,
     )
   }
   function showSearch(event) {
@@ -756,6 +826,11 @@ function App() {
     setContextMenu(null)
     if (!d) {
       setDialog(null)
+      return
+    }
+    if (data.focus?.active && ['focusLaunch', 'focusLauncher'].includes(d.special)) {
+      if (search) closeSearch()
+      setExpandedFocus(data.focus.active.id)
       return
     }
     const specialRoutes = {
@@ -790,16 +865,32 @@ function App() {
     }
     setDialog(d)
   }
-  const openMenu = (e, type, record) => {
+  const openMenu = (e, type, record, moves) => {
     if (!record) return
     const tag = e.target?.tagName
     if (tag && ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) return
     e.preventDefault()
     e.stopPropagation()
-    setContextMenu({ x: e.clientX, y: e.clientY, type, record })
+    const rect = e.currentTarget?.getBoundingClientRect()
+    const keyboard = !e.clientX && !e.clientY && rect
+    setContextMenu({
+      x: keyboard ? rect.left : e.clientX,
+      y: keyboard ? rect.bottom : e.clientY,
+      type,
+      record,
+      moves,
+    })
   }
   async function refresh(background = false) {
     const request = stateRequest.current
+    // A live recorder owns its media graph and its visual dock. Background
+    // state polling replaces the workspace snapshot every few seconds, which
+    // makes WebKit repaint large glass surfaces while the user is speaking.
+    // Writes and explicit refreshes still go through, so stopping or pausing
+    // the take persists immediately.
+    const activeRecording = recordingActivityRef.current
+    if (background === true && activeRecording?.id && ['recording', 'paused'].includes(activeRecording.state))
+      return null
     // Do not let a timer overtake a refresh requested by a completed write.
     if (background === true && request.active) return null
     const serial = ++fetchId.current
@@ -821,11 +912,15 @@ function App() {
       if (serial === fetchId.current) {
         request.tag = response.headers.get('ETag')
         setData(result)
+        cacheWorkspaceSnapshot(result)
         setOffline(false)
       }
       return result
     } catch {
-      if (serial === fetchId.current) setOffline(true)
+      if (serial === fetchId.current) {
+        setOffline(true)
+        setData((current) => current || loadWorkspaceSnapshot())
+      }
       return null
     } finally {
       request.active--
@@ -863,8 +958,10 @@ function App() {
     }
     const key = (e) => {
       if (
-        e.target?.closest?.('.native-tty') ||
-        document.querySelector('.appearance-panel:popover-open,.app-library:popover-open,.dock-editor[open],.approval-settings[open]')
+        e.target?.closest?.('.native-chat') ||
+        document.querySelector(
+          '.appearance-panel:popover-open,.app-library:popover-open,.dock-editor[open],.approval-settings[open]',
+        )
       )
         return
       if (!e.isComposing && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -891,14 +988,65 @@ function App() {
       document.removeEventListener('visibilitychange', focus)
     }
   }, [])
+  const projectOrder = data?.projectOrder || { version: 0, pinned: [], order: [], sort: DEFAULT_PROJECT_SORT }
+  const { live, tasks, projects } = React.useMemo(() => {
+    const records = (data?.records || []).filter((r) => !r.deletedAt && !r.hidden)
+    const tasks = records.filter((r) => r.kind === 'task')
+    const projects = orderProjects(
+      records.filter((r) => r.kind === 'project'),
+      tasks,
+      projectOrder,
+    )
+    // Some pickers consume live directly. Preserve every other record's position.
+    let index = 0
+    const live = records.map((r) => (r.kind === 'project' ? projects[index++] : r))
+    return { live, tasks, projects }
+  }, [data?.records, data?.projectOrder])
+  const [savingOrder, setSavingOrder] = useState(false)
+  async function saveOrder(change) {
+    if (!change || savingOrder) return
+    setSavingOrder(true)
+    try {
+      const saved = await api('project-order', { version: projectOrder.version, ...change })
+      fetchId.current++
+      stateRequest.current.tag = null
+      setData((prev) =>
+        prev.projectOrder?.version > saved.version ? prev : { ...prev, projectOrder: saved },
+      )
+    } catch (e) {
+      await refresh()
+      toast(e.message)
+    } finally {
+      setSavingOrder(false)
+    }
+  }
+  function toggleProjectPin(id) {
+    const { pinned } = projectOrder
+    return saveOrder({ pinned: pinned.includes(id) ? pinned.filter((item) => item !== id) : [id, ...pinned] })
+  }
   const [raw, arg, subArg] = route.split('/')
   const page = Object.hasOwn(nav, raw) ? raw : 'today'
   const [title, , Page] = nav[page]
+  const mediaAnchor = useRef(null)
+  const [retained, setRetained] = useState(null)
+  const [quickRecording, setQuickRecording] = useState(false)
+  const mediaKey = page === 'voice' ? 'voice' : page === 'meetings' && arg ? 'meetings/' + arg : null
+  // Calls are held only after explicit minimization. A meeting owns its
+  // recorder from input selection through the last chunk's durable save.
+  // Returning to a meeting must not disarm the next navigation.
+  const recording = retained?.page === 'meetings'
+  const parked = useRef(false)
+  useLayoutEffect(() => {
+    if (!retained || recording) parked.current = false
+    else if (locked || (parked.current && mediaKey === retained.key)) setRetained(null)
+    else if (retained.key !== mediaKey) parked.current = true
+  }, [locked, mediaKey, retained, recording])
   const parent = navigation.parent(view)
   const parentRoute = parent?.route
-  const origin = parentRoute?.startsWith('tasks/calendar') || parent?.memory.taskView === 'calendar'
-    ? 'calendar'
-    : parentRoute?.split('/')[0]
+  const origin =
+    parentRoute?.startsWith('tasks/calendar') || parent?.memory.taskView === 'calendar'
+      ? 'calendar'
+      : parentRoute?.split('/')[0]
   const backLabels = { projects: '所有项目', calendar: '返回日历', tasks: '返回待办' }
   const returnToList =
     (page === 'project' || page === 'task') && Object.hasOwn(backLabels, origin)
@@ -906,13 +1054,19 @@ function App() {
       : page === 'task' && origin === 'project'
         ? { projectId: parentRoute.split('/')[1], back: () => navigation.back(entry, parentRoute) }
         : null
-  const locked = Boolean(data?.focus?.active)
   useDesktop({
+    navigation,
     page,
     ready: !!data,
     locked,
     hasDrafts: drafts.size > 0 || attachments.hasDrafts || outgoing.size > 0,
     search: showSearch,
+    newRecording: () => {
+      if (offline) return toast('请在本机服务连接后重试。')
+      if (retained || document.querySelector('.voice-studio.in-call,.meeting-live-lines'))
+        return toast('请先结束当前通话或录音。')
+      setQuickRecording(true)
+    },
     toast,
   })
   useLayoutEffect(() => {
@@ -952,12 +1106,10 @@ function App() {
         )}
       </div>
     )
-  const live = data.records.filter((r) => !r.deletedAt && !r.hidden),
-    tasks = live.filter((r) => r.kind === 'task'),
-    projects = live.filter((r) => r.kind === 'project')
   const pending = data.proposals.filter((p) => ['pending', 'waiting'].includes(p.status))
   function lookup(id) {
     const record = data.records.find((r) => r.id === id)
+    if (record?.kind === 'project') return projects.find((p) => p.id === id) || record
     if (record || !id) return record
     const field = data.personFields?.find((f) => f.id === id)
     if (field) return { ...field, kind: 'personField', title: field.name }
@@ -1078,7 +1230,12 @@ function App() {
     const warn = res.warnings?.length ? '（' + res.warnings.join('；') + '）' : ''
     toast(`已撤回 · ${title}${warn}`)
   }
-  async function createThread(title, agentMode = 'readonly', carryDraft = false, { projectId, sectionId } = {}) {
+  async function createThread(
+    title,
+    agentMode = 'readonly',
+    carryDraft = false,
+    { projectId, sectionId } = {},
+  ) {
     try {
       const provider = (override || data.defaults)?.provider
       const created = await api('threads', { title, provider, agentMode, projectId, sectionId })
@@ -1145,21 +1302,23 @@ function App() {
     }
   }
   async function deleteThread(id) {
-    try {
-      await api('threads/' + id, { op: 'delete' })
-      attachments.forget(id)
-      setDraft('', id)
-      const next = (data.threads || []).find((t) => t.id !== id)
-      await refresh()
-      if (page === 'chat' && chatKey === id) go(next ? 'chat/' + next.id : 'chat')
-      toast('已删除对话')
-      return true
-    } catch (e) {
-      toast(e.message || '删除对话失败。')
-      return false
-    }
+    await api('threads/' + id, { op: 'delete' })
+    attachments.forget(id)
+    setDraft('', id)
+    const next = (data.threads || []).find((t) => t.id !== id)
+    await refresh()
+    if (page === 'chat' && chatKey === id) go(next ? 'chat/' + next.id : 'chat')
+    toast('已删除对话')
+    return true
   }
-  async function send(text, focusId = null, prior = null, threadId = null, recordsOnly = false) {
+  async function send(
+    text,
+    focusId = null,
+    prior = null,
+    threadId = null,
+    recordsOnly = false,
+    noteBatchFrom,
+  ) {
     const batch = prior ? [] : attachments.items
     const reuseFrom = prior?.attachments?.length ? prior.id : undefined
     const existingId = threadId ?? prior?.threadId
@@ -1210,8 +1369,9 @@ function App() {
         text,
         focusId,
         reuseFrom,
+        noteBatchFrom,
         // A re-generation can contain actions that already succeeded in the original turn.
-        approvalRevision: prior ? null : data.approvalSettings?.revision ?? null,
+        approvalRevision: prior ? null : (data.approvalSettings?.revision ?? null),
         threadId: key,
         ...(work ? { agentMode: 'work', agentEpoch: thread.agentEpoch } : {}),
         selection: override ?? undefined,
@@ -1249,7 +1409,104 @@ function App() {
       })
     }
   }
-  async function decide(p, decision, { voice = false } = {}) {
+  // Native Agent uses the same composer, attachment queue, model picker and
+  // optimistic transcript as ordinary chat. Its endpoint returns immediately
+  // with a generating conversation while the local engine continues in the
+  // background, so closing or refreshing the page never turns the composer
+  // into a terminal session.
+  async function sendNative(
+    text,
+    threadId = null,
+    {
+      dirId = null,
+      access = 'workspace',
+      operation = 'message',
+      plan = false,
+      fast = false,
+      goal,
+      review,
+      mentions,
+      prior = null,
+    } = {},
+  ) {
+    const thread = data.threads?.find((item) => item.id === (threadId || chatKey))
+    if (!thread || thread.agentMode !== 'native') return toast('请先打开原生 Agent 对话。')
+    const batch = prior ? [] : attachments.items
+    const origin = thread.id
+    if (outgoing.has(origin) || (!prior && attachments.reading)) return
+    if (!text.trim() && !batch.length && operation === 'message') return
+    if (text.length > 128_000) return toast('消息最多 128000 字。')
+    const selection = override || data.defaults
+    const source = path()
+    const preview = {
+      id: crypto.randomUUID(),
+      text: text.trim(),
+      operation,
+      selection,
+      agentMode: 'native',
+      attachments: batch,
+      after: data.conversations.findLast((c) => c.threadId === thread.id)?.id,
+    }
+    setOutgoing((prev) => new Map(prev).set(origin, preview))
+    if (override) setOverride(null)
+    let sync, turn
+    const schedule = () => {
+      sync = setTimeout(refresh, 180)
+    }
+    try {
+      if (!prior) setDraft((current) => (current === text ? '' : current), origin)
+      const body = {
+        text,
+        threadId: thread.id,
+        agentEpoch: thread.agentEpoch,
+        dirId,
+        selection,
+        acknowledge: true,
+        access,
+        operation,
+        plan,
+        fast,
+        ...(goal ? { goal } : {}),
+        ...(review ? { review } : {}),
+        ...(mentions?.length ? { mentions } : {}),
+        ...(prior?.id ? { reuseFrom: prior.id } : {}),
+        ...(!prior
+          ? (() => {
+              const active = data.conversations.findLast(
+                (item) => item.threadId === thread.id && item.status === 'generating',
+              )
+              return active ? { queueAfter: active.id } : {}
+            })()
+          : {}),
+      }
+      turn = batch.length
+        ? await uploadFiles(
+            'agent/native/send',
+            body,
+            batch,
+            (progress) => attachments.setProgress(progress, origin),
+            schedule,
+          )
+        : await api('agent/native/send', body)
+      if (batch.length) attachments.remove(batch, origin)
+      if (path() === source) go('chat/' + thread.id)
+    } catch (e) {
+      if (!prior) setDraft((prev) => prev || text, origin)
+      if (override) setOverride((current) => current || override)
+      toast(e.message || '原生对话未能发送。')
+    } finally {
+      clearTimeout(sync)
+      if (batch.length) attachments.setProgress(null, origin)
+      const state = await refresh()
+      if (!state && turn) setData((current) => mergeChatResponse(current, null, turn, preview.attachments))
+      setOutgoing((prev) => {
+        const next = new Map(prev)
+        next.delete(origin)
+        return next
+      })
+    }
+  }
+  async function decide(p, decision, { voice = false, noteDraft, onError } = {}) {
     if (approvalBusy.current) return
     if (decision !== 'reject') cancelTap()
     approvalBusy.current = true
@@ -1260,28 +1517,41 @@ function App() {
         decision,
         parentId: p.dependsOn,
         choice: p.guards?.duplicates?.length && decision === 'approve' ? 'another' : null,
+        ...(p.kind === 'note' && decision === 'approve' && noteDraft ? { noteDraft } : {}),
         ...(voice ? { voice: true } : {}),
       })
       if (!voice && result.status === 'executed') {
         playSound(recordSound(p.before || p, p.op, p.changes || {}) || 'step')
       }
-      toast(result.status === 'failed' ? result.error : labels[result.status])
+      if (p.kind === 'note' && result.status === 'executed') {
+        const noteId = result.receipt?.targetId || result.targetId
+        // The approved card disappears from the pending view.
+        toast('已写入笔记', section === 'chat' && chatId === 'pending' && noteId ? { noteId } : null)
+      } else toast(result.status === 'failed' ? result.error : labels[result.status])
       return result
     } catch (e) {
-      toast(e.message)
+      if (onError) onError(e.message)
+      else toast(e.message)
     } finally {
       await refresh()
       approvalBusy.current = false
       setDeciding(null)
     }
   }
-  async function decideBatch(ids, decision) {
+  async function decideBatch(ids, decision, onProgress) {
     if (approvalBusy.current) throw new Error('正在处理其他审批，请稍后再试。')
     if (decision === 'approve') cancelTap()
     approvalBusy.current = true
     setDeciding('batch')
     try {
-      const batch = await api('decide-batch', { ids, decision })
+      const batch = await submitApprovals(
+        ids,
+        decision,
+        data.proposals,
+        (body) => api('decide-batch', body),
+        onProgress,
+      )
+      if (batch.warning) toast(batch.warning)
       if (batch.results.length && batch.results.every((r) => !r.skipped && r.status === 'executed')) {
         playSound('complete')
       }
@@ -1313,19 +1583,20 @@ function App() {
             title={message}
             onClick={() => {
               setMessage('')
-              setToastUndo(null)
+              setToastAction(null)
             }}
           >
             {message}
           </button>
-          {toastUndo && (
+          {toastAction && (
             <button
               type="button"
               className="toast-undo"
               onClick={async () => {
-                const target = toastUndo
+                const target = toastAction
                 setMessage('')
-                setToastUndo(null)
+                setToastAction(null)
+                if (target.noteId) return go('notes/' + target.noteId)
                 try {
                   await undoReceipt(target)
                 } catch (e) {
@@ -1333,7 +1604,7 @@ function App() {
                 }
               }}
             >
-              撤回
+              {toastAction.noteId ? '打开笔记' : '撤回'}
             </button>
           )}
         </motion.div>
@@ -1344,8 +1615,14 @@ function App() {
     <AppContext.Provider
       value={{
         data,
+        saveHomeLayout,
         live,
         projects,
+        projectOrder,
+        savingOrder,
+        toggleProjectPin,
+        setProjectSort: (sort) => saveOrder(sortChange(projects, tasks, projectOrder, sort)),
+        moveProject: (visible, from, to) => saveOrder(moveProject(projects, projectOrder, visible, from, to)),
         tasks,
         pending,
         lookup,
@@ -1372,6 +1649,7 @@ function App() {
         setThreadWorkspaces,
         deleteThread,
         send,
+        sendNative,
         sending,
         activeChat,
         threadActivity,
@@ -1400,54 +1678,86 @@ function App() {
           const routeBlocked =
             (page === 'ext' && !routeMod) ||
             (routeMod && !(data.modules || []).some((m) => m.moduleId === routeMod.id))
+          const activeMedia = mediaKey && !routeBlocked ? { key: mediaKey, page, arg, subArg, route } : null
+          const audioRoutes = activeMedia ? [activeMedia] : []
+          if (retained && retained.key !== activeMedia?.key && (!locked || recording))
+            audioRoutes.push(retained)
           return (
-            <main
-              inert={locked || drawer}
-              key={page}
-              className={routeBlocked ? 'page-modules' : 'page-' + page}
-            >
-              {offline && (
-                <div className="warning">
-                  <AlertCircle size={15} /> 本机连接已中断，显示上次读取的内容。正在重试…
-                </div>
-              )}
-              <PageBoundary>
-                {STANDALONE_PAGES.has(page) ? (
-                  <StandaloneRouteHost
-                    key={route}
-                    page={page}
-                    arg={arg}
-                    meta={view.meta}
-                    refreshPermission={refreshPermission}
-                    onBack={() => navigation.back(entry)}
-                  />
-                ) : routeBlocked ? (
-                  <ModuleNotInstalledPage key={'gate-' + route} moduleId={routeMod?.id || arg || page} />
-                ) : (
-                  <Page
-                    key={
-                      page === 'chat'
-                        ? 'chat'
-                        : page === 'meetings'
-                          ? 'meetings/' + (arg || '')
-                          : page === 'people' || page === 'db' || page === 'notes'
-                            ? page
-                            : page === 'tasks'
-                              ? view.key
-                              : route
-                    }
-                    id={arg}
-                    memory={
-                      ['projects', 'project', 'tasks'].includes(page) ? view.memory : undefined
-                    }
-                    returnToList={returnToList}
-                    replaceTaskRoute={page === 'tasks' ? (next) => setEntry(navigation.replaceRoute(view, next)) : undefined}
-                    segmentId={subArg}
-                    route={arg}
-                  />
+            <>
+              <main
+                inert={locked || drawer}
+                key={page}
+                className={routeBlocked ? 'page-modules' : 'page-' + page}
+              >
+                {offline && (
+                  <div className="warning">
+                    <AlertCircle size={15} /> 本机连接已中断，显示上次读取的内容。正在重试…
+                  </div>
                 )}
-              </PageBoundary>
-            </main>
+                <PageBoundary>
+                  {STANDALONE_PAGES.has(page) ? (
+                    <StandaloneRouteHost
+                      key={route}
+                      page={page}
+                      arg={arg}
+                      meta={view.meta}
+                      refreshPermission={refreshPermission}
+                      onBack={() => navigation.back(entry)}
+                    />
+                  ) : routeBlocked ? (
+                    <ModuleNotInstalledPage key={'gate-' + route} moduleId={routeMod?.id || arg || page} />
+                  ) : activeMedia ? (
+                    <div className="media-anchor" ref={mediaAnchor} />
+                  ) : (
+                    <Page
+                      key={
+                        page === 'chat'
+                          ? 'chat'
+                          : page === 'meetings'
+                            ? 'meetings/' + (arg || '')
+                            : page === 'people' || page === 'db' || page === 'notes'
+                              ? page
+                              : page === 'tasks'
+                                ? view.key
+                                : route
+                      }
+                      id={arg}
+                      memory={['projects', 'project', 'tasks'].includes(page) ? view.memory : undefined}
+                      returnToList={returnToList}
+                      replaceTaskRoute={
+                        page === 'tasks' ? (next) => setEntry(navigation.replaceRoute(view, next)) : undefined
+                      }
+                      segmentId={subArg}
+                      route={arg}
+                    />
+                  )}
+                </PageBoundary>
+              </main>
+              {audioRoutes.map((item) => {
+                const mini = item !== activeMedia
+                const Current = nav[item.page][2]
+                const retain = () => setRetained((prev) => prev ?? item)
+                const release = () => setRetained((prev) => (prev?.key === item.key ? null : prev))
+                const minimize = () => {
+                  retain()
+                  go('today')
+                }
+                return (
+                  <MediaHost key={item.key} anchor={mediaAnchor} mini={mini}>
+                    <PageBoundary>
+                      <Current
+                        id={item.arg}
+                        segmentId={item.subArg}
+                        mini={mini ? item.route : null}
+                        retainRecording={retain}
+                        dismissMini={release}
+                        minimize={!retained || (!mini && retained.key === item.key) ? minimize : null}
+                      />
+                    </PageBoundary>
+                  </MediaHost>
+                )
+              })}
+            </>
           )
         })()}
         {searchOpen && (
@@ -1461,7 +1771,23 @@ function App() {
           <Dialogs dialog={dialog} close={() => setDialog(null)} />
         </PageBoundary>
         <ContextMenuHost menu={contextMenu} onClose={() => setContextMenu(null)} />
-        <FocusBar />
+        <FocusBar route={route} expandedId={expandedFocus} setExpandedId={setExpandedFocus} />
+        {quickRecording && !locked && <QuickRecording onClose={() => setQuickRecording(false)} />}
+        <MeetingReminder
+          blocked={
+            !!(
+              locked ||
+              quickRecording ||
+              drawer ||
+              dialog ||
+              searchOpen ||
+              retained ||
+              offline ||
+              mediaKey ||
+              !['today', 'tasks', 'meetings'].includes(page)
+            )
+          }
+        />
         {!searchOpen && feedback}
       </div>
     </AppContext.Provider>

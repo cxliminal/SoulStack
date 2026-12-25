@@ -1,0 +1,30 @@
+.note-proposal-preview {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.note-proposal-impact {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.note-proposal-preview pre {
+  max-height: min(30dvh, 240px);
+  overflow: auto;
+  white-space: pre-wrap;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.note-proposal-preview .link {
+  justify-self: start;
+  margin: 0;
+}
+.note-proposal-review textarea {
+  height: clamp(160px, 38dvh, 540px);
+  line-height: 1.6;
+}

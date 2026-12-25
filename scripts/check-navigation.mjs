@@ -86,6 +86,22 @@ try {
   assert.ok((await back.isDisabled()) && (await forward.isDisabled()))
   await port('tasks').click()
   await port('projects').click()
+  const mouseSide = (button) =>
+    page.evaluate((button) => {
+      for (const type of ['mousedown', 'mouseup', 'auxclick']) {
+        const event = new MouseEvent(type, { bubbles: true, cancelable: true, button })
+        if (document.body.dispatchEvent(event)) throw Error('未接管鼠标侧键 ' + type)
+      }
+    }, button)
+  await page.locator('.project-workspace').waitFor()
+  await mouseSide(3)
+  await page.waitForURL('**/#tasks')
+  await page.locator('.history-buttons button[aria-label="前进"]:enabled').waitFor()
+  await mouseSide(4)
+  await page.waitForURL('**/#projects')
+  await page.locator('.project-workspace').waitFor()
+  assert.ok(await forward.isDisabled())
+  await mouseSide(4)
   await back.click()
   await page.waitForURL('**/#tasks')
   await forward.click()

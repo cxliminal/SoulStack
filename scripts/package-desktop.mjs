@@ -43,6 +43,7 @@ const runtime = [
   'pg',
   'pg-cursor',
   'saxes',
+  'sherpa-onnx-node',
   'solarlunar',
   'yaml',
   'yauzl',
@@ -109,6 +110,7 @@ for (const dir of ['server', 'shared']) {
     recursive: true,
     filter: (file) => {
       if (lstatSync(file).isSymbolicLink()) throw Error('不复制源目录中的符号链接 ' + file)
+      if (basename(file) === '__pycache__' || file === join('server', 'video_encoder', 'tests')) return false
       return (
         !basename(file).startsWith('.') &&
         (lstatSync(file).isDirectory() || /\.(mjs|sql|sb|json|js|py)$/.test(file))
@@ -131,10 +133,6 @@ cpSync(web, join(target, 'dist'), {
 copy(process.execPath, join(target, 'bin/node'))
 chmodSync(join(target, 'bin/node'), 0o755)
 const notices = join(dirname(target), 'Notices')
-for (const file of ['LICENSE', 'THIRD_PARTY_NOTICES.md']) copy(file, join(notices, file))
-for (const name of ['lucide-react', '@fontsource-variable/bodoni-moda', '@fontsource-variable/space-grotesk']) {
-  copy(join('node_modules', name, 'LICENSE'), join(notices, basename(name) + '-LICENSE.txt'))
-}
 const nodeLicense = join(dirname(dirname(process.execPath)), 'LICENSE')
 if (existsSync(nodeLicense)) copy(nodeLicense, join(notices, 'Node-LICENSE.txt'))
 writeFileSync(

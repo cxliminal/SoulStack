@@ -199,7 +199,7 @@ function multipart(payload, items) {
 
 export function uploadFiles(route, payload, items, onProgress, onUploaded) {
   const form = multipart(payload, items)
-  const checkMessage = route === 'records' ? '请检查待办详情后重试。' : '请检查对话记录后重试。'
+  const checkMessage = route === 'focus/review' ? '请检查专注记录后重试。' : route === 'records' ? '请检查待办详情后重试。' : '请检查对话记录后重试。'
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     xhr.open('POST', '/api/' + route)
@@ -215,7 +215,7 @@ export function uploadFiles(route, payload, items, onProgress, onUploaded) {
     xhr.onerror = xhr.onabort = () => reject(new Error('上传中断，' + checkMessage))
     xhr.onload = () => {
       const valid =
-        route === 'records'
+        route === 'focus/review' ? xhr.response?.review?.version : route === 'records'
           ? xhr.response?.receipt?.id
           : route.startsWith('tasks/')
             ? xhr.response?.taskId
@@ -233,10 +233,10 @@ export function uploadFiles(route, payload, items, onProgress, onUploaded) {
   })
 }
 
-export function useFileDrop(recordDraft, saving, scope, localOnly = false) {
+export function useFileDrop(recordDraft, saving, scope, localOnly = false, allowWhileSending = false) {
   const chat = useStack()
   const a = recordDraft ?? chat.attachments
-  const sending = recordDraft ? saving : chat.sending
+  const sending = recordDraft ? saving : allowWhileSending ? false : chat.sending
   const [drag, setDrag] = useState(false)
   useEffect(() => {
     // A project, editor and preview can all be mounted. Only the top surface receives files.
@@ -289,10 +289,10 @@ export function useFileDrop(recordDraft, saving, scope, localOnly = false) {
   return { drag, paste }
 }
 
-export function AttachmentPicker({ draft, disabled }) {
+export function AttachmentPicker({ draft, disabled, allowWhileSending = false }) {
   const chat = useStack()
   const a = draft ?? chat.attachments
-  const sending = draft ? disabled : chat.sending
+  const sending = draft ? disabled : allowWhileSending ? false : chat.sending
   const trigger = useRef(null)
   const popup = useRef(null)
   const fileInput = useRef(null)
@@ -448,7 +448,7 @@ function FileRow({ item, prefix = '', draft, busy, owner, preview }) {
   )
 }
 
-function FileList({ items, draft, busy, owner }) {
+function FileList({ items, draft, busy, owner, children }) {
   const [current, setCurrent] = useState(null)
   const groups = new Map()
   for (const item of items) {
@@ -503,6 +503,7 @@ function FileList({ items, draft, busy, owner }) {
           row(files[0])
         ),
       )}
+      {children}
       {current && <Preview item={current} onClose={() => setCurrent(null)} />}
     </div>
   )
@@ -707,9 +708,8 @@ function Preview({ item, onClose }) {
 export function RecordAttachments({ kind, draft, saving, onSave }) {
   const scope = useRef(null)
   const { drag } = useFileDrop(draft, saving, scope)
-  const { items, added, removed, progress, reading } = draft
+  const { items, removed } = draft
   const owner = labels[kind]
-  const dirty = added.length > 0 || removed.length > 0
   return (
     <section
       ref={scope}
@@ -729,11 +729,26 @@ export function RecordAttachments({ kind, draft, saving, onSave }) {
         <AttachmentPicker draft={draft} disabled={saving} />
       </div>
       {drag && <div className="file-drop">松开鼠标添加到{owner}</div>}
-      <FileError draft={draft} />
       {onSave && !items.length && !removed.length && !draft.error && (
         <p className="meta">可拖入文件和文件夹，或粘贴图片。</p>
       )}
-      {items.length > 0 && <FileList items={items} owner={owner} draft={draft} busy={saving || reading} />}
+      <RecordFileList kind={kind} draft={draft} saving={saving} onSave={onSave} />
+    </section>
+  )
+}
+
+export function RecordFileList({ kind, draft, saving, onSave, children }) {
+  const { items, added, removed, progress, reading } = draft
+  const owner = labels[kind]
+  const dirty = added.length > 0 || removed.length > 0
+  return (
+    <>
+      <FileError draft={draft} />
+      {(items.length > 0 || React.Children.count(children) > 0) && (
+        <FileList items={items} owner={owner} draft={draft} busy={saving || reading}>
+          {children}
+        </FileList>
+      )}
       {saving && progress != null ? (
         <div className="meta" role="status">
           {progress === 100 ? '正在保存…' : '上传中 ' + progress + '%'}
@@ -764,11 +779,11 @@ export function RecordAttachments({ kind, draft, saving, onSave }) {
           </button>
         </div>
       )}
-    </section>
+    </>
   )
 }
 
-export function InlineRecordFiles({ record, saveFiles }) {
+export function useInlineRecordFiles(record, saveFiles) {
   const { write } = useStack()
   const draft = useRecordAttachmentDraft(record.attachments)
   const [saving, setSaving] = useState(false)
@@ -788,7 +803,12 @@ export function InlineRecordFiles({ record, saveFiles }) {
       draft.setProgress(null)
     }
   }
-  return <RecordAttachments kind={record.kind} draft={draft} saving={saving} onSave={save} />
+  return { kind: record.kind, draft, saving, onSave: save }
+}
+
+export function InlineRecordFiles({ record, saveFiles }) {
+  const files = useInlineRecordFiles(record, saveFiles)
+  return <RecordAttachments {...files} />
 }
 
 export function ProjectFiles({ project }) {

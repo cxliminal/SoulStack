@@ -1,6 +1,6 @@
 import { DateTime } from 'luxon'
 import { parseSearch, normalizeSearch } from '../shared/search.mjs'
-import { delayDays, taskStatus } from '../shared/task-status.mjs'
+import { delayDays, taskDelayDate, taskStatus } from '../shared/task-status.mjs'
 import { zone } from './db.mjs'
 import { queryDates, dayFilter } from './task-query-dates.mjs'
 
@@ -43,6 +43,7 @@ function reminderKinds(text, namedProject) {
 // A plan date is already a calendar day, while completion and cancellation
 // times are stored as UTC instants and must be converted to Beijing days.
 function datesOf(task, field) {
+  if (field === 'delayDate') return [taskDelayDate(task)]
   if (field === 'completedAt' || field === 'cancelledAt') {
     const stamp = task[field]
     return stamp ? [DateTime.fromISO(stamp, { zone }).toISODate()] : []
@@ -80,11 +81,13 @@ export function queryTasks(candidates, raw, now, holidays, ranked) {
   const whichDay = dayFilter(scope, holidays)
   if (!range) return null
   const today = now.toISODate()
-  const overdue = /延误|逾期|过期|超期|延期完成/.test(scope)
+  const pastDue = /过(?:了)?截止|截止(?:日期|日|时间)?(?:已过|逾期|过期)/.test(scope)
+  const pastPlan = /过(?:了)?计划日|计划日(?:期)?已过/.test(scope)
+  const overdue = pastDue || pastPlan || /延误|逾期|过期|超期|延期完成/.test(scope)
   const notStarted = /未开始|还没开始|没有开始|未启动/.test(scope)
   const inProgress = /进行中|正在做|正在进行/.test(scope)
   const progress = notStarted ? 'notStarted' : inProgress ? 'inProgress' : null
-  if ((notStarted && inProgress) || (progress && overdue)) return null
+  if ((notStarted && inProgress) || (progress && overdue && /或|以及|和|、/.test(scope))) return null
   const undated = /无日期|没有日期|没设日期|未安排日期|没有安排日期/.test(text)
   const priority = text.match(/([高中低])优先级/)?.[1]
   const unfinished =
@@ -102,22 +105,18 @@ export function queryTasks(candidates, raw, now, holidays, ranked) {
       : !unfinished && !overdue && /全部|所有/.test(text)
         ? 'all'
         : 'active'
-  const field = completed
-    ? 'completedAt'
-    : cancelled
-      ? 'cancelledAt'
-      : /截止|到期/.test(text) || overdue
-        ? 'dueDate'
-        : /提醒/.test(text)
-          ? 'remindAt'
-          : /计划日|计划在|计划做/.test(text)
-            ? 'planDate'
-            : null
+  let field = null
+  if (completed) field = 'completedAt'
+  else if (cancelled) field = 'cancelledAt'
+  else if (/截止|到期/.test(scope)) field = 'dueDate'
+  else if (!overdue && /提醒/.test(text)) field = 'remindAt'
+  else if (/计划日|计划在|计划做/.test(scope)) field = 'planDate'
+  else if (overdue) field = 'delayDate'
   const carry =
     status === 'active' &&
     range.from === today &&
     range.through === today &&
-    (!field || (overdue && !/截止|到期/.test(scope)))
+    (!field || field === 'delayDate' || pastDue || pastPlan)
   const byReminder = field === 'remindAt'
   if (!byReminder && (/里程碑/.test(text) || (!projects.length && /项目/.test(text)))) return null
   const kinds = byReminder ? reminderKinds(scope, projects.length > 0) : ['task']
@@ -156,7 +155,9 @@ export function queryTasks(candidates, raw, now, holidays, ranked) {
       continue
     if (undated && (task.planDate || task.dueDate || task.remindAt)) continue
     if (overdue && !delayDays(task, today)) continue
-    if (progress && taskStatus(task, today) !== progress) continue
+    if (pastDue && (!task.dueDate || task.dueDate >= today)) continue
+    if (pastPlan && (!task.planDate || task.planDate >= today)) continue
+    if (progress && taskStatus(task, overdue ? undefined : today) !== progress) continue
     // A reminder can occur on a different day from the task. Count individual
     // notifications while returning each matching task just once.
     if (byReminder) {
@@ -169,11 +170,10 @@ export function queryTasks(candidates, raw, now, holidays, ranked) {
       matches.push({ task, date: matchingReminders[0].time, matchingReminders })
       continue
     }
-    if (field && !task[field] && status !== 'completed' && status !== 'cancelled') continue
     const dates = datesOf(task, field)
       .filter((d) => d && (!whichDay || whichDay.test(d)))
       .sort()
-    if (whichDay && !dates.length) continue
+    if (!dates.length && (whichDay || (field && !completed && !cancelled))) continue
     const scheduled = dates.find(inRange)
     const carried =
       carry && [task.planDate, task.dueDate].some((d) => d && d < today && (!whichDay || whichDay.test(d)))

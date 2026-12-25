@@ -44,7 +44,7 @@ async function startMockHttpServer() {
     }
     if (req.url.startsWith('/open-apis/auth/v3/tenant_access_token/internal')) {
       res.writeHead(200, { 'Content-Type': 'application/json' })
-      return res.end(JSON.stringify({ code: 0, tenant_access_token: 'mock', expire: 7200 }))
+      return res.end(JSON.stringify({ code: 0, tenant_access_token: 'feishu_tok_456', expire: 7200 }))
     }
     if (req.url.startsWith('/open-apis/im/v1/messages') || req.url.startsWith('/feishu-hook')) {
       res.writeHead(200, { 'Content-Type': 'application/json' })

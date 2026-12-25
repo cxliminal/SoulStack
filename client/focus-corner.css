@@ -1,0 +1,217 @@
+/* A single draggable surface. No full-window hit area or scroll lock. */
+.focus-corner {
+  --fc-base: rgb(241 249 255 / 78%);
+  --fc-color: var(--lens-blue);
+  position: fixed;
+  z-index: 90;
+  box-sizing: border-box;
+  width: min(190px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: 6px;
+  border-radius: 30px;
+  border: var(--rim);
+  color: var(--lens-ink);
+  background: var(--wet-wash), var(--fc-base);
+  box-shadow:
+    var(--wet-edge),
+    0 5px 16px -9px #001f4040;
+  -webkit-backdrop-filter: var(--glass);
+  backdrop-filter: var(--glass);
+  -webkit-user-select: none;
+  user-select: none;
+  display: flex;
+  flex-direction: column;
+}
+html[data-tone='dark'] .focus-corner {
+  --fc-base: rgb(10 31 60 / 84%);
+}
+.focus-corner[data-expanded='true'] {
+  width: min(320px, calc(100vw - 24px));
+  border-radius: 26px;
+}
+.focus-corner[data-dragging='true'] {
+  box-shadow:
+    var(--wet-edge),
+    0 10px 24px -6px #001f4052;
+}
+.focus-corner[data-break='true'] {
+  --fc-color: #08664f;
+}
+html[data-tone='dark'] .focus-corner[data-break='true'] {
+  --fc-color: #86f5ca;
+}
+.focus-corner[data-paused='true'] {
+  --fc-color: var(--lens-muted);
+}
+.focus-corner[data-long='true'][data-expanded='false'] {
+  width: min(228px, calc(100vw - 24px));
+}
+.fc-strip,
+.fc-handle,
+.fc-actions {
+  display: flex;
+  align-items: center;
+}
+.fc-strip {
+  flex: none;
+  gap: 3px;
+  min-height: 44px;
+}
+.fc-handle {
+  flex: 1;
+  min-width: 0;
+  gap: 4px;
+  border-radius: 24px;
+  min-height: 44px;
+  padding-inline-start: 2px;
+  cursor: grab;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+.fc-handle:active {
+  cursor: grabbing;
+}
+.fc-handle:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.fc-handle > svg {
+  opacity: 0.55;
+  flex: none;
+}
+.fc-time {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.fc-time strong {
+  font-size: 20px;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+.fc-time span {
+  font-size: 11px;
+  line-height: 1.2;
+  font-weight: 550;
+  color: var(--fc-color);
+  white-space: nowrap;
+}
+.focus-corner[data-expanded='true'] .fc-time {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.focus-corner[data-expanded='true'] .fc-time span {
+  font-size: 13px;
+}
+body .focus-corner .fc-strip button {
+  display: grid;
+  position: relative;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  min-height: 34px;
+  height: 34px;
+  padding: 0;
+  background: transparent;
+  border-radius: 50%;
+  color: var(--lens-ink);
+  border: 0;
+}
+body .focus-corner .fc-strip .fc-control {
+  width: 40px;
+  height: 40px;
+  background: var(--white-drop);
+  color: var(--fc-color);
+}
+body .focus-corner .fc-strip button:hover {
+  background: color-mix(in srgb, var(--fc-color) 13%, var(--white-drop));
+}
+body .focus-corner[data-awaiting='true'] .fc-strip .fc-control {
+  background: var(--accent);
+  color: white;
+}
+.fc-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
+.fc-details {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 12px;
+  margin: 4px 4px 0;
+  padding: 12px 4px 8px;
+  border-top: 1px solid var(--lens-line);
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.fc-target {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.fc-target strong {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  font-size: 15px;
+}
+.fc-target span,
+.fc-confirm p {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--lens-muted);
+}
+.fc-actions {
+  gap: 8px;
+  justify-content: space-between;
+}
+.fc-confirm p {
+  margin: 0 0 12px;
+}
+body .focus-corner .fc-actions button {
+  padding-inline: 12px;
+  font-size: 13px;
+}
+body .focus-corner .fm-compact {
+  padding-inline: 10px 6px;
+  color: inherit;
+  --fm-soft: var(--white-drop);
+}
+body .focus-corner .fc-actions button.link,
+body .focus-corner .fc-details p.meta {
+  color: var(--lens-muted);
+}
+body .focus-corner .fc-details button.outline {
+  color: var(--lens-ink);
+  background: var(--white-drop);
+}
+@media (pointer: coarse) {
+  .fc-strip,
+  .fc-handle {
+    min-height: 46px;
+  }
+  .focus-corner {
+    width: min(204px, calc(100vw - 24px));
+  }
+  body .focus-corner .fc-strip .fc-more {
+    width: 40px;
+    height: 40px;
+  }
+}
+@media print {
+  .focus-corner {
+    display: none;
+  }
+}

@@ -68,6 +68,11 @@ extension Desktop: WKNavigationDelegate, WKUIDelegate {
         decisionHandler(.allow)
     }
 
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        meetingAudio.stop()
+        voiceSnapshot.cancel()
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         if !loaded && workspace.isWorkspace(webView.url) { didLoad() }
     }
@@ -114,8 +119,14 @@ extension Desktop: WKNavigationDelegate, WKUIDelegate {
         initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
         decisionHandler: @escaping (WKPermissionDecision) -> Void
     ) {
-        let canPrompt = type == .microphone && frame.isMainFrame && local(origin) && local(frame.securityOrigin)
+        #if DESKTOP_TEST
+        decisionHandler(.deny)
+        #else
+        let voicePage = webView.url?.fragment?.split(separator: "/").first == "voice"
+        let requested = type == .microphone || (type == .camera && voicePage && webView === web)
+        let canPrompt = requested && frame.isMainFrame && local(origin) && local(frame.securityOrigin)
         decisionHandler(canPrompt ? .prompt : .deny)
+        #endif
     }
 
     private func alert(_ text: String) -> NSAlert {
@@ -173,11 +184,70 @@ extension Desktop: WKScriptMessageHandlerWithReply {
         _ controller: WKUserContentController, didReceive message: WKScriptMessage,
         replyHandler: @escaping (Any?, String?) -> Void
     ) {
-        guard message.name == "printSoulNote", message.frameInfo.isMainFrame,
+        if message.name == "soulLocation", message.frameInfo.isMainFrame,
+            local(message.frameInfo.securityOrigin), let browser = message.webView, browser === web,
+            workspace.isWorkspace(browser.url) {
+            guard let body = message.body as? [String: String], body["action"] == "request" else {
+                replyHandler(nil, "无效的定位请求。")
+                return
+            }
+            locationBridge.request(replyHandler: replyHandler)
+            return
+        }
+        if message.name == "soulVoiceFrame", message.frameInfo.isMainFrame, local(message.frameInfo.securityOrigin),
+            let browser = message.webView, browser === web, workspace.isWorkspace(browser.url),
+            let body = message.body as? [String: String], let id = body["id"], UUID(uuidString: id) != nil {
+            if body["action"] == "cancel" {
+                voiceSnapshot.cancel(id)
+                replyHandler(true, nil)
+            } else if loaded, window.isVisible, !window.isMiniaturized,
+                      browser.url?.fragment?.split(separator: "/").first == "voice" {
+                if body["action"] == "frame" {
+                    replyHandler(voiceSnapshot.frame(id), nil)
+                } else if window.attachedSheet == nil, let action = body["action"], ["capture", "preview"].contains(action) {
+                    voiceSnapshot.begin(id, preview: action == "preview", replyHandler: replyHandler)
+                } else { replyHandler(nil, "当前无法选择窗口。") }
+            } else { replyHandler(nil, "请从语音对话页选择窗口。") }
+            return
+        }
+        if message.name == "soulMeetingAudio", message.frameInfo.isMainFrame,
+            local(message.frameInfo.securityOrigin), let browser = message.webView, browser === web,
+            workspace.isWorkspace(browser.url), let body = message.body as? [String: String],
+            let id = body["id"], UUID(uuidString: id) != nil {
+            if body["action"] == "stop" {
+                meetingAudio.stop(id)
+                replyHandler(true, nil)
+            } else if body["action"] == "pause" || body["action"] == "resume" {
+                do {
+                    try meetingAudio.setPaused(body["action"] == "pause", id: id)
+                    replyHandler(true, nil)
+                } catch { replyHandler(nil, error.localizedDescription) }
+            } else if body["action"] == "start", loaded, window.attachedSheet == nil,
+                      browser.url?.fragment?.hasPrefix("meetings/") == true {
+                do {
+                    try meetingAudio.start(id, in: browser)
+                    replyHandler(true, nil)
+                } catch { replyHandler(nil, error.localizedDescription) }
+            } else { replyHandler(nil, "请从已授权的会议录音页开始。") }
+            return
+        }
+        guard message.frameInfo.isMainFrame,
             local(message.frameInfo.securityOrigin), let browser = message.webView,
             workspace.isWorkspace(browser.url), window.attachedSheet == nil
         else {
-            replyHandler(nil, "当前窗口无法打印。")
+            replyHandler(nil, "当前窗口无法执行此操作。")
+            return
+        }
+        if message.name == "enterSoulFullscreen" || message.name == "exitSoulFullscreen" {
+            guard loaded, browser === web, requestWindowFullscreen(message.name == "enterSoulFullscreen") else {
+                replyHandler(nil, "请等窗口切换完成后再试。")
+                return
+            }
+            replyHandler(true, nil)
+            return
+        }
+        guard message.name == "printSoulNote" else {
+            replyHandler(nil, "未知窗口操作。")
             return
         }
         let settings = NSPrintInfo.shared.copy() as! NSPrintInfo

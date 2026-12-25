@@ -260,7 +260,7 @@ export function WorkspaceDialog({ threadId = null, onClose, embedded = false }) 
                 ))}
               </div>
             ) : (
-              <p className="hint">还没有登记任何本地目录，先在下方添加一个文件夹（如 ~/Documents/Research）。</p>
+              <p className="hint">还没有登记任何本地目录，先在下方添加一个文件夹（如 ~/XiLin）。</p>
             )}
           </section>
         )}
@@ -335,7 +335,7 @@ export function WorkspaceDialog({ threadId = null, onClose, embedded = false }) 
                 aria-label="文件夹路径"
                 value={pathInput}
                 disabled={busy}
-                placeholder="例如：~/Documents/Research 或 ~/Documents/资料库"
+                placeholder="例如：~/XiLin 或 /Users/admin/Documents/资料库"
                 onChange={(e) => setPathInput(e.target.value)}
               />
               <button

@@ -1,3 +1,23 @@
+.focus-behavior {
+  display: grid;
+  gap: 6px;
+}
+.focus-behavior-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+}
+.focus-behavior-row .tabs.segmented {
+  width: auto;
+  margin: 0;
+}
+.focus-behavior-row .tabs.segmented button {
+  padding-inline: 16px;
+  gap: 5px;
+}
 .focus-overlay {
   position: fixed;
   inset: 0;

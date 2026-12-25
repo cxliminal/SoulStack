@@ -774,8 +774,13 @@ export function NotesDialog({ dialog: d, catalog, note, index, close, submit, bu
               后可在大纲或预览里勾选或转为待办。
             </p>
             <p>
-              在「模板」文件夹创建笔记，新建时即可选用。模板支持 <code>{{ date }}</code>、
-              <code>{{ time }}</code> 和 <code>{{ title }}</code>。
+              在「模板」文件夹创建笔记，新建时即可选用。模板支持 <code>{'{{date}}'}</code>、
+              <code>{'{{time}}'}</code> 和 <code>{'{{title}}'}</code>。
+            </p>
+            <strong>全屏与专注写作</strong>
+            <p>
+              「应用内全屏」隐藏 SoulStack 导航，「窗口全屏」让整个窗口占满屏幕，两项可以同时使用。
+              「专注写作」只保留正文，按 Esc 或把鼠标移到右上角即可退出，原来的布局会恢复。
             </p>
             <strong>快捷键</strong>
             <p>

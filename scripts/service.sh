@@ -41,11 +41,9 @@ require_free_port() {
 write_agent() {
   # JSON → plist handles XML metacharacters. The shell command is constant,
   # and the absolute Node executable is passed as a separate argument.
-  local pg_bin
-  pg_bin="$(/bin/bash scripts/db.sh --print-bin)"
-  node - "$label" "$project" "$data" "$pg_bin" <<'NODE' | /usr/bin/plutil -convert xml1 -o "$1" -
+  node - "$label" "$project" "$data" <<'NODE' | /usr/bin/plutil -convert xml1 -o "$1" -
 const {dirname} = require('node:path')
-const [Label, WorkingDirectory, SOUL_HOME, SOULSTACK_PG_BIN] = process.argv.slice(2)
+const [Label, WorkingDirectory, SOUL_HOME] = process.argv.slice(2)
 const HOME = process.env.HOME
 const PATH = [dirname(process.execPath), HOME+'/.local/bin', '/opt/homebrew/bin',
   '/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin'].join(':')
@@ -53,7 +51,7 @@ console.log(JSON.stringify({
   Label, WorkingDirectory,
   ProgramArguments: ['/bin/bash', '-c', '/bin/bash scripts/db.sh && exec "$1" server/index.mjs',
     'soul-stack', process.execPath],
-  EnvironmentVariables: {HOME, PATH, SOUL_HOME, SOULSTACK_PG_BIN},
+  EnvironmentVariables: {HOME, PATH, SOUL_HOME},
   RunAtLoad: true, KeepAlive: true, ThrottleInterval: 10, ExitTimeOut: 20,
   AbandonProcessGroup: true, Umask: 0o077,
   StandardOutPath: SOUL_HOME+'/logs/server.log',

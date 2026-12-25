@@ -1,11 +1,22 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { CalendarPlus, FileUp, NotebookPen, Plus } from 'lucide-react'
+import {
+  CalendarPlus,
+  FileUp,
+  Maximize,
+  Minimize,
+  NotebookPen,
+  Plus,
+  PanelTopOpen,
+  PanelTopClose,
+  Feather,
+} from 'lucide-react'
 import { api, go, useStack } from './common'
 import { noteIndex, linkCandidates, targetPath, titleOf } from '../shared/note-links.mjs'
 import { noteSections } from '../shared/note-document.mjs'
 import { useDesktopNote, useDesktopWarning } from './desktop'
 import { NoteSession } from './note-session.mjs'
-import { LibrarySidebar, noteTags } from './notes-library'
+import { LibrarySidebar, Tool, noteTags } from './notes-library'
+import { useNoteFullscreen } from './note-fullscreen'
 import { NotesDialog } from './notes-dialogs'
 import { NotesDesk } from './notes-desk'
 import { assetURL, isEmbeddable } from './notes-preview'
@@ -17,6 +28,46 @@ import { WorkbenchDialog, extraDialog } from './note-actions'
 import { copyRich, printNote } from './note-writing-export.mjs'
 import './notes.css'
 import './note-workbench.css'
+
+function NoteScreenButtons({ screen, library = false }) {
+  const { appFull, windowFull, canWrite, toggleApp, toggleWindow, toggleZen } = screen
+  const appLabel = appFull ? '退出应用内全屏' : '应用内全屏'
+  const windowLabel = windowFull ? '退出窗口全屏' : '窗口全屏'
+  return (
+    <div
+      className="nt-screen-buttons nt-row"
+      role="group"
+      aria-label="笔记显示模式"
+      onMouseDown={(event) => event.preventDefault()}
+    >
+      <Tool
+        icon={appFull ? PanelTopOpen : PanelTopClose}
+        active={appFull}
+        aria-pressed={appFull}
+        label={appLabel}
+        title={appFull ? '显示 SoulStack 导航' : '应用内全屏 · 隐藏 SoulStack 导航'}
+        onClick={toggleApp}
+      >
+        <span>{appLabel}</span>
+      </Tool>
+      <Tool
+        icon={windowFull ? Minimize : Maximize}
+        active={windowFull}
+        aria-pressed={windowFull}
+        label={windowLabel}
+        title={windowFull ? '退出电脑窗口全屏' : '电脑窗口全屏 · 在整个屏幕显示 SoulStack'}
+        onClick={toggleWindow}
+      >
+        <span>{windowLabel}</span>
+      </Tool>
+      {!library && canWrite && (
+        <Tool icon={Feather} label="专注写作" title="专注写作 · 只保留当前笔记正文" onClick={toggleZen}>
+          <span>专注写作</span>
+        </Tool>
+      )}
+    </div>
+  )
+}
 
 const nothing = () => null
 const subscribe = () => () => {}
@@ -240,7 +291,6 @@ export function NotesPage({ id, segmentId }) {
   const [mobileList, setMobileList] = useState(!id)
   const [selected, select] = useState(() => id || lastId())
   const [fresh, setFresh] = useState(null)
-  const [zen, setZen] = useState(false)
   const [undo, setUndo] = useState(null)
   const [dialog, show] = useState(null)
   const [busy, setBusy] = useState(false),
@@ -275,13 +325,13 @@ export function NotesPage({ id, segmentId }) {
     fresh,
   )
   const note = state?.note
+  const screen = useNoteFullscreen({
+    canWrite: !!note && !note.deletedAt && !pageError,
+    toast,
+  })
+  const { zen, appFull, toggleZen } = screen
   const tabs = useNoteTabs({ active, catalog, index, fresh, open, action })
-  const secondary = usePage(
-    zen ? null : tabs.split,
-    index?.byId.get(tabs.split)?.version,
-    catalog?.epoch,
-    afterWrite,
-  )
+  const secondary = usePage(tabs.split, index?.byId.get(tabs.split)?.version, catalog?.epoch, afterWrite)
   useDesktopNote(Boolean(catalog) && !busy && !dialog, () => action('quick'))
   useDesktopWarning(() => {
     if (busy) return '笔记操作还未完成。'
@@ -513,10 +563,7 @@ export function NotesPage({ id, segmentId }) {
         requestId: crypto.randomUUID(),
       })
     }
-    if (kind === 'zen') {
-      setZen((x) => !x)
-      return
-    }
+    if (kind === 'zen') return toggleZen()
     if (kind === 'access' && note.pending) {
       if (state.saving || state.dirty) return toast('请等待保存完成')
       if (!catalog.allowNew || !catalog.agentEnabled) return toast('新笔记默认私密，保存后可单独授权。')
@@ -835,9 +882,10 @@ export function NotesPage({ id, segmentId }) {
     <div
       className={
         'nt-shell' +
+        (appFull || zen ? ' nt-immersive' : '') +
         (zen ? ' nt-zen' : '') +
         (sidebar ? '' : ' nt-hide-list') +
-        (mobileList ? ' nt-mobile-library' : '')
+        (mobileList && !zen ? ' nt-mobile-library' : '')
       }
       aria-busy={busy}
     >
@@ -846,7 +894,17 @@ export function NotesPage({ id, segmentId }) {
           笔记库连接中断，点击重试
         </button>
       )}
+      {zen && (
+        <Tool
+          className="nt-tool nt-exit-zen"
+          icon={Minimize}
+          label="退出专注写作"
+          title="退出专注写作（Esc）"
+          onClick={toggleZen}
+        />
+      )}
       <LibrarySidebar
+        screenControls={<NoteScreenButtons screen={screen} library />}
         key={catalog.epoch}
         {...{
           treeFolder,
@@ -868,7 +926,9 @@ export function NotesPage({ id, segmentId }) {
         }}
       />
       <div className="nt-main-stack">
-        <TabBar {...{ tabs, index, open, action }} />
+        <TabBar {...{ tabs, index, open, action }}>
+          <NoteScreenButtons screen={screen} />
+        </TabBar>
         {undo && (
           <div className="nt-row nt-undo">
             已整理 {undo.entries.length} 篇笔记<button onClick={() => action('undo')}>撤销整理</button>

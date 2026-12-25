@@ -17,19 +17,20 @@ cp native/desktop/Info.plist "$contents/Info.plist"
 plutil -replace CFBundleShortVersionString -string "$(node -p "require('./package.json').version")" "$contents/Info.plist"
 plutil -lint "$contents/Info.plist"
 cp docs/mac-app.md "$resources/SoulStack.txt"
-xcrun swift native/desktop/Tools/Icon.swift "$stage/SoulStack.iconset"
-iconutil -c icns "$stage/SoulStack.iconset" -o "$resources/SoulStack.icns"
 xcrun swiftc -O -parse-as-library -target "$(uname -m)-apple-macosx14.5" -framework WebKit -framework AppKit \
   native/DesktopLinks.swift native/desktop/*.swift -o "$contents/MacOS/SoulStack"
 
 # Compile private copies of the helpers, allowing a running menu to keep
 # its original binary and any unsaved quick capture.
-mkdir -p "$stage/native"
+mkdir -p "$stage/native/desktop/Tools"
+cp native/desktop/Tools/Icon.swift "$stage/native/desktop/Tools/"
 cp native/*.swift native/*.plist native/build*.sh native/build-sounds.mjs "$stage/native/"
 cp -R shared "$stage/shared"
 for helper in build build-menubar build-voice-asr build-extract; do
   bash "$stage/native/$helper.sh"
 done
+# Generate the icon once for the main app and the independently signed notifier.
+cp "$stage/native/build/Soul Stack.app/Contents/Resources/SoulStack.icns" "$resources/SoulStack.icns"
 node_modules/.bin/vite build --outDir "$stage/web" >"$stage/vite.log" 2>&1 || { tail -20 "$stage/vite.log"; exit 1; }
 node scripts/package-desktop.mjs "$resources/runtime" "$stage/web" "$stage/native/build"
 chmod -R go+rX "$app"

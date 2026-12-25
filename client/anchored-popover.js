@@ -73,7 +73,10 @@ export function useAnchoredPopover({
     viewport?.addEventListener('resize', position, options)
     viewport?.addEventListener('scroll', position, options)
     if (node.showPopover) node.showPopover()
-    else {
+    // Manual popovers need the same outside-press behavior as the fallback
+    // path. Keeping this listener for manual mode also prevents a browser's
+    // auto-popover light-dismiss from racing a React option click.
+    if (!node.showPopover || node.getAttribute('popover') === 'manual') {
       document.addEventListener(
         'pointerdown',
         (event) => {

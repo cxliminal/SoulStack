@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDisplayName</key>
+  <string>SoulStack</string>
+  <key>CFBundleIdentifier</key>
+  <string>local.soulstack.mobile</string>
+  <key>CFBundleShortVersionString</key>
+  <string>0.1.0</string>
+  <key>CFBundleVersion</key>
+  <string>1</string>
+  <key>UILaunchScreen</key>
+  <dict>
+    <key>UIColorName</key>
+    <string>LaunchBackground</string>
+  </dict>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>SoulStack 需要访问你私有网络中的工作区。</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>SoulStack 用于语音速记和会议录音。</string>
+  <key>NSPhotoLibraryUsageDescription</key>
+  <string>SoulStack 用于附加你选择的图片。</string>
+  <key>NSCameraUsageDescription</key>
+  <string>SoulStack 用于扫描配对二维码和附加照片。</string>
+  <key>NSAppTransportSecurity</key>
+  <dict>
+    <key>NSAllowsLocalNetworking</key>
+    <true/>
+  </dict>
+</dict>
+</plist>

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { notePath } from '../shared/note-links.mjs'
 
 // The CLI still gets the strict item schema. Parse the envelope first, then
 // validate each item against that exact schema before accepting any changes.
@@ -77,9 +78,34 @@ const referenceKinds = {
   recommenderId: 'person',
 }
 
-function normalize(action, { text, fields, matches, extensions, batchProject }, prior) {
+function normalizeNote(action, noteWrite) {
+  requireValid(noteWrite?.op === action.op, '本轮未请求此笔记操作。')
+  const changes = {}
+  for (const { field, value } of action.changes) {
+    requireValid(!Object.hasOwn(changes, field), '笔记提案包含重复字段。')
+    if (field === 'path') {
+      changes.path = notePath(value)
+      requireValid(changes.path, '请使用有效的笔记库相对路径或标题。')
+    } else {
+      requireValid(
+        field === 'markdown' && value.trim() && value.isWellFormed() && !value.includes('\0'),
+        '笔记正文为空或格式无效。',
+      )
+      changes.markdown = value
+    }
+  }
+  requireValid(changes.markdown, '笔记提案缺少正文或原文来源。')
+  if (action.op === 'create')
+    requireValid(changes.path && action.targetId === null, '新建笔记必须指定路径且不能指向已有笔记。')
+  else
+    requireValid(Boolean(changes.path) !== Boolean(action.targetId), '请通过路径或编号指定唯一的追加目标。')
+  return { ...action, changes }
+}
+
+function normalize(action, { text, fields, matches, extensions, batchProject, noteWrite }, prior) {
   const { op, kind, targetId, evidence, dependsOn } = action
   requireValid(evidence.trim() && text.includes(evidence), '在本轮原文中找不到对应的操作依据。')
+  if (kind === 'note') return normalizeNote(action, noteWrite)
   if (op === 'install' || op === 'uninstall') requireValid(kind === 'extension', '只有扩展支持安装或卸载。')
   if (op === 'create') requireValid(targetId === null, '新建操作不能指向已有记录。')
   else requireValid(targetId && matches(kind, targetId), '找不到与操作类型匹配的目标记录。')

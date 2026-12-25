@@ -160,6 +160,7 @@ async function evaluateUndo(db, receipt) {
   if (receipt.revertedBy) return { undoable: false, undoReason: '该操作已撤回过。' }
   if (receipt.op === 'undo') return { undoable: false, undoReason: '撤回操作本身不可再次撤回；如需恢复请到回收站或重新编辑。' }
   if (receipt.actor === 'system') return { undoable: false, undoReason: '系统自动生成的重复期次或批量同步记录不支持单条撤回。' }
+  if (receipt.kind === 'note') return { undoable: false, undoReason: '请在笔记中查看历史版本或移到回收站。' }
   if (!Object.hasOwn(TABLES, receipt.kind)) return { undoable: false, undoReason: '该类型配置请直接在对应设置面板调整。' }
   if (!UNDOABLE_OPS.has(receipt.op)) {
     return {

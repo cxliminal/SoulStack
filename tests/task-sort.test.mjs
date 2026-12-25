@@ -76,23 +76,24 @@ test('智能排序先看延误，再看三个日期中的最早一天，同日�
     { id: 8, planDate: '2026-09-01', dueDate: tomorrow },
     { id: 9, dueDate: tomorrow },
   ]
-  assert.deepEqual(ids(tasks, preset('smart')), [6, 5, 8, 4, 3, 9, 2, 1, 7])
-  assert.deepEqual(ids(tasks, [rule('delayDays')]), [5, 1, 6, 2, 3, 4, 7, 8, 9])
+  assert.deepEqual(ids(tasks, preset('smart')), [8, 6, 5, 4, 3, 9, 2, 1, 7])
+  assert.deepEqual(ids(tasks, [rule('delayDays')]), [5, 1, 6, 8, 2, 3, 4, 7, 9])
   assert.deepEqual(ids(tasks, { finishedLast: true }), [2, 3, 4, 5, 6, 8, 9, 1, 7])
   assert.deepEqual(ids(tasks, [rule('nextDate', 'desc')]), [9, 3, 4, 5, 6, 8, 7, 1, 2])
 })
 
-test('五状态依据当天截止日动态计算，不以过计划日代替延误', () => {
+test('五状态依据当天计划日和截止日动态计算，延误排序保持稳定', () => {
   const tasks = [
     { id: 1, status: 'completed', dueDate: yesterday },
     { id: 2, status: 'cancelled' },
     { id: 3, status: 'active', inProgress: true, dueDate: yesterday },
     { id: 4, status: 'active', inProgress: true, dueDate: today },
     { id: 5, status: 'active', planDate: yesterday },
+    { id: 6, status: 'active' },
   ]
-  assert.deepEqual(ids(tasks, [rule('status')]), [5, 4, 3, 1, 2])
-  assert.deepEqual(ids(tasks, [rule('status')], { today: tomorrow }), [5, 3, 4, 1, 2])
-  assert.deepEqual(ids(tasks, [rule('status', 'desc')]), [2, 1, 3, 4, 5])
+  assert.deepEqual(ids(tasks, [rule('status')]), [6, 4, 3, 5, 1, 2])
+  assert.deepEqual(ids(tasks, [rule('status')], { today: tomorrow }), [6, 3, 4, 5, 1, 2])
+  assert.deepEqual(ids(tasks, [rule('status', 'desc')]), [2, 1, 3, 5, 4, 6])
 })
 
 test('标题和项目按中文名称、数字自然顺序比较；未关联与失效项目不参与反向排名', () => {

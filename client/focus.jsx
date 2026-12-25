@@ -1,4 +1,6 @@
-import { focusClock, roundInCycle } from '../shared/focus-clock.mjs'
+import { FocusHistory, completedFocus, focusDuration, totalFocusSeconds } from './focus-history'
+import { focusClock, focusLocksWorkspace, roundInCycle } from '../shared/focus-clock.mjs'
+import { FocusCorner } from './focus-corner'
 import { cancelTap, playSound } from './sounds.mjs'
 import { FullscreenButton } from './fullscreen'
 import React, { useEffect, useState } from 'react'
@@ -10,19 +12,17 @@ import {
   Square,
   SkipForward,
   Coffee,
-  CheckCircle2,
-  Sparkles,
   Lock,
+  PictureInPicture2,
   XCircle,
 } from 'lucide-react'
-import { Modal, Busy, api, useStack, go, formatDate } from './common'
-import { RecordAttachments, useRecordAttachmentDraft } from './attachments'
+import { Modal, Busy, api, useStack } from './common'
+import { FocusSettleModal } from './focus-review'
+export { FocusSettleModal }
 import {
-  focusDay,
   focusPresets,
   formatDuration,
   formatTimer,
-  reflectionTemplate,
 } from '../shared/learning.mjs'
 import './focus.css'
 import { FocusMusic } from './focus-music'
@@ -35,16 +35,18 @@ const phaseNames = {
 }
 
 export function FocusLauncherModal({ initial = {}, onClose, embedded = false }) {
-  const { data, live, refresh, toast, permission } = useStack()
-  const plans = live.filter((r) => r.kind === 'learningPlan' && ['active', 'paused'].includes(r.status))
+  const { data, live, projects, tasks, refresh, toast, permission } = useStack()
+  const plans = live.filter((r) => r.kind === 'learningPlan')
   const stages = live.filter((r) => r.kind === 'learningStage')
-  const openTasks = live.filter((r) => r.kind === 'task' && r.status === 'active')
-
   const [mode, setMode] = useState(initial.mode || 'pomodoro')
-  const [planId, setPlanId] = useState(initial.planId || '')
-  const [stageId, setStageId] = useState(initial.stageId || '')
+  const [focusMode, setFocusMode] = useState('relaxed')
   const [taskId, setTaskId] = useState(initial.taskId || '')
-  const [label, setLabel] = useState(initial.label || '')
+  // A task carries its own links. Only explicit project/plan launches should
+  // narrow the task picker or leave a scope behind when the task is cleared.
+  const [projectScope, setProject] = useState(initial.taskId ? '' : initial.projectId || '')
+  const [planScope, setPlan] = useState(initial.taskId ? '' : initial.planId || '')
+  const [stageScope, setStage] = useState(initial.taskId ? '' : initial.stageId || '')
+  const [label, setLabel] = useState(initial.taskId ? '' : initial.label || '')
   const [focusMinutes, setFocusMinutes] = useState(25)
   const [shortBreakMinutes, setShortBreakMinutes] = useState(5)
   const [longBreakMinutes, setLongBreakMinutes] = useState(15)
@@ -52,8 +54,24 @@ export function FocusLauncherModal({ initial = {}, onClose, embedded = false }) 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  const planStages = planId ? stages.filter((s) => s.planId === planId) : []
-  const selectableTasks = planId ? openTasks.filter((t) => t.learningPlanId === planId) : openTasks
+  const task = tasks.find((t) => t.id === taskId)
+  const project = projects.find((p) => p.id === (task ? task.projectId : projectScope))
+  const plan = plans.find((p) => p.id === (task ? task.learningPlanId : planScope))
+  const planStages = plan ? stages.filter((s) => s.planId === plan.id) : []
+  const stage = planStages.find((s) => s.id === (task ? task.learningStageId : stageScope))
+  const selectableTasks = tasks.filter(
+    (t) =>
+      t.id === taskId ||
+      (t.status === 'active' &&
+        (!projectScope || t.projectId === projectScope) &&
+        (!planScope || t.learningPlanId === planScope) &&
+        (!stageScope || t.learningStageId === stageScope)),
+  )
+  const source = task || stage || plan || project
+  const missing = taskId
+    ? !task
+    : (projectScope && !project) || (planScope && !plan) || (stageScope && !stage)
+  const fallback = source?.title || ''
 
   function pickPreset(preset) {
     setFocusMinutes(preset.focusMinutes)
@@ -65,6 +83,10 @@ export function FocusLauncherModal({ initial = {}, onClose, embedded = false }) 
   async function submit(e) {
     e.preventDefault()
     if (busy) return
+    if (missing) {
+      setError('关联对象已不可用，请重新选择或清除关联。')
+      return
+    }
     cancelTap()
     prepareAudio()
     setBusy(true)
@@ -72,10 +94,12 @@ export function FocusLauncherModal({ initial = {}, onClose, embedded = false }) 
     try {
       const started = await api('focus/start', {
         mode,
-        planId: planId || null,
-        stageId: stageId || null,
-        taskId: taskId || null,
-        label: label.trim(),
+        focusMode,
+        projectId: project?.id || null,
+        planId: plan?.id || null,
+        stageId: stage?.id || null,
+        taskId: task?.id || null,
+        label: label.trim() || fallback.slice(0, 200).replace(/[\uD800-\uDBFF]$/, ''),
         focusMinutes: Number(focusMinutes),
         shortBreakMinutes: Number(shortBreakMinutes),
         longBreakMinutes: Number(longBreakMinutes),
@@ -93,13 +117,12 @@ export function FocusLauncherModal({ initial = {}, onClose, embedded = false }) 
     }
   }
 
-  const recentFocus = (data.focus?.recent || []).slice(0, 8)
-  const totalFocusMins = recentFocus.reduce((s, r) => s + Math.round((r.elapsedSeconds || 0) / 60), 0)
+  const recentFocus = completedFocus(data.focus)
 
   return (
     <Modal
       title="深度专注"
-      subtitle="选好计时方式，也可以关联一项待办或学习计划。"
+      subtitle="可以直接计时，或关联待办、项目或学习计划。"
       embedded={embedded}
       card={false}
       onClose={() => !busy && onClose()}
@@ -199,40 +222,14 @@ export function FocusLauncherModal({ initial = {}, onClose, embedded = false }) 
 
             <div className="field-grid">
               <label>
-                关联学习计划
-                <select
-                  value={planId}
-                  onChange={(e) => {
-                    setPlanId(e.target.value)
-                    setStageId('')
-                    setTaskId('')
-                  }}
-                >
-                  <option value="">不限定计划</option>
-                  {plans.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.title}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {planStages.length > 0 && (
-                <label>
-                  关联阶段
-                  <select value={stageId} onChange={(e) => setStageId(e.target.value)}>
-                    <option value="">不限定阶段</option>
-                    {planStages.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.title}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              <label>
                 关联待办
                 <select value={taskId} onChange={(e) => setTaskId(e.target.value)}>
-                  <option value="">不限定待办</option>
+                  <option value="">不关联待办</option>
+                  {taskId && !task && (
+                    <option value={taskId} disabled>
+                      原待办已不可用
+                    </option>
+                  )}
                   {selectableTasks.map((t) => (
                     <option key={t.id} value={t.id}>
                       {t.title}
@@ -245,10 +242,116 @@ export function FocusLauncherModal({ initial = {}, onClose, embedded = false }) 
                 <input
                   value={label}
                   maxLength={200}
-                  placeholder="例如 精听 Unit 3"
+                  placeholder={fallback || '例如 整理本周提案'}
                   onChange={(e) => setLabel(e.target.value)}
                 />
               </label>
+              {!taskId && !planScope && (
+                <label>
+                  关联项目
+                  <select value={projectScope} onChange={(e) => setProject(e.target.value)}>
+                    <option value="">不关联项目</option>
+                    {projectScope && !project && (
+                      <option value={projectScope} disabled>
+                        原项目已不可用
+                      </option>
+                    )}
+                    {projects
+                      .filter((p) => p.status === 'active' || p.id === projectScope)
+                      .map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.title}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              )}
+              {!taskId && !projectScope && (
+                <label>
+                  关联学习计划
+                  <select
+                    value={planScope}
+                    onChange={(e) => {
+                      setPlan(e.target.value)
+                      setStage('')
+                    }}
+                  >
+                    <option value="">不关联学习计划</option>
+                    {planScope && !plan && (
+                      <option value={planScope} disabled>
+                        原计划已不可用
+                      </option>
+                    )}
+                    {plans
+                      .filter((p) => ['active', 'paused'].includes(p.status) || p.id === planScope)
+                      .map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.title}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              )}
+              {!taskId && (planStages.length > 0 || stageScope) && (
+                <label>
+                  关联阶段
+                  <select value={stageScope} onChange={(e) => setStage(e.target.value)}>
+                    <option value="">不限定阶段</option>
+                    {stageScope && !stage && (
+                      <option value={stageScope} disabled>
+                        原阶段已不可用
+                      </option>
+                    )}
+                    {planStages.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.title}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
+            {task && (
+              <p className="meta" role="status" style={{ overflowWrap: 'anywhere' }}>
+                复盘将自动关联此待办。
+                {project && '项目「' + project.title + '」'}
+                {plan && '学习计划「' + plan.title + '」'}
+                {stage && ' · ' + stage.title}
+              </p>
+            )}
+
+            <div className="focus-behavior">
+              <div className="focus-behavior-row">
+                <strong>专注模式</strong>
+                <div
+                  className="tabs segmented"
+                  role="group"
+                  aria-label="专注模式"
+                  aria-describedby="focus-hint"
+                >
+                  {[
+                    ['relaxed', '宽松', PictureInPicture2],
+                    ['strict', '严格', Lock],
+                  ].map(([value, name, Icon]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      className={focusMode === value ? 'chosen' : ''}
+                      aria-pressed={focusMode === value}
+                      onClick={() => setFocusMode(value)}
+                    >
+                      {focusMode === value && <LiquidSelection group="focus-behavior" />}
+                      <Icon size={15} aria-hidden="true" />
+                      {name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="meta" id="focus-hint" role="status">
+                {focusMode === 'relaxed'
+                  ? '小窗计时，可继续使用其他页面。拖动时间即可贴边。'
+                  : '全屏锁定 Soul Stack，并挂断语音通话，直到结束或取消专注。'}
+              </div>
             </div>
 
             <FocusMusic pomodoro={mode === 'pomodoro'} />
@@ -322,34 +425,24 @@ export function FocusLauncherModal({ initial = {}, onClose, embedded = false }) 
           <div className="soul-page-card">
             <div className="sp-section-head">
               <h3>最近专注</h3>
-              <span className="sp-pill purple">累计 {formatDuration(totalFocusMins)}</span>
+              <span className="sp-pill purple">累计 {focusDuration(totalFocusSeconds(recentFocus))}</span>
             </div>
             {recentFocus.length ? (
-              <div className="sp-info-list">
-                {recentFocus.map((s) => (
-                  <div key={s.id} className="sp-info-row">
-                    <div style={{ minWidth: 0 }}>
-                      <strong className="truncate">{s.label || '专注时段'}</strong>
-                      <div className="meta">
-                        {s.mode === 'pomodoro' ? `番茄钟 · ${s.completedRounds || 0} 轮` : '自由计时'} ·{' '}
-                        {formatDate(s.startedAt, true)}
-                      </div>
-                    </div>
-                    <span className="sp-pill ok">
-                      {formatDuration(Math.max(1, Math.round((s.elapsedSeconds || 0) / 60)))}
-                    </span>
-                  </div>
-                ))}
-              </div>
+              <FocusHistory sessions={recentFocus} searchable limit={8} disabled={busy} />
             ) : (
-              <p className="meta">还没有专注记录。结束计时后，可以在这里回顾最近 8 次专注。</p>
+              <p className="meta">还没有专注记录。结束计时后，可以在这里回看或补写复盘。</p>
             )}
           </div>
           <div className="soul-page-card">
             <div className="sp-section-head">
               <h3>专注期间</h3>
             </div>
-            <p className="meta">计时期间会锁定其他页面。结束或取消专注后即可离开，关联待办仍需手动勾选。</p>
+            <p className="meta">
+              {focusMode === 'relaxed'
+                ? '计时器默认在右下角。点「…」可调整音乐、结算或取消。双击时间可将小窗移回右下角。'
+                : '暂停和休息时也会保持全屏锁定。结束或取消专注后即可离开。'}
+              关联待办仍需手动勾选。
+            </p>
           </div>
         </aside>
       </div>
@@ -357,240 +450,22 @@ export function FocusLauncherModal({ initial = {}, onClose, embedded = false }) 
   )
 }
 
-export function FocusSettleModal({ session, onClose, embedded = false }) {
-  const { data, live, lookup, write, open, toast } = useStack()
-  const plans = live.filter((r) => r.kind === 'learningPlan')
-  const stages = live.filter((r) => r.kind === 'learningStage')
-  const minutes = Math.max(1, Math.round((session.elapsedSeconds || 0) / 60))
-  const linkedTask = session.taskId && lookup(session.taskId)
-  const linkedPlan = session.planId && lookup(session.planId)
-
-  const [planId, setPlanId] = useState(session.planId || plans[0]?.id || '')
-  const [stageId, setStageId] = useState(session.stageId || '')
-  const [title, setTitle] = useState(
-    session.label ||
-      (linkedTask
-        ? `专注学习：${linkedTask.title}`
-        : linkedPlan
-          ? `${linkedPlan.title} 专注记录`
-          : '本次专注学习'),
-  )
-  const [entryType, setEntryType] = useState('both')
-  const [evidenceText, setEvidenceText] = useState('')
-  const [evidenceUrl, setEvidenceUrl] = useState('')
-  const [reflection, setReflection] = useState('')
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
-  const files = useRecordAttachmentDraft([])
-
-  const planStages = planId ? stages.filter((s) => s.planId === planId) : []
-
-  async function saveEntry(e) {
-    e.preventDefault()
-    if (saving || files.reading) return
-    if (!planId) {
-      setError('请选择要归入的学习计划。')
-      return
-    }
-    setSaving(true)
-    setError('')
-    try {
-      await write(
-        { kind: 'learningEntry' },
-        'create',
-        {
-          planId,
-          stageId: stageId || null,
-          taskId: session.taskId || null,
-          focusSessionId: session.id,
-          title: title.trim() || '专注学习记录',
-          entryType,
-          studiedOn: focusDay(session) || data.today,
-          durationMinutes: minutes,
-          evidenceText: evidenceText.trim(),
-          evidenceUrl: evidenceUrl.trim(),
-          reflection: reflection.trim(),
-        },
-        undefined,
-        files,
-      )
-      toast('已保存本次专注的学习记录')
-      onClose()
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setSaving(false)
-      files.setProgress(null)
-    }
-  }
-
-  return (
-    <Modal
-      title="专注复盘"
-      subtitle="记下这次的进展、参考链接或心得。"
-      embedded={embedded}
-      onClose={() => !saving && onClose()}
-    >
-      <form className="editor" onSubmit={saveEntry}>
-        <div className="focus-settle-summary">
-          <div className="line">
-            <span className="focus-big">{formatDuration(minutes)}</span>
-            <span className="meta">
-              {session.mode === 'pomodoro' ? `番茄钟 · 已完成 ${session.completedRounds} 轮` : '自由计时'}
-            </span>
-          </div>
-          <p className="meta">
-            系统不会自动将关联待办标为已完成，请按实际完成情况自行勾选。
-            {linkedTask && linkedTask.status === 'active' && (
-              <>
-                {' '}
-                <button
-                  type="button"
-                  className="link"
-                  onClick={() => {
-                    onClose()
-                    open(linkedTask.id)
-                  }}
-                >
-                  打开待办「{linkedTask.title}」
-                </button>
-              </>
-            )}
-          </p>
-        </div>
-
-        {plans.length > 0 ? (
-          <>
-            <div className="field-grid">
-              <label>
-                归入学习计划
-                <select
-                  required
-                  value={planId}
-                  onChange={(e) => {
-                    setPlanId(e.target.value)
-                    setStageId('')
-                  }}
-                >
-                  <option value="">请选择学习计划</option>
-                  {plans.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.title}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {planStages.length > 0 && (
-                <label>
-                  关联阶段
-                  <select value={stageId} onChange={(e) => setStageId(e.target.value)}>
-                    <option value="">不限定阶段</option>
-                    {planStages.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.title}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              <label>
-                记录类型
-                <select value={entryType} onChange={(e) => setEntryType(e.target.value)}>
-                  <option value="both">证据与心得</option>
-                  <option value="evidence">进度证据</option>
-                  <option value="reflection">心得体会</option>
-                </select>
-              </label>
-              <label>
-                标题
-                <input required maxLength={500} value={title} onChange={(e) => setTitle(e.target.value)} />
-              </label>
-            </div>
-            <label>
-              进度证据（做了什么练习、读到哪一章、产出链接等）
-              <textarea
-                rows={2}
-                value={evidenceText}
-                placeholder="例如 完成第 3 章练习题 10 道，整理了核心笔记"
-                onChange={(e) => setEvidenceText(e.target.value)}
-              />
-            </label>
-            <label>
-              参考链接（选填）
-              <input
-                type="url"
-                placeholder="https://..."
-                value={evidenceUrl}
-                onChange={(e) => setEvidenceUrl(e.target.value)}
-              />
-            </label>
-            <div className="field-block">
-              <div className="line" style={{ marginBottom: 4 }}>
-                <label htmlFor="focus-reflection-input" style={{ margin: 0 }}>
-                  学习心得
-                </label>
-                <button
-                  type="button"
-                  className="link"
-                  onClick={() =>
-                    setReflection((prev) =>
-                      prev.trim() ? prev + '\n\n' + reflectionTemplate : reflectionTemplate,
-                    )
-                  }
-                >
-                  <Sparkles size={14} />
-                  插入复盘模板
-                </button>
-              </div>
-              <textarea
-                id="focus-reflection-input"
-                rows={3}
-                value={reflection}
-                placeholder="记录收获、卡点或下次改进…"
-                onChange={(e) => setReflection(e.target.value)}
-              />
-            </div>
-            <RecordAttachments kind="learningEntry" draft={files} saving={saving} />
-          </>
-        ) : (
-          <div className="notice">
-            当前还没有学习计划。本次专注时长已保存在本地，新建学习计划后可随时记录心得与证据。
-          </div>
-        )}
-
-        {error && (
-          <div role="alert" className="warning">
-            {error}
-          </div>
-        )}
-        <footer className="actions">
-          <button type="button" className="outline" disabled={saving} onClick={onClose}>
-            仅保留时长，暂不写记录
-          </button>
-          {plans.length > 0 && (
-            <button className="primary" disabled={saving || files.reading}>
-              {saving ? <Busy /> : <CheckCircle2 size={15} />}
-              保存为学习记录
-            </button>
-          )}
-        </footer>
-      </form>
-    </Modal>
-  )
-}
-
-export function FocusBar() {
+export function FocusBar({ route, expandedId, setExpandedId }) {
   const { data, lookup, refresh, edit, toast } = useStack()
   const session = data.focus?.active
+  const locked = focusLocksWorkspace(session)
   const [nowMs, setNowMs] = useState(Date.now)
   const [busy, setBusy] = useState(false)
   const [confirmCancel, setConfirmCancel] = useState(false)
+  const [settled, setSettled] = useState(null)
 
   useEffect(() => {
-    if (!session) {
-      setConfirmCancel(false)
-      return
-    }
+    setConfirmCancel(false)
+    if (session) setSettled(null)
+  }, [session?.id])
+
+  useEffect(() => {
+    if (!locked) return
     const prevOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     const previous = document.activeElement
@@ -600,7 +475,7 @@ export function FocusBar() {
       document.body.style.overflow = prevOverflow
       if (previous?.isConnected) previous.focus({ preventScroll: true })
     }
-  }, [Boolean(session)])
+  }, [locked])
 
   useEffect(() => {
     if (!session) return
@@ -614,7 +489,8 @@ export function FocusBar() {
     followSession(session)
   }, [session?.id, session?.version, session?.status, session?.phase, session?.phaseEndsAt])
 
-  if (!session) return null
+  if (!session)
+    return settled ? <FocusSettleModal session={settled} onClose={() => setSettled(null)} /> : null
 
   const isPomodoro = session.mode === 'pomodoro'
   const {
@@ -631,9 +507,11 @@ export function FocusBar() {
   const targetPlan = session.planId && lookup(session.planId)
   const targetStage = session.stageId && lookup(session.stageId)
   const targetTask = session.taskId && lookup(session.taskId)
-  const primaryTarget = targetTask?.title || targetPlan?.title || session.label || '专注学习'
+  const targetProject = session.projectId && lookup(session.projectId)
+  const primaryTarget = targetTask?.title || session.label || targetPlan?.title || targetProject?.title || '自由专注'
   const secondaryTarget = [
-    targetTask && targetPlan ? `学习计划：${targetPlan.title}` : null,
+    targetProject && targetProject.title !== primaryTarget ? '项目 · ' + targetProject.title : null,
+    targetPlan && targetPlan.title !== primaryTarget ? `学习计划：${targetPlan.title}` : null,
     targetStage ? `阶段：${targetStage.title}` : null,
     session.label && session.label !== primaryTarget ? session.label : null,
   ]
@@ -665,10 +543,12 @@ export function FocusBar() {
       playSound(cue, 'focus')
       await refresh()
       if (action === 'finish') {
-        edit({ special: 'focusSettle', session: updated })
+        // Keep the user's current editor mounted when finishing from the corner.
+        if (locked) edit({ special: 'focusSettle', session: updated })
+        else setSettled(updated)
       } else if (action === 'abandon') {
         setConfirmCancel(false)
-        toast('已取消本次专注，已恢复使用 Soul Stack')
+        toast(locked ? '已取消本次专注，已恢复使用 Soul Stack' : '已取消本次专注')
       }
     } catch (err) {
       toast(err.message)
@@ -677,6 +557,25 @@ export function FocusBar() {
       setBusy(false)
     }
   }
+
+  if (!locked)
+    return (
+      <FocusCorner
+        key={session.id}
+        route={route}
+        session={session}
+        expanded={expandedId === session.id}
+        setExpandedId={setExpandedId}
+        target={primaryTarget}
+        phase={isPomodoro ? phaseNames[session.phase] : '自由正计时'}
+        time={displayClock}
+        totalSeconds={totalFocusSeconds}
+        ratio={ratio}
+        awaiting={awaiting}
+        runAction={runAction}
+        busy={busy}
+      />
+    )
 
   return (
     <div

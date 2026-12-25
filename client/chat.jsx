@@ -1,31 +1,26 @@
-import { SaveDraftNote } from './note-diary'
 import { ProposalFeedback } from './proposal-feedback'
 import { useNoteMention } from './note-mention'
 import { NoteClip, NoteSources } from './note-clip'
+import { NoteProposalPreview, NoteProposalReview } from './note-proposal'
 import { modeInfo } from '../shared/agent-modes.mjs'
 import { ThreadSidebar } from './thread-sidebar'
 import React, { useRef, useEffect, useState } from 'react'
+import { ChatEmblem, ChatPolicy } from './chat-start'
 import {
-  ArrowUp,
   ArrowUpRight,
   Sparkles,
   RefreshCw,
   Check,
   ChevronDown,
-  AlarmClock,
-  Bookmark,
-  ListChecks,
   History,
-  MessageSquare,
   RotateCcw,
   PanelLeft,
   Copy,
-  PhoneCall,
 } from 'lucide-react'
 import { useStack, go, labels, Badge, Busy, formatDate, Empty, api, Modal } from './common'
-import { ModelButton, selectionName } from './models'
+import { selectionName } from './models'
 import { WorkspaceButton, effectiveThreadWorkspaces } from './workspaces'
-import { AttachmentPicker, DraftAttachments, SentAttachments, useFileDrop } from './attachments'
+import { SentAttachments } from './attachments'
 import { canLinkAttachments, localOnly } from '../shared/attachments.mjs'
 import { documentQuestionTitle } from '../shared/document-question.mjs'
 import { providerInfo } from '../shared/providers.mjs'
@@ -41,16 +36,14 @@ import { MEETING_LANGUAGE_LABELS, MEETING_STATUS_LABELS, formatTimestampMs } fro
 import { EXTENSION_FIELD_TYPES, INDUSTRY_MAP } from '../shared/modules.mjs'
 import { CONFLICT_TYPES } from '../shared/memory.mjs'
 import { ApprovalSettingsButton } from './approval-settings'
-import { ApprovalBar, ApprovalCheck, TurnSelection, useApprovals } from './batch-approvals'
+import { ApprovalBar, ApprovalCheck, DirectoryRows, TurnSelection, useApprovals } from './batch-approvals'
 import { ModuleIcon } from './modules-page'
-import { taskStatusText } from './task-status'
-import { taskStatus } from '../shared/task-status.mjs'
+import { TaskDelayHint, taskStatusText } from './task-status'
+import NativeAgent from './native-agent'
 
-const ModePicker = React.lazy(() => import('./agent-modes'))
 const AgentSteps = React.lazy(() =>
   import('./agent-modes').then(({ AgentSteps }) => ({ default: AgentSteps })),
 )
-const NativeAgent = React.lazy(() => import('./native-agent'))
 const WorkProgress = React.lazy(() => import('./work-progress'))
 
 const EXT_FIELD_LABEL = Object.fromEntries(EXTENSION_FIELD_TYPES.map((t) => [t.id, t.label]))
@@ -64,103 +57,9 @@ const fieldNames = {
   archived: '字段状态',
 }
 
-function AgentModePicker(props) {
-  return (
-    <React.Suspense
-      fallback={
-        <span className="agent-mode-button" aria-hidden="true">
-          <Busy />
-        </span>
-      }
-    >
-      <ModePicker {...props} />
-    </React.Suspense>
-  )
-}
 
-export function Composer({ home = false, threadId = null, recordsOnly = false }) {
-  const { data, override, draft, setDraft, send, sending, attachments, outgoingTurn } = useStack()
-  const activeProvider = providerInfo((override || data.defaults)?.provider)
-  const { drag, paste } = useFileDrop()
-  const filesInTranscript = !home && outgoingTurn?.attachments === attachments.items
-  const [savingNote, setSavingNote] = useState(false)
-  const ready = !!(draft.trim() || attachments.items.length) && !sending && !attachments.reading && !savingNote
-  const input = useRef(null)
-  const mention = useNoteMention(input, draft, setDraft, !!attachments.items.length || sending)
-  function submit(e) {
-    e.preventDefault()
-    if (ready) send(draft, null, null, home ? null : threadId, recordsOnly)
-  }
-  useEffect(() => {
-    input.current.style.height = 'auto'
-    input.current.style.height = Math.max(24, Math.min(180, input.current.scrollHeight)) + 'px'
-  }, [draft])
-  return (
-    <form
-      className={'composer ' + (home ? 'home-compose lens' : '')}
-      data-lens={home ? '' : undefined}
-      onSubmit={submit}
-      onMouseDown={(event) => {
-        // When the field is expanded, keep each button under the pointer
-        // until click. A blur on mousedown would start collapsing the form.
-        if (home && document.activeElement === input.current && event.target.closest('button'))
-          event.preventDefault()
-      }}
-    >
-      {mention.picker}
-      {!filesInTranscript && <DraftAttachments />}
-      {drag && <div className="file-drop">松开鼠标添加文件或文件夹</div>}
-      <div className="composer-line">
-        <AttachmentPicker />
-        <textarea
-          rows="1"
-          ref={input}
-          {...mention.attrs}
-          aria-label="对话输入"
-          value={draft}
-          placeholder={
-            attachments.items.length && !filesInTranscript
-              ? '想让我怎么处理这些附件？'
-              : home
-                ? '说点什么，或记下一件事…'
-                : '输入消息，按 Enter 发送…'
-          }
-          onPaste={paste}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (mention.handle(e)) return
-            if (!e.nativeEvent.isComposing && e.keyCode !== 229 && e.key === 'Enter' && !e.shiftKey) submit(e)
-          }}
-        />
-        {home && (
-          <>
-            <SaveDraftNote ready={ready} busy={savingNote} onBusy={setSavingNote} />
-            <WorkspaceButton thread={null} />
-            <AgentModePicker home />
-          </>
-        )}
-        <ModelButton />
-        <button
-          type="button"
-          className="composer-voice-btn"
-          title="实时语音对话"
-          aria-label="进入实时语音对话"
-          onClick={() => go(threadId && !home ? 'voice/' + threadId : 'voice')}
-        >
-          <PhoneCall size={17} />
-        </button>
-        <button
-          className="send"
-          disabled={!ready}
-          title={'发送给 ' + activeProvider.shortLabel}
-          aria-label="发送"
-        >
-          {sending ? <Busy /> : <ArrowUp size={20} />}
-        </button>
-      </div>
-    </form>
-  )
-}
+import { Composer, AgentModePicker } from './composer'
+export { Composer } from './composer'
 
 function showValue(key, v, lookup, source) {
   if (key === 'fromId' || key === 'toId')
@@ -334,6 +233,8 @@ const receiptLabels = {
   deleted: '永久删除',
 }
 
+const noteReceiptLabels = { path: '笔记路径', version: '笔记版本', agentAllowed: '允许 Agent 查阅' }
+
 function receiptValue(k, source, kind, data, lookup) {
   const v = source[k]
   if (k === 'notifyChannelIds' || k === 'channelIds') {
@@ -431,6 +332,7 @@ export function Receipt({ item, onClose, embedded = false }) {
     }
   }
   const fields = [
+    ...(item.kind === 'note' ? Object.keys(noteReceiptLabels) : []),
     'title',
     'archived',
     'type',
@@ -552,6 +454,17 @@ export function Receipt({ item, onClose, embedded = false }) {
                 ? '打开扩展工作台'
                 : '前往扩展中心'}
             </button>
+          ) : item.kind === 'note' ? (
+            <button
+              type="button"
+              className="primary"
+              onClick={() => {
+                onClose()
+                go('notes/' + item.targetId)
+              }}
+            >
+              打开笔记
+            </button>
           ) : lookup(item.targetId) ? (
             <button type="button" className="primary" onClick={() => open(item.targetId)}>
               打开目标记录
@@ -598,6 +511,7 @@ export function Receipt({ item, onClose, embedded = false }) {
                               ? '固定入口'
                               : { type: '字段类型', options: '预设选项', alerts: '每年提醒' }[k] ||
                                 receiptLabels[k] ||
+                                (item.kind === 'note' && noteReceiptLabels[k]) ||
                                 fieldNames[k] ||
                                 k}
                       </strong>
@@ -723,6 +637,8 @@ function categoryChanged(p, lookup) {
   return category?.archived || category?.path !== p.guards.categoryPath
 }
 function targetChanged(p, lookup, data) {
+  // Note versions and access permissions are checked by the server at approval time.
+  if (p.kind === 'note') return false
   if (categoryChanged(p, lookup)) return true
   if (p.kind === 'extension') {
     if (p.op === 'create') return false
@@ -865,8 +781,9 @@ function ExtensionProposalPreview({ p }) {
   )
 }
 
-function ProposalChanges({ p }) {
+function ProposalChanges({ p, showPath = true }) {
   const { data, lookup } = useStack()
+  if (p.kind === 'note') return <NoteProposalPreview p={p} showPath={showPath} />
   if (p.kind === 'extension') return <ExtensionProposalPreview p={p} />
   const names = relationNames(p)
   const deltas = { ...p.changes }
@@ -900,9 +817,7 @@ function ProposalChanges({ p }) {
             </div>
           </div>
         ))}
-      {taskAfter && 'inProgress' in deltas && taskStatus(taskAfter, data.today) === 'delayed' && (
-        <div className="meta">截止日已过，更新进度后仍显示「已延误」。</div>
-      )}
+      {taskAfter && 'inProgress' in deltas && <TaskDelayHint task={taskAfter} today={data.today} />}
       {p.changes.customFields && (
         <>
           <ContactFieldChanges before={p.before?.customFields} after={p.changes.customFields} patch />
@@ -938,10 +853,13 @@ function relationNames(p) {
 
 export function Proposal({ p, selection }) {
   const { data, lookup, open, decide, deciding } = useStack()
-  const parent = data.proposals.find((item) => item.id === p.dependsOn)
+  const [editingNote, setEditingNote] = useState(false)
+  const parent = p.dependsOn && data.proposals.find((item) => item.id === p.dependsOn)
   const coupled = parent?.status === 'pending' && p.kind === 'project' && p.op === 'cancel'
-  const dependencies = data.proposals.filter((item) => item.dependsOn === p.id && item.status === 'waiting')
-  const record = lookup(p.targetId)
+  const dependencies = p.kind === 'note'
+    ? []
+    : data.proposals.filter((item) => item.dependsOn === p.id && item.status === 'waiting')
+  const record = p.kind === 'note' ? null : lookup(p.targetId)
   const stale = ['pending', 'waiting', 'failed'].includes(p.status) && targetChanged(p, lookup, data)
   const endpoints = p.guards.people || []
   const names = relationNames(p)
@@ -979,7 +897,7 @@ export function Proposal({ p, selection }) {
           ? <span className={'badge ' + p.status}>自动批准 · {labels[p.status]}</span>
           : <Badge status={p.status} />}
       </div>
-      <h3>{p.before?.title || p.changes.title}</h3>
+      {p.kind !== 'note' && <h3>{p.before?.title || p.changes.title}</h3>}
       {p.kind === 'relation' && (
         <p>
           {p.before?.fromName || names.fromName} 与 {p.before?.toName || names.toName}
@@ -1061,7 +979,7 @@ export function Proposal({ p, selection }) {
             ? p.kind === 'extension'
               ? '目标扩展「' + p.before.title + '」 · ' + p.before.id
               : '目标为「' +
-                p.before.title +
+                (p.before.title || p.before.path) +
                 '」 · ' +
                 p.before.id.slice(0, 8) +
                 ' · 版本 ' +
@@ -1136,6 +1054,11 @@ export function Proposal({ p, selection }) {
             <button className="outline" disabled={!!deciding} onClick={() => decide(p, 'reject')}>
               {p.guards.duplicates.length ? '复用已有，拒绝新增' : '拒绝'}
             </button>
+            {p.kind === 'note' && (
+              <button className="outline" disabled={!!deciding} onClick={() => setEditingNote(true)}>
+                编辑后批准
+              </button>
+            )}
             <button
               className={coupled ? 'outline' : 'primary'}
               disabled={!!deciding || !!stale || blocked}
@@ -1165,6 +1088,7 @@ export function Proposal({ p, selection }) {
               </button>
             )}
           </div>
+          {editingNote && <NoteProposalReview p={p} close={() => setEditingNote(false)} />}
         </>
       )}
       {p.receipt && (
@@ -1182,6 +1106,10 @@ export function Proposal({ p, selection }) {
                 前往扩展中心 <ArrowUpRight size={15} />
               </button>
             )
+          ) : p.kind === 'note' ? (
+            <button className="link" onClick={() => go('notes/' + p.receipt.targetId)}>
+              打开笔记 <ArrowUpRight size={15} />
+            </button>
           ) : (
             <button className="link" onClick={() => open(p.receipt.targetId)}>
               查看记录 <ArrowUpRight size={15} />
@@ -1252,7 +1180,6 @@ function ChatTranscript({ route, segmentId, threadListOpen, setThreadListOpen })
     activeChat,
     outgoingTurn,
     attachments,
-    setDraft,
     pending,
     resetThreadSession,
     toast,
@@ -1283,6 +1210,11 @@ function ChatTranscript({ route, segmentId, threadListOpen, setThreadListOpen })
       candidates: [],
     })
   }
+  // Every empty chat mode shares the same welcome layout. Native Agent keeps
+  // its own actions and composer behavior, but the surrounding placement is
+  // the same as read-only and work modes.
+  const starting = !only && conversations.length === 0
+  const working = mode.id === 'work' && !recordsOnly
   const selection = useApprovals(conversations)
   const returnThreadId = only && threads.find((t) => t.id === segmentId)?.id
   const currentProviderId = (override || data.defaults)?.provider || activeThread?.provider || 'codex'
@@ -1299,7 +1231,7 @@ function ChatTranscript({ route, segmentId, threadListOpen, setThreadListOpen })
       (routeProposal && document.getElementById('p-' + routeProposal.id)) ||
       (segmentId && document.getElementById('turn-' + segmentId))
     // A long batch can fill several screens. Land on its result before the first card.
-    const result = (item || bottom.current?.previousElementSibling)?.querySelector('.proposal-feedback')
+    const result = (item || bottom.current?.previousElementSibling)?.querySelector('.proposal-feedback, .directory-summary')
     if (result) result.scrollIntoView({ block: 'start' })
     else if (item) item.scrollIntoView({ block: 'center' })
     else if (conversations.length) bottom.current?.scrollIntoView({ block: 'end' })
@@ -1314,8 +1246,8 @@ function ChatTranscript({ route, segmentId, threadListOpen, setThreadListOpen })
   }
 
   return (
-      <div className="chat-page" inert={threadListOpen}>
-        <div className="line chat-title lens" data-lens="">
+      <div className={'chat-page' + (starting ? ' welcome' : '')} inert={threadListOpen}>
+        <div className={'line chat-title' + (starting ? '' : ' lens')} data-lens={starting ? undefined : ''}>
           <div className="chat-title-left">
             <button
               type="button"
@@ -1338,7 +1270,7 @@ function ChatTranscript({ route, segmentId, threadListOpen, setThreadListOpen })
           <div className="chat-title-right">
             {!only && <WorkspaceButton thread={activeThread} />}
             {!only && <AgentModePicker key={activeThread?.id || route} thread={activeThread} />}
-            {!only && activeThread && mode.id === 'readonly' && (
+            {!only && activeThread && mode.id === 'readonly' && (!starting || activeSessionId) && (
               <div className="session-controls">
                 {activeSessionId ? (
                   <>
@@ -1377,6 +1309,7 @@ function ChatTranscript({ route, segmentId, threadListOpen, setThreadListOpen })
               </div>
             )}
             {!native && <ApprovalSettingsButton />}
+            {native && <div className="native-toolbar-slot" data-native-toolbar-slot={activeThread?.id} aria-label="原生 Agent 操作" />}
             <button
               className={'outline ' + (only ? 'chosen' : '')}
               onClick={() =>
@@ -1410,65 +1343,14 @@ function ChatTranscript({ route, segmentId, threadListOpen, setThreadListOpen })
               targetChanged={targetChanged}
               Changes={ProposalChanges}
             />
-            <div
+            {!starting && <div
               className="transcript"
               role="region"
               aria-label={only ? '待审批内容' : '对话内容'}
               tabIndex={0}
               key={only ? 'approvals' : activeThread?.id}
             >
-              {!conversations.length &&
-                (only ? (
-                  <Empty>没有待审批的提案。</Empty>
-                ) : (
-                  <div className="welcome">
-                    <div className="welcome-logo" aria-hidden="true">
-                      <i />
-                      <i />
-                      <i />
-                    </div>
-                    <h2>
-                      {activeThread && activeThread.title !== '新对话'
-                        ? activeThread.title
-                        : '今天想安排什么？'}
-                    </h2>
-                    <p>
-                      {mode.id === 'work' && !recordsOnly
-                        ? autoTools ? '已授权的工具将直接执行，可在审批设置中调整。' : '可搜索资料、使用技能和调用工具。每次写入前都会请你确认。'
-                        : autoRecords ? '已授权的记录操作将自动执行，可在审批设置中调整。' : '每段对话独立保存，修改前会请你确认。'}
-                    </p>
-                    <div className="chat-starters">
-                      {(mode.id === 'work' && !recordsOnly
-                        ? [
-                            [MessageSquare, '查询技能', '有哪些可用的本机技能？'],
-                            [Bookmark, '查阅资料', '查阅挂载目录里的项目说明，列出文件来源'],
-                            [ListChecks, '检查环境', '在第一个工作目录运行 ls，列出文件'],
-                          ]
-                        : [
-                            [AlarmClock, '设个提醒', '明天上午十点提醒我给植物浇水'],
-                            [Bookmark, '记住偏好', '以后旅行优先找地铁站附近的酒店'],
-                            [ListChecks, '梳理今天', '今天有哪些待办？'],
-                          ]
-                      ).map(([Icon, label, s]) => (
-                        <button
-                          key={s}
-                          className="example"
-                          onClick={() => {
-                            setDraft(s)
-                            document.querySelector('.composer textarea')?.focus()
-                          }}
-                        >
-                          <span className="starter-mark">
-                            <Icon size={18} />
-                          </span>
-                          <strong>{label}</strong>
-                          <span className="starter-prompt">{s}</span>
-                          <ArrowUpRight className="starter-arrow" size={16} />
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ))}
+              {!conversations.length && <Empty>没有待审批的提案。</Empty>}
               {conversations.map((c, index) => {
                 const items = (only ? pending : data.proposals).filter((p) => p.conversationId === c.id)
                 const hasFeedback =
@@ -1560,14 +1442,18 @@ function ChatTranscript({ route, segmentId, threadListOpen, setThreadListOpen })
                           </div>
                         ) : (
                           <>
-                            {!feedbackTitle && <div className="answer">{c.summary}</div>}
+                            {!feedbackTitle && (
+                              <div className={items[0]?.guards?.noteSource?.directory ? 'answer directory-summary' : 'answer'}>
+                                {c.summary}
+                              </div>
+                            )}
                             {autoCount > 0 && (
                               <div className="meta" role="status">
                                 已自动执行 {autoCount} 项{manualCount > 0 && ' · 另有 ' + manualCount + ' 项待审批'}
                               </div>
                             )}
                             <NoteSources sources={c.noteSources} />
-                            {!!c.summary && c.threadId && (
+                            {!!c.summary && c.threadId && !items.some((p) => p.kind === 'note') && (
                               <NoteClip
                                 folder="对话"
                                 title={c.text || turnThread?.title}
@@ -1631,10 +1517,20 @@ function ChatTranscript({ route, segmentId, threadListOpen, setThreadListOpen })
                           )
                         })}
                         <TurnSelection items={items} selection={selection} />
-                        {items.map((p) => (
-                          <Proposal p={p} key={p.id} selection={selection} />
-                        ))}
-                        {canRetry && (
+                        <DirectoryRows items={items} focusId={routeProposal?.id}>
+                          {(p) => <Proposal p={p} key={p.id} selection={selection} />}
+                        </DirectoryRows>
+                        {c.noteBatch && !only && (
+                          <button
+                            className="outline"
+                            disabled={sending || manualCount > 0}
+                            onClick={() => send(c.text, null, c, c.threadId, false, c.id)}
+                          >
+                            {manualCount ? '请先处理已有提案' : '整理全部剩余文件'}
+                            {' · 剩余 ' + (c.noteBatch.total - c.noteBatch.next) + ' 份'}
+                          </button>
+                        )}
+                        {canRetry && !c.noteBatch && (
                           <button
                             className="link"
                             disabled={sending}
@@ -1654,12 +1550,18 @@ function ChatTranscript({ route, segmentId, threadListOpen, setThreadListOpen })
                 )
               })}
               <div ref={bottom} style={{ height: 12 }} />
-            </div>
+            </div>}
             {!only &&
               (() => {
                 const mountedDirs = effectiveThreadWorkspaces(data.workspaceDirs || [], activeThread)
                 return (
                   <div className="chat-bottom">
+                    {starting && (
+                      <div className="chat-intro">
+                        <ChatEmblem />
+                        <h2>{working ? '想交给我什么任务？' : '今天想从哪里开始？'}</h2>
+                      </div>
+                    )}
                     {mode.id !== 'readonly' && (
                       <div className="agent-lane">
                         <strong>{recordsOnly ? 'Soul Stack 记录提案' : '工作助手'}</strong>
@@ -1677,8 +1579,13 @@ function ChatTranscript({ route, segmentId, threadListOpen, setThreadListOpen })
                       key={activeThread?.id || route}
                       threadId={activeThread?.id || null}
                       recordsOnly={recordsOnly}
+                      starting={starting}
+                      working={working}
                     />
-                    {mode.id === 'work' && !recordsOnly ? (
+                    {starting ? (
+                      <ChatPolicy working={working} autoRecords={autoRecords} autoTools={autoTools}
+                        mountedDirs={mountedDirs} provider={currentProvider} hasSession={!!activeSessionId} />
+                    ) : working ? (
                       <p>
                         {autoTools ? '已授权工具自动执行' : '工具操作逐次确认'} ·{' '}
                         {autoRecords ? '已授权提案自动执行' : '业务提案单独审批'} · 语音仅使用只读助手

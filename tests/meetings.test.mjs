@@ -26,7 +26,10 @@ import {
   manageMeetingSpeaker,
   meetingDetail,
   meetingsList,
+  createMeetingSummaryConversation,
+  syncMeetingActions,
 } from '../server/meetings.mjs'
+import { backfillHistoricalMeetings } from '../server/meeting-backfill.mjs'
 
 function makeMinimalWav(durationMs = 500) {
   const sampleRate = 8000
@@ -454,6 +457,229 @@ test('长会议分段覆盖最后一条和超长独白，真实模型 text 格�
   assert.equal(summary.openQuestions[0].question, '是否已签收？')
   assert.equal(summary.actionItems.length, 1)
   assert.equal(summary.actionItems[0].segmentIds[0], segments.at(-1).id)
+})
+
+test('生成会议总结后创建带说话人逐字稿的可继续追问对话', async (t) => {
+  const { pool, close } = await fixture()
+  t.after(close)
+  const { meeting } = await tx(pool, (db) =>
+    manageMeeting(db, { op: 'create', changes: { title: '会议对话回顾', status: 'completed' } }),
+  )
+  const detail = await tx(pool, (db) => meetingDetail(db, meeting.id), false)
+  await tx(pool, (db) =>
+    manageMeetingSegment(db, meeting.id, {
+      op: 'append',
+      speakerId: detail.speakers[0].id,
+      startMs: 1000,
+      endMs: 4000,
+      text: '周五前完成方案。',
+    }),
+  )
+  await generateMeetingSummary(pool, meeting.id, {
+    model: async ({ segments }) => ({
+      overview: '已确认周五交付。',
+      information: [{ text: '当前项目进入开发阶段。', segmentIds: [segments[0].id] }],
+      decisions: [],
+      discussions: [],
+      actionItems: [],
+      openQuestions: [],
+    }),
+  })
+  const afterSummary = await tx(pool, (db) => meetingDetail(db, meeting.id), false)
+  assert.ok(afterSummary.meeting.summary.noteId)
+  const syncedNote = (
+    await pool.query('SELECT markdown FROM note_pages WHERE id=$1', [afterSummary.meeting.summary.noteId])
+  ).rows[0]
+  assert.match(syncedNote.markdown, /已确认周五交付/)
+  assert.match(syncedNote.markdown, /周五前完成方案/)
+  const created = await createMeetingSummaryConversation(pool, meeting.id)
+  const turn = (
+    await pool.query('SELECT text,summary,status,"threadId" FROM conversations WHERE id=$1', [created.conversationId])
+  ).rows[0]
+  assert.equal(turn.status, 'ready')
+  assert.equal(turn.threadId, created.threadId)
+  assert.match(turn.text, /\[00:01\].*说话人 A：周五前完成方案/)
+  assert.match(turn.summary, /信息同步/)
+})
+
+test('会议行动项可按用户选择写入原待办子步骤或进展，并校验原话证据', async (t) => {
+  const { pool, close } = await fixture()
+  t.after(close)
+  const project = (await tx(pool, (db) => mutate(db, { kind: 'project', op: 'create', changes: { title: '语音底座' } }))).record
+  const task = (
+    await tx(pool, (db) =>
+      mutate(db, { kind: 'task', op: 'create', changes: { title: '会议原待办', projectId: project.id } }),
+    )
+  ).record
+  const { meeting } = await tx(pool, (db) =>
+    manageMeeting(db, {
+      op: 'create',
+      changes: { title: '原待办跟进会', status: 'completed', taskId: task.id },
+    }),
+  )
+  const detail = await tx(pool, (db) => meetingDetail(db, meeting.id), false)
+  const segment = await tx(pool, (db) =>
+    manageMeetingSegment(db, meeting.id, {
+      op: 'append',
+      speakerId: detail.speakers[0].id,
+      startMs: 1000,
+      endMs: 3000,
+      text: '今天补上接口验收。',
+    }),
+  )
+  await generateMeetingSummary(pool, meeting.id, {
+    model: async () => ({
+      overview: '跟进原待办',
+      actionItems: [{ kind: 'task', title: '补上接口验收', quote: segment.text, segmentIds: [segment.id] }],
+    }),
+  })
+  const actionId = (await meetingDetail(pool, meeting.id)).meeting.summary.actionItems[0].id
+  const synced = await tx(pool, (db) =>
+    syncMeetingActions(db, meeting.id, { itemIds: [actionId], mode: 'subtask', taskId: task.id }),
+  )
+  assert.equal(synced.created.length, 1)
+  assert.equal(synced.created[0].mode, 'subtask')
+  const subtask = (await pool.query('SELECT title FROM task_subtasks WHERE "taskId"=$1', [task.id])).rows[0]
+  assert.equal(subtask.title, '补上接口验收')
+  assert.equal(synced.summary.actionItems[0].linkedRecord.mode, 'subtask')
+})
+
+test('会议可直接关联项目，项目目的地提案保留项目归属', async (t) => {
+  const { pool, close } = await fixture()
+  t.after(close)
+  const project = (await tx(pool, (db) => mutate(db, { kind: 'project', op: 'create', changes: { title: '项目直连' } }))).record
+  const { meeting } = await tx(pool, (db) =>
+    manageMeeting(db, {
+      op: 'create',
+      changes: { title: '项目发起会议', status: 'completed', projectId: project.id },
+    }),
+  )
+  const initial = await tx(pool, (db) => meetingDetail(db, meeting.id), false)
+  assert.equal(initial.meeting.projectId, project.id)
+  assert.equal(initial.linkedProject.title, '项目直连')
+  const segment = await tx(pool, (db) =>
+    manageMeetingSegment(db, meeting.id, { op: 'append', speakerId: initial.speakers[0].id, text: '把接口验收纳入项目。' }),
+  )
+  await generateMeetingSummary(pool, meeting.id, {
+    model: async () => ({
+      overview: '项目行动',
+      actionItems: [{ kind: 'task', title: '接口验收', quote: segment.text, segmentIds: [segment.id] }],
+    }),
+  })
+  const item = (await meetingDetail(pool, meeting.id)).meeting.summary.actionItems[0]
+  const result = await tx(pool, (db) =>
+    enqueueMeetingProposals(db, meeting.id, { itemIds: [item.id], destination: 'project' }),
+  )
+  assert.equal(result.proposals[0].changes.projectId, project.id)
+})
+
+test('项目会议确认后直接创建行动项，并跳过项目内重复待办', async (t) => {
+  const { pool, close } = await fixture()
+  t.after(close)
+  const project = (await tx(pool, (db) => mutate(db, { kind: 'project', op: 'create', changes: { title: '直接同步项目' } }))).record
+  const existing = (
+    await tx(pool, (db) =>
+      mutate(db, { kind: 'task', op: 'create', changes: { title: '已有接口验收', projectId: project.id } }),
+    )
+  ).record
+  const { meeting } = await tx(pool, (db) =>
+    manageMeeting(db, { op: 'create', changes: { title: '项目行动确认会', status: 'completed', projectId: project.id } }),
+  )
+  const detail = await tx(pool, (db) => meetingDetail(db, meeting.id), false)
+  const first = await tx(pool, (db) =>
+    manageMeetingSegment(db, meeting.id, { op: 'append', speakerId: detail.speakers[0].id, text: '已有接口验收继续跟进。' }),
+  )
+  const second = await tx(pool, (db) =>
+    manageMeetingSegment(db, meeting.id, { op: 'append', speakerId: detail.speakers[0].id, text: '新增回归测试。' }),
+  )
+  await generateMeetingSummary(pool, meeting.id, {
+    model: async () => ({
+      overview: '确认项目行动项',
+      actionItems: [
+        { kind: 'task', title: existing.title, quote: first.text, segmentIds: [first.id] },
+        { kind: 'task', title: '新增回归测试', quote: second.text, segmentIds: [second.id] },
+      ],
+    }),
+  })
+  const summary = (await meetingDetail(pool, meeting.id)).meeting.summary
+  const result = await tx(pool, (db) =>
+    syncMeetingActions(db, meeting.id, {
+      itemIds: summary.actionItems.map((item) => item.id),
+      mode: 'project',
+      projectId: project.id,
+    }),
+  )
+  assert.equal(result.created.length, 1)
+  assert.equal(result.duplicates.length, 1)
+  assert.equal(result.summary.actionItems[0].linkedRecord.mode, 'project-duplicate')
+  assert.equal(result.summary.actionItems[1].linkedRecord.mode, 'project')
+  const tasks = (await pool.query('SELECT title FROM tasks WHERE "projectId"=$1 AND "deletedAt" IS NULL', [project.id])).rows
+  assert.deepEqual(tasks.map((task) => task.title).sort(), ['已有接口验收', '新增回归测试'])
+})
+
+test('历史会议回填逐字稿笔记、项目关联和已有纪要会议对话', async (t) => {
+  const { pool, close } = await fixture()
+  t.after(close)
+  const project = (await tx(pool, (db) => mutate(db, { kind: 'project', op: 'create', changes: { title: '历史会议项目' } }))).record
+  const task = (await tx(pool, (db) => mutate(db, { kind: 'task', op: 'create', changes: { title: '历史会议待办' } }))).record
+  const legacy = (
+    await tx(pool, (db) =>
+      manageMeeting(db, { op: 'create', changes: { title: '历史逐字稿会议', status: 'completed', taskId: task.id } }),
+    )
+  ).meeting
+  await pool.query('UPDATE tasks SET "projectId"=$2 WHERE id=$1', [task.id, project.id])
+  const legacyDetail = await tx(pool, (db) => meetingDetail(db, legacy.id), false)
+  await tx(pool, (db) =>
+    manageMeetingSegment(db, legacy.id, {
+      op: 'append',
+      speakerId: legacyDetail.speakers[0].id,
+      text: '历史逐字稿需要进入会议笔记。',
+    }),
+  )
+
+  const summarized = (
+    await tx(pool, (db) => manageMeeting(db, { op: 'create', changes: { title: '历史纪要会议', status: 'completed' } }))
+  ).meeting
+  const summarizedDetail = await tx(pool, (db) => meetingDetail(db, summarized.id), false)
+  const summarySegment = await tx(pool, (db) =>
+    manageMeetingSegment(db, summarized.id, {
+      op: 'append',
+      speakerId: summarizedDetail.speakers[0].id,
+      text: '历史纪要需要生成会议对话。',
+    }),
+  )
+  await generateMeetingSummary(pool, summarized.id, {
+    model: async () => ({
+      overview: '历史纪要',
+      decisions: [],
+      information: [],
+      discussions: [],
+      openQuestions: [],
+      actionItems: [],
+      chapters: [],
+      sourceDigest: undefined,
+    }),
+  })
+
+  const stats = await backfillHistoricalMeetings(pool)
+  assert.equal(stats.projectLinks, 1)
+  assert.equal(stats.notes, 2)
+  assert.equal(stats.conversations, 1)
+  const migrated = await meetingDetail(pool, legacy.id)
+  assert.equal(migrated.meeting.projectId, project.id)
+  const note = (
+    await pool.query(
+      `SELECT markdown FROM note_pages WHERE "deletedAt" IS NULL AND markdown LIKE $1`,
+      [`%soulstack:meeting:${legacy.id}:start%`],
+    )
+  ).rows[0]
+  assert.match(note.markdown, /历史逐字稿需要进入会议笔记/)
+  const conversationMeeting = await meetingDetail(pool, summarized.id)
+  assert.ok(conversationMeeting.meeting.threadId)
+  const rerun = await backfillHistoricalMeetings(pool)
+  assert.equal(rerun.conversations, 0)
+  assert.equal(rerun.notesCreated, 0)
+  assert.ok(summarySegment.id)
 })
 
 test('生成中校对不能覆盖当前会议，入队重复 ID 合并，审批前原话变化禁止落库', async (t) => {

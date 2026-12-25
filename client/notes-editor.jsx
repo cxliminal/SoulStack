@@ -33,6 +33,14 @@ import {
 import { parseNote, wikiPattern, wikiParts } from '../shared/note-document.mjs'
 import { titleOf, resolveLink } from '../shared/note-links.mjs'
 
+import {
+  formatCell,
+  focusedCell,
+  sourceCellSelection,
+  tableCellAt,
+  restoreTableCell,
+} from './note-live-table.mjs'
+import { inlineFormat, activeFormats, inlineMarks } from './note-formatting.mjs'
 import { WritingDialog } from './note-writing-panels'
 import { pastedMarkdown, parseTable, webURL, excerptSource } from './note-writing-data.mjs'
 import {
@@ -43,15 +51,9 @@ import {
   jumpHighlight,
 } from './note-writing-live.mjs'
 import './note-writing.css'
+import './note-live-blocks.css'
+import './note-live-table.css'
 
-const marks = {
-  bold: ['**', '**'],
-  italic: ['*', '*'],
-  highlight: ['==', '=='],
-  code: ['`', '`'],
-  link: ['[[', ']]'],
-  strike: ['~~', '~~'],
-}
 const prefixes = {
   heading: '## ',
   h1: '# ',
@@ -96,6 +98,8 @@ function insert(view, text) {
 function format(view, key, info, panel, files) {
   if (view.composing) return false
   if (key === 'find') return openSearchPanel(view)
+  const cell = focusedCell(view)
+  if (cell) return formatCell(view, cell, key)
   if (key === 'commands') {
     view.focus()
     return startCompletion(view)
@@ -185,8 +189,13 @@ function format(view, key, info, panel, files) {
       scrollIntoView: true,
       userEvent: 'input',
     })
-  } else if (marks[key]) {
-    const [open, close] = marks[key],
+  } else if (inlineMarks.has(key)) {
+    const spec = inlineFormat(view.state, key)
+    if (!spec) return false
+    view.dispatch({ ...spec, scrollIntoView: true, userEvent: 'input.format' })
+  } else if (key === 'link') {
+    const open = '[[',
+      close = ']]',
       content = doc.sliceString(from, to)
     const wrapped =
       from >= open.length &&
@@ -204,7 +213,7 @@ function format(view, key, info, panel, files) {
       scrollIntoView: true,
       userEvent: 'input',
     })
-    if (key === 'link' && !wrapped && from === to) startCompletion(view)
+    if (!wrapped && from === to) startCompletion(view)
   } else return false
   view.focus()
   return true
@@ -332,7 +341,8 @@ export const NoteEditor = forwardRef(function NoteEditor(props, ref) {
     ref,
     () => ({
       focus() {
-        current.current?.focus()
+        const view = current.current
+        if (view && !focusedCell(view)) view.focus()
       },
       cursor() {
         return current.current?.state.selection.main.head ?? 0
@@ -393,6 +403,15 @@ export const NoteEditor = forwardRef(function NoteEditor(props, ref) {
       e.preventDefault()
       sendFiles(files)
       return true
+    }
+    let lastFormats = ''
+    function reportFormats(state) {
+      if (!get().onFormats) return
+      const formats = activeFormats(state)
+      const key = [...formats].sort().join(',')
+      if (key === lastFormats) return
+      lastFormats = key
+      get().onFormats(formats)
     }
     const view = new EditorView({
       parent: host.current,
@@ -487,6 +506,8 @@ export const NoteEditor = forwardRef(function NoteEditor(props, ref) {
               { key: 'Mod-/', run: (v) => command(v, 'commands') },
               { key: 'Mod-b', run: (v) => command(v, 'bold') },
               { key: 'Mod-i', run: (v) => command(v, 'italic') },
+              { key: 'Mod-Shift-h', run: (v) => command(v, 'highlight') },
+              { key: 'Mod-Shift-s', run: (v) => command(v, 'strike') },
               { key: 'Mod-Shift-x', run: (v) => command(v, 'check') },
               {
                 key: 'Mod-s',
@@ -500,6 +521,13 @@ export const NoteEditor = forwardRef(function NoteEditor(props, ref) {
           keymap.of([...searchKeymap, ...foldKeymap, ...defaultKeymap, ...historyKeymap]),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) setExcerpt(null)
+            if (
+              update.selectionSet ||
+              update.docChanged ||
+              update.focusChanged ||
+              syntaxTree(update.startState) !== syntaxTree(update.state)
+            )
+              reportFormats(update.state)
             if (update.docChanged && !update.transactions.some((t) => t.annotation(Transaction.remote)))
               callbacks.current.onChange(update.state.doc.toString())
           }),
@@ -533,28 +561,31 @@ export const NoteEditor = forwardRef(function NoteEditor(props, ref) {
             drop: acceptFiles,
             mousedown(e, view) {
               if (!(e.metaKey || e.ctrlKey)) return false
+              const tag = e.target.closest?.('[data-note-tag]')?.dataset.noteTag
+              if (tag && get().onTag) {
+                e.preventDefault()
+                get().onTag(tag)
+                return true
+              }
               const pos = view.posAtCoords({ x: e.clientX, y: e.clientY })
               if (pos == null) return false
               const row = view.state.doc.lineAt(pos)
               const link = e.target.closest?.('[data-note-link]')
               if (link) {
-                const at = Number(link.dataset.noteLink)
-                const match = view.state.sliceDoc(at, row.to).match(/^!?\[[^\]]*\]\(([^\s)]+)\)/)
-                if (match) {
-                  e.preventDefault()
-                  if (webURL(match[1])) window.open(match[1], '_blank', 'noopener,noreferrer')
-                  else if (
-                    /^#(?:task|project|notes|meetings|learning|people|chat)\/[a-z0-9-]+(?:\/[a-z0-9-]+)?$/i.test(
-                      match[1],
-                    )
+                const { noteLink, noteEnd, noteHref: href } = link.dataset
+                e.preventDefault()
+                if (webURL(href)) window.open(href, '_blank', 'noopener,noreferrer')
+                else if (
+                  /^#(?:focus-settle|task|project|notes|meetings|learning|people|chat)\/[a-z0-9-]+(?:\/[a-z0-9-]+)?$/i.test(
+                    href,
                   )
-                    location.hash = match[1]
-                  else {
-                    const local = parseNote(match[0]).links[0]
-                    if (local) get().onOpen(local)
-                  }
-                  return true
+                )
+                  location.hash = href
+                else {
+                  const local = parseNote(view.state.sliceDoc(Number(noteLink), Number(noteEnd))).links[0]
+                  if (local) get().onOpen(local)
                 }
+                return true
               }
               for (const match of row.text.matchAll(new RegExp(wikiPattern.source, 'g'))) {
                 if (match.index <= pos - row.from && pos - row.from <= match.index + match[0].length) {
@@ -570,6 +601,7 @@ export const NoteEditor = forwardRef(function NoteEditor(props, ref) {
       }),
     })
     current.current = view
+    reportFormats(view.state)
     return () => {
       view.destroy()
       current.current = null
@@ -589,8 +621,24 @@ export const NoteEditor = forwardRef(function NoteEditor(props, ref) {
     const view = current.current
     if (!view) return
     const enabled = props.live !== false
-    if (live.current.get(view.state)?.length > 0 !== enabled)
-      view.dispatch({ effects: live.current.reconfigure(enabled ? livePreview(get, setPanel) : []) })
+    if (live.current.get(view.state)?.length > 0 === enabled) return
+    const effects = live.current.reconfigure(enabled ? livePreview(get, setPanel) : [])
+    if (!enabled) {
+      const selection = sourceCellSelection(view)
+      get().onCellFormats?.(null)
+      view.dispatch({ effects, selection, scrollIntoView: Boolean(selection) })
+      return
+    }
+    const { state } = view
+    let table = syntaxTree(state).resolveInner(state.selection.main.from, 1)
+    while (table && table.name !== 'Table') table = table.parent
+    const cell =
+      table && table.to - table.from <= 64000 && parseTable(state.sliceDoc(table.from, table.to))
+        ? tableCellAt(state, table)
+        : null
+    // Keep the editor selection outside the replaced row while the input owns focus.
+    view.dispatch({ effects, selection: cell ? { anchor: cell.from } : undefined })
+    if (cell) restoreTableCell(view, cell)
   }, [props.live])
   useLayoutEffect(() => {
     current.current?.dispatch({ effects: refreshPreview.of(true) })

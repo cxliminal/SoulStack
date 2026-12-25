@@ -1,7 +1,8 @@
 import { NoteClip, RelatedNotes } from './note-clip'
 import { LiquidTabs } from './liquid'
 import { TemporalField } from './temporal-field'
-import { focusHistory } from '../shared/learning.mjs'
+import { focusDay } from '../shared/learning.mjs'
+import { FocusHistory, completedFocus, focusDuration, totalFocusSeconds } from './focus-history'
 import React, { useEffect, useState } from 'react'
 import {
   GraduationCap,
@@ -171,7 +172,7 @@ function CompleteGuardModal({ guard, onClose, onAddEvidence, onConfirm }) {
 }
 
 function LearningOverview({ autoOpenReview = false }) {
-  const { data, live, edit, toast } = useStack()
+  const { data, live, edit } = useStack()
   const [tab, setTab] = useState('active')
   const [query, setQuery] = useState('')
   useEffect(() => {
@@ -184,7 +185,7 @@ function LearningOverview({ autoOpenReview = false }) {
   const cards = live.filter((r) => r.kind === 'learningCard')
   const blockers = live.filter((r) => r.kind === 'learningBlocker')
   const dueCards = cards.filter((c) => isCardDue(c, data.today))
-  const focusRecent = focusHistory(data.focus)
+  const focusRecent = completedFocus(data.focus)
 
   const q = query.trim().toLowerCase()
   const filtered = plans.filter((p) => {
@@ -194,15 +195,16 @@ function LearningOverview({ autoOpenReview = false }) {
   })
 
   const activeCount = plans.filter((p) => p.status === 'active').length
-  const todayFocusMin = data.focus?.todayMinutes || 0
-  const todayFocusCount = data.focus?.todaySessions || 0
+  const planIds = new Set(plans.map((p) => p.id))
+  const loggedIds = new Set(entries.filter((e) => planIds.has(e.planId)).map((e) => e.focusSessionId).filter(Boolean))
+  // An older learning entry may reference a timer originally launched without a plan.
+  // Count the actual session once, even when a copy also exists in learning.
+  const todayFocus = focusRecent.filter(
+    (s) => (planIds.has(s.planId) || loggedIds.has(s.id)) && focusDay(s) === data.today,
+  )
   const reviewCfg = data.learningReview?.config
 
   function startFocus() {
-    if (data.focus?.active) {
-      toast('当前已有进行中的专注计时。')
-      return
-    }
     edit({ special: 'focusLaunch', initial: {} })
   }
 
@@ -255,11 +257,11 @@ function LearningOverview({ autoOpenReview = false }) {
         </div>
         <div className="learning-stat-card">
           <span className="stat-label">
-            <Timer size={14} /> 今日专注
+            <Timer size={14} /> 今日学习专注
           </span>
-          <span className="stat-value">{formatDuration(todayFocusMin)}</span>
+          <span className="stat-value">{focusDuration(totalFocusSeconds(todayFocus))}</span>
           <span className="stat-sub">
-            {todayFocusCount > 0 ? `完成 ${todayFocusCount} 次专注` : '点击「开启专注」启动番茄钟'}
+            {todayFocus.length ? '完成 ' + todayFocus.length + ' 次学习专注' : '关联学习计划的专注会统计在这里'}
           </span>
         </div>
         <div className="learning-stat-card">
@@ -432,19 +434,19 @@ function LearningPlanDetail({ id, segmentId }) {
   const planCards = live.filter((r) => r.kind === 'learningCard' && r.planId === plan.id)
   const planResources = live.filter((r) => r.kind === 'learningResource' && r.planId === plan.id)
   const planBlockers = live.filter((r) => r.kind === 'learningBlocker' && r.planId === plan.id)
-  const focusRecent = focusHistory(data.focus)
+  const focusRecent = completedFocus(data.focus)
   const summary = computePlanSummary(plan, stages, planTasks, planEntries, focusRecent, data.today, {
     cards: planCards,
     blockers: planBlockers,
   })
   const loggedIds = new Set(planEntries.map((e) => e.focusSessionId).filter(Boolean))
-  const unloggedFocus = focusRecent.filter(
+  const focusById = new Map(focusRecent.map((s) => [s.id, s]))
+  const standaloneFocus = focusRecent.filter(
     (s) =>
       s.planId === plan.id &&
-      s.status === 'completed' &&
-      !s.loggedEntryId &&
       !loggedIds.has(s.id) &&
-      s.elapsedSeconds >= 60,
+      (!stageFilter || s.stageId === stageFilter) &&
+      entryFilter === 'all',
   )
 
   const unstagedTasks = planTasks.filter(
@@ -513,10 +515,6 @@ function LearningPlanDetail({ id, segmentId }) {
   }
 
   function launchFocus(extra = {}) {
-    if (data.focus?.active) {
-      toast('当前已有进行中的专注计时。')
-      return
-    }
     edit({ special: 'focusLaunch', initial: { planId: plan.id, ...extra } })
   }
 
@@ -856,28 +854,16 @@ function LearningPlanDetail({ id, segmentId }) {
                 )}
               </div>
 
-              {unloggedFocus.length > 0 && (
+              {standaloneFocus.length > 0 && (
                 <div className="unlogged-focus-box">
-                  <strong style={{ fontSize: 13.5 }}>
-                    尚未补记心得/证据的专注记录（{unloggedFocus.length}）
-                  </strong>
-                  {unloggedFocus.slice(0, 5).map((s) => (
-                    <div className="line wrap" key={s.id}>
-                      <span className="meta">
-                        {formatDate(s.endedAt || s.startedAt, true)} ·{' '}
-                        {formatDuration(Math.round(s.elapsedSeconds / 60))}
-                        {s.label ? ` · ${s.label}` : ''}
-                      </span>
-                      <button className="link" onClick={() => edit({ special: 'focusSettle', session: s })}>
-                        补记为学习记录
-                      </button>
-                    </div>
-                  ))}
+                  <strong>专注记录 · {standaloneFocus.length} 次</strong>
+                  <FocusHistory key={id + stageFilter} sessions={standaloneFocus} />
                 </div>
               )}
 
               {visibleEntries.length > 0 ? (
                 visibleEntries.map((entry) => {
+                  const session = focusById.get(entry.focusSessionId)
                   const stage = entry.stageId && lookup(entry.stageId)
                   const task = entry.taskId && lookup(entry.taskId)
                   return (
@@ -890,6 +876,17 @@ function LearningPlanDetail({ id, segmentId }) {
                           </div>
                           <div className="meta">
                             <span>实际学习日 {entry.studiedOn}</span>
+                            {session && (
+                              <button
+                                type="button"
+                                className="link"
+                                data-session-id={session.id}
+                                onClick={() => edit({ special: 'focusSettle', session })}
+                              >
+                                <Timer size={14} />
+                                查看复盘
+                              </button>
+                            )}
                             {entry.durationMinutes && (
                               <span>投入 {formatDuration(entry.durationMinutes)}</span>
                             )}
@@ -940,10 +937,8 @@ function LearningPlanDetail({ id, segmentId }) {
                     </article>
                   )
                 })
-              ) : (
-                <Empty>
-                  还没有符合条件的进度证据或心得记录。点击「记录证据 / 心得」写下第一次真实投入吧。
-                </Empty>
+              ) : !standaloneFocus.length && (
+                <Empty>暂无符合条件的学习记录。点击「记录证据 / 心得」可手动添加。</Empty>
               )}
 
               <PlanScheduleComparison stages={stages} />

@@ -145,6 +145,20 @@ export const automationTemplates = [
       '请巡检所有进行中的学习计划：检查是否有连续 3 天以上未记录学习/专注的计划、逾期的学习待办、积压超过 5 张的到期复习卡，或长期未解决的疑问卡点。如果一切节奏正常，保持安静（hasFindings 设为 false）；若有停滞或卡点，给出精炼提醒和一条具体重启行动建议。',
   },
   {
+    id: 'dynamic_daily_reports',
+    name: '19点动态日报·周报·月报',
+    summary: '每天 19:00 根据日期自动选择日报、周报或月报，周六无动态时保持安静',
+    kind: 'cron',
+    rrule: 'RRULE:FREQ=DAILY;BYHOUR=19;BYMINUTE=0',
+    actionMode: 'readonly',
+    dataScopes: ['tasks', 'projects', 'learning', 'people', 'memory', 'receipts'],
+    timeWindow: 'this_month',
+    notificationPolicy: 'on_findings',
+    autoArchive: true,
+    prompt:
+      '你是 SoulStack 的每日动态报告助手。每次运行时间是北京时间当日 19:00。先按当前日期严格选择一种模式，优先级必须是：第一，如果今天是当月最后一天，生成月报，统计范围为本月 1 日至今天；第二，否则如果今天是周日，生成周报，统计范围为本周周一至今天；第三，否则如果今天是工作日（周一至周五），生成日报，统计范围为今天；第四，如果今天是周六且不是当月最后一天，设置 hasFindings 为 false，不生成报告并保持安静。月报请总结本月真实完成事项、项目和里程碑动态、学习投入与复习情况、逾期或未完成事项、重要人脉动态，并给出下月建议。周报请总结本周真实完成、延后和逾期事项、项目与学习推进、卡点，并给出下周最优先的 3 条建议。日报请总结今日真实完成事项、未完成或延后事项、今日学习投入、明日重点提醒。严格按照实际完成时间归期，区分计划日期、截止日期和完成日期。只依据 SoulStack 提供的真实指标、记录和源链接，不编造数字、事件或原因。报告分成清晰的小节，inboxTitle 要包含模式和日期，inboxSummary 用一句话概括。若所选范围没有任何真实动态，设置 hasFindings 为 false。只读生成报告，不创建、修改、完成或取消任何业务记录。',
+  },
+  {
     id: 'blank',
     name: '自定义任务',
     summary: '自由编写任意指令，按自定义 RRULE 频率定时执行',

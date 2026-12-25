@@ -224,6 +224,7 @@ function useLibrarySearch(term, filter, sort, revision) {
 }
 
 export function LibrarySidebar({
+  screenControls,
   catalog,
   treeFolder,
   tags,
@@ -379,6 +380,7 @@ export function LibrarySidebar({
           <Tool label="回顾笔记" icon={History} onClick={() => action('review')} />
           <Tool label="笔记库设置" icon={Settings2} onClick={() => action('settings')} />
           <Tool label="收起目录" icon={PanelLeftClose} onClick={hide} />
+          {screenControls}
         </div>
         <div className="nt-row nt-create">
           <button className="nt-primary nt-grow" type="button" onClick={() => action('quick')}>

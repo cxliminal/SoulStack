@@ -62,16 +62,26 @@ function createSemaphore(maxActive, maxQueued, busyMessage) {
 const withSpeakSlot = createSemaphore(2, 6, '当前语音播报队列繁忙，请稍后再试。')
 const withTranscribeSlot = createSemaphore(1, 2, '本机离线语音识别队列繁忙，请稍候。')
 
-function runChild(cmd, args, { timeout = 15_000, signal = null, maxBuffer = 4 * 1024 * 1024 } = {}, runner = execFile) {
+function runChild(
+  cmd,
+  args,
+  { timeout = 15_000, signal = null, maxBuffer = 4 * 1024 * 1024 } = {},
+  runner = execFile,
+) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
       return reject(Object.assign(new Error('请求已取消'), { aborted: true, status: 499 }))
     }
-    const child = runner(cmd, args, { timeout, killSignal: 'SIGKILL', maxBuffer }, (error, stdout, stderr) => {
-      signal?.removeEventListener('abort', onAbort)
-      if (error) return reject(Object.assign(error, { stdout, stderr }))
-      resolve({ stdout, stderr })
-    })
+    const child = runner(
+      cmd,
+      args,
+      { timeout, killSignal: 'SIGKILL', maxBuffer },
+      (error, stdout, stderr) => {
+        signal?.removeEventListener('abort', onAbort)
+        if (error) return reject(Object.assign(error, { stdout, stderr }))
+        resolve({ stdout, stderr })
+      },
+    )
     const onAbort = () => {
       try {
         child?.kill?.('SIGKILL')
@@ -82,7 +92,7 @@ function runChild(cmd, args, { timeout = 15_000, signal = null, maxBuffer = 4 * 
 }
 
 /**
- * Parse `/usr/bin/say -v '?'` output into a clean, deduplicated list of Chinese & English voices.
+ * Parse `/usr/bin/say -v '?'` output into a clean, deduplicated list of voices supported by speech recognition.
  * Handles macOS voice names with nested parentheses like `Tingting (Chinese (China mainland))`.
  */
 export function parseSayVoices(raw) {
@@ -93,25 +103,28 @@ export function parseSayVoices(raw) {
     if (!m) continue
     const fullName = m[1].trim()
     const locale = m[2].trim()
-    if (!/^(zh_CN|zh_TW|zh_HK|en_US|en_GB)$/.test(locale)) continue
+    if (!/^(zh_CN|zh_TW|zh_HK|en_US|en_GB|ja_JP|ko_KR)$/.test(locale)) continue
     // Extract canonical display name while keeping exact `say -v` voice argument
     const shortName = fullName.replace(/\s*\([^)]*(?:\([^)]*\)[^)]*)?\)\s*$/, '').trim() || fullName
     const key = `${shortName}:${locale}`
     if (seen.has(key)) continue
     // Skip novelty/effect voices
-    if (/^(Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Grandma|Grandpa|Junior|Kathy|Ralph|Fred)$/i.test(shortName)) {
+    if (
+      /^(Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Grandma|Grandpa|Junior|Kathy|Ralph|Fred)$/i.test(
+        shortName,
+      )
+    ) {
       continue
     }
-    const langTag =
-      locale === 'zh_CN'
-        ? '中文（普通话）'
-        : locale === 'zh_TW'
-          ? '中文（台湾）'
-          : locale === 'zh_HK'
-            ? '中文（粤语）'
-            : locale === 'en_US'
-              ? 'English (US)'
-              : 'English (UK)'
+    const langTag = {
+      zh_CN: '中文（普通话）',
+      zh_TW: '中文（台湾）',
+      zh_HK: '中文（粤语）',
+      en_US: 'English (US)',
+      en_GB: 'English (UK)',
+      ja_JP: '日语',
+      ko_KR: '韩语',
+    }[locale]
     seen.set(key, {
       id: fullName,
       shortName,
@@ -146,14 +159,18 @@ export async function listMacVoices(force = false, runner = execFile) {
 /**
  * Strictly validate a RIFF/WAVE 16kHz 16-bit mono PCM buffer by scanning WAV chunks.
  */
-export function validateWav(buf) {
+export function validateWav(buf, includeData = false) {
   check(Buffer.isBuffer(buf) && buf.length >= 44, '音频格式无效（非标准 WAV 文件）。')
   check(buf.length <= VOICE_WAV_LIMIT_BYTES, '单段录音不能超过 4 MB。', 413)
-  check(buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WAVE', '仅支持标准 RIFF/WAVE 音频格式。')
+  check(
+    buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WAVE',
+    '仅支持标准 RIFF/WAVE 音频格式。',
+  )
 
   let offset = 12
   let fmt = null
   let dataSize = null
+  let dataStart
   while (offset + 8 <= buf.length) {
     const chunkId = buf.toString('ascii', offset, offset + 4)
     const chunkSize = buf.readUInt32LE(offset + 4)
@@ -168,6 +185,7 @@ export function validateWav(buf) {
       }
     } else if (chunkId === 'data') {
       dataSize = chunkSize
+      dataStart = payloadStart
     }
     offset = payloadStart + chunkSize + (chunkSize % 2)
   }
@@ -181,11 +199,17 @@ export function validateWav(buf) {
   const bytesPerSec = fmt.sampleRate * fmt.numChannels * (fmt.bitsPerSample / 8)
   const durationSec = dataSize / bytesPerSec
   check(durationSec <= 60.5, '单段语音最长支持 60 秒。', 413)
-  return { valid: true, durationSec, tooShort: durationSec < 0.15 }
+  check(dataSize % 2 === 0, '语音片段不完整。')
+  return {
+    valid: true,
+    durationSec,
+    tooShort: durationSec < 0.15,
+    ...(includeData && { data: buf.subarray(dataStart, dataStart + dataSize) }),
+  }
 }
 
 /**
- * Parse multipart/form-data WAV upload strictly (1 file <= 4 MB, 1 optional language field).
+ * Parse multipart/form-data WAV upload strictly (1 file <= 4 MB, optional language and local vocabulary).
  */
 export function readVoiceUpload(req) {
   const maxReq = VOICE_WAV_LIMIT_BYTES + 256 * 1024
@@ -194,7 +218,7 @@ export function readVoiceUpload(req) {
   try {
     reader = busboy({
       headers: req.headers,
-      limits: { files: 1, fields: 2, fieldSize: 1024, fileSize: VOICE_WAV_LIMIT_BYTES + 1 },
+      limits: { files: 1, fields: 2, fieldSize: 10000, fileSize: VOICE_WAV_LIMIT_BYTES + 1 },
     })
   } catch {
     check(false, '语音上传请求格式无效。')
@@ -202,6 +226,7 @@ export function readVoiceUpload(req) {
   return new Promise((resolve, reject) => {
     let failed = false
     let language = 'zh-CN'
+    let terms
     let chunks = []
     let total = 0
     let gotFile = false
@@ -217,6 +242,7 @@ export function readVoiceUpload(req) {
     reader.on('filesLimit', () => fail('每次只能上传一段语音。'))
     reader.on('field', (name, val) => {
       if (name === 'language' && VOICE_LANGUAGES.includes(val)) language = val
+      if (name === 'terms' && val.length <= 2400) terms = val
     })
     reader.on('file', (name, stream) => {
       if (failed || name !== 'audio') {
@@ -235,7 +261,7 @@ export function readVoiceUpload(req) {
     reader.on('close', () => {
       if (failed) return
       if (!gotFile || total === 0) return fail('未接收到语音数据。')
-      resolve({ buffer: Buffer.concat(chunks), language })
+      resolve({ buffer: Buffer.concat(chunks), language, ...(terms && {terms}) })
     })
     req.on('error', () => fail())
     req.on('aborted', () => fail())
@@ -291,12 +317,20 @@ export async function updateVoiceConfig(db, body) {
 
 async function invokeVoiceHelper(input, timeout = 25_000, runner = execFile) {
   if (process.platform !== 'darwin') {
-    return { status: 'unavailable', detail: '本机离线语音识别需要 macOS 13 或更新版本。', onDeviceAvailable: false }
+    return {
+      status: 'unavailable',
+      detail: '本机离线语音识别需要 macOS 13 或更新版本。',
+      onDeviceAvailable: false,
+    }
   }
   try {
     await access(voiceBinary)
   } catch {
-    return { status: 'unavailable', detail: '离线语音助手尚未编译，请运行 bash native/build-voice-asr.sh。', onDeviceAvailable: false }
+    return {
+      status: 'unavailable',
+      detail: '离线语音助手尚未编译，请运行 bash native/build-voice-asr.sh。',
+      onDeviceAvailable: false,
+    }
   }
   let dir
   try {
@@ -305,12 +339,22 @@ async function invokeVoiceHelper(input, timeout = 25_000, runner = execFile) {
     const resPath = join(dir, 'result')
     await writeFile(reqPath, JSON.stringify(input), { mode: 0o600 })
     await writeFile(resPath, '', { mode: 0o600 })
-    await runChild('/usr/bin/open', ['-g', '-n', '-W', '-i', reqPath, '-o', resPath, voiceApp], { timeout }, runner)
+    await runChild(
+      '/usr/bin/open',
+      ['-g', '-n', '-W', '-i', reqPath, '-o', resPath, voiceApp],
+      { timeout },
+      runner,
+    )
     const raw = await readFile(resPath, 'utf8')
     return JSON.parse(raw)
   } catch (err) {
-    if (err.killed) return { status: 'timeout', detail: '本机语音识别超时，请重试。', onDeviceAvailable: false }
-    return { status: 'unavailable', detail: '无法调用本机离线语音助手，请检查图形会话与授权。', onDeviceAvailable: false }
+    if (err.killed)
+      return { status: 'timeout', detail: '本机语音识别超时，请重试。', onDeviceAvailable: false }
+    return {
+      status: 'unavailable',
+      detail: '无法调用本机离线语音助手，请检查图形会话与授权。',
+      onDeviceAvailable: false,
+    }
   } finally {
     if (dir) await rm(dir, { recursive: true, force: true }).catch(() => {})
   }
@@ -351,7 +395,18 @@ export async function speakText(body, { signal = null, runner = execFile, voices
       try {
         await runChild(
           '/usr/bin/say',
-          ['-v', voiceArg, '-r', String(rate), '--file-format=m4af', '--data-format=aac', '-o', m4aPath, '-f', inputPath],
+          [
+            '-v',
+            voiceArg,
+            '-r',
+            String(rate),
+            '--file-format=m4af',
+            '--data-format=aac',
+            '-o',
+            m4aPath,
+            '-f',
+            inputPath,
+          ],
           { timeout: 15_000, signal },
           runner,
         )
@@ -397,7 +452,11 @@ export async function transcribeWav({ buffer, language = 'zh-CN' }, { runner = e
     try {
       const wavPath = join(dir, 'utterance.wav')
       await writeFile(wavPath, buffer, { mode: 0o600 })
-      const reply = await invokeVoiceHelper({ action: 'transcribe', audioPath: wavPath, locale: safeLocale }, 25_000, runner)
+      const reply = await invokeVoiceHelper(
+        { action: 'transcribe', audioPath: wavPath, locale: safeLocale },
+        25_000,
+        runner,
+      )
       if (reply.status === 'denied' || reply.status === 'unknown') {
         check(false, reply.detail || '请先授权 macOS 语音识别权限。', 403)
       }

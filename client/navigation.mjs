@@ -71,6 +71,11 @@ export function createNavigation(path, go) {
     const i = order.indexOf(current?.key)
     return i !== -1 && !!order[i + step] && history.state?.soulEntry === current.key
   }
+  function move(step) {
+    if (!canMove(step) || document.querySelector('dialog[open],.focus-overlay,[data-page-surface="true"]'))
+      return
+    history.go(step)
+  }
   const parent = (entry) => entries.get(entry.parent)
-  return { visit, open, back, parent, canMove, replaceRoute }
+  return { visit, open, back, parent, canMove, move, replaceRoute }
 }

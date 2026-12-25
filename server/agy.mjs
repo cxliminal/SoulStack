@@ -278,7 +278,7 @@ export async function runAgy(
         (data.attachments?.length || data.projectCategories || data.batched ? '\n' + prompt : '')
       : prompt
     const content =
-      (data.note ? prompt : header) +
+      (data.note || data.noteWrite ? prompt : header) +
       workspaceGuide +
       imageGuide +
       (dirs.length || data.note

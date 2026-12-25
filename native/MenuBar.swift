@@ -316,7 +316,7 @@ private final class QuickCaptureController: NSObject, NSTextFieldDelegate, NSWin
         let btnCal = makeLinkButton("统一日历", action: #selector(openCalendar))
         let btnNotes = makeLinkButton("打开笔记", action: #selector(openNotes))
         let btnVoice = makeLinkButton("语音对话", action: #selector(openVoice))
-        let btnFocus = makeLinkButton("25分专注", action: #selector(startFocus))
+        let btnFocus = makeLinkButton("25分专注…", action: #selector(chooseFocusMode(_:)))
         foot.addArrangedSubview(btnHome)
         foot.addArrangedSubview(btnCal)
         foot.addArrangedSubview(btnNotes)
@@ -559,8 +559,23 @@ private final class QuickCaptureController: NSObject, NSTextFieldDelegate, NSWin
         client.openPage("voice")
     }
 
-    @objc private func startFocus() {
+    @objc private func chooseFocusMode(_ sender: NSButton) {
         guard !startingFocus else { return }
+        let menu = NSMenu()
+        let choices: [(QuickFocusMode, String)] = [
+            (.relaxed, "宽松（默认）· 可拖动计时小窗"),
+            (.strict, "严格 · 锁定 Soul Stack 并挂断语音通话"),
+        ]
+        for (mode, title) in choices {
+            let item = menu.addItem(withTitle: title, action: #selector(startFocus(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = mode
+        }
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.maxY), in: sender)
+    }
+
+    @objc private func startFocus(_ sender: NSMenuItem) {
+        guard !startingFocus, let mode = sender.representedObject as? QuickFocusMode else { return }
         startingFocus = true
         let submitted = draft
         Task { @MainActor in
@@ -569,7 +584,7 @@ private final class QuickCaptureController: NSObject, NSTextFieldDelegate, NSWin
                 self.onRefresh()
             }
             do {
-                try await client.startQuickPomodoro().get()
+                try await client.startQuickPomodoro(focusMode: mode).get()
                 guard self.panel.isVisible, submitted == self.draft else { return }
                 self.playFeedback("start")
                 self.hideAndRestoreFocus()
@@ -725,6 +740,7 @@ private final class MenuBarApp: NSObject, NSApplicationDelegate {
             ("打开今天", #selector(openTodayPage)),
             ("打开统一日历", #selector(openCalendarPage)),
             ("实时语音对话", #selector(openVoicePage)),
+            ("会议录音与转写", #selector(openMeetingsPage)),
             ("打开对话", #selector(openChatPage)),
             ("打开笔记库", #selector(openNotesPage)),
             ("打开学习与番茄钟", #selector(openLearningPage)),
@@ -768,6 +784,7 @@ private final class MenuBarApp: NSObject, NSApplicationDelegate {
     @objc private func openPendingPage() { client.openPage("chat/pending") }
     @objc private func openTodayPage() { client.openPage("today") }
     @objc private func openCalendarPage() { client.openPage("calendar") }
+    @objc private func openMeetingsPage() { client.openPage("meetings") }
     @objc private func openVoicePage() { client.openPage("voice") }
     @objc private func openNotesPage() { client.openPage("notes") }
     @objc private func openChatPage() { client.openPage("chat") }

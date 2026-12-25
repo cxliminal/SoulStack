@@ -8,8 +8,17 @@ export function sourceDigest({ meeting, speakers, segments }) {
     meeting.title,
     meeting.language,
     meeting.notes,
+    meeting.speechOptions?.template || 'meeting',
+    meeting.markers || [],
     speakers.map((s) => [s.id, s.displayName, s.personId]),
-    segments.map((s) => [s.id, s.speakerId, s.startMs, s.endMs, s.text]),
+    segments.map((s) => [
+      s.id,
+      s.speakerId,
+      s.startMs,
+      s.endMs,
+      s.text,
+      ...(s.alternativeText ? ['review'] : []),
+    ]),
   ]
   return createHash('sha256').update(JSON.stringify(source)).digest('hex')
 }
@@ -67,17 +76,24 @@ export async function summarizeTranscript(detail, model, selection, dt, zone) {
   const previous = new Map(
     (meeting.summary?.actionItems || []).filter((a) => a.proposalId).map((a) => [identity(a), a]),
   )
-  const batches = transcriptBatches(segments)
+  const uncertain = segments.filter((s) => s.alternativeText)
+  const batches = transcriptBatches(segments.filter((s) => !s.alternativeText))
   const items = new Map()
   const overviews = []
   const summary = {
+    chapters: [],
     discussions: [],
+    information: [],
     decisions: [],
     actionItems: [],
     openQuestions: [],
     generatedAt: dt.toUTC().toISO(),
     sourceDigest: sourceDigest(detail),
     provider: selection.provider,
+  }
+  if (uncertain.length) {
+    overviews.push(uncertain.length + ' 段数字识别有分歧，暂未纳入纪要与行动。校对后可重新生成。')
+    summary.openQuestions.push({ question: '请听原声核对时间或数量', segmentIds: uncertain.map((s) => s.id) })
   }
   let unmatched = 0
   for (const [i, batch] of batches.entries()) {
@@ -86,6 +102,10 @@ export async function summarizeTranscript(detail, model, selection, dt, zone) {
         meetingTitle: meeting.title,
         language: meeting.language,
         notes: meeting.notes,
+        template: meeting.speechOptions?.template || 'meeting',
+        marks: (meeting.markers || [])
+          .filter((mark) => mark.time >= batch[0].startMs && mark.time <= batch.at(-1).startMs + 60000)
+          .map(({ time, text }) => ({ time, text })),
         speakers: speakers.map(({ label, displayName }) => ({ label, displayName })),
         segments: batch,
         now: dt.toFormat('yyyy-MM-dd HH:mm'),
@@ -99,9 +119,16 @@ export async function summarizeTranscript(detail, model, selection, dt, zone) {
       ...entry,
       segmentIds: [...new Set(entry.segmentIds || [])].filter((id) => byId.has(id)),
     })
+    for (const chapter of ai.chapters || []) {
+      const entry = linked(chapter)
+      if (!entry.segmentIds.length) continue
+      entry.startMs = Math.min(...entry.segmentIds.map((id) => byId.get(id).startMs))
+      summary.chapters.push(entry)
+    }
     overviews.push(ai.overview)
     summary.provider = ai.provider || summary.provider
     for (const d of ai.discussions || []) summary.discussions.push({ ...linked(d), topic: d.topic || d.text })
+    for (const d of ai.information || []) summary.information.push({ ...linked(d), text: d.text })
     for (const d of ai.decisions || []) summary.decisions.push({ ...linked(d), title: d.title || d.text })
     for (const q of ai.openQuestions || [])
       summary.openQuestions.push({ ...linked(q), question: q.question || q.text })
@@ -123,6 +150,7 @@ export async function summarizeTranscript(detail, model, selection, dt, zone) {
     }
   }
   if (unmatched) overviews.push(`${unmatched} 项行动无法在所引原文中核实，已从拟议行动排除。`)
+  summary.chapters.sort((a, b) => a.startMs - b.startMs)
   summary.overview = overviews.join('\n')
   summary.actionItems = [...items.values()]
   return summary

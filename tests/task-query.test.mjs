@@ -21,11 +21,13 @@ const ids = (text) =>
   ask(text)
     .records.map((r) => r.id)
     .sort()
-test('AI 查询五种状态与延误完成记录，进度按当前显示分类，过计划日不算延误', () => {
+test('AI 查询五种状态与延误完成记录，逾期按计划和截止中较早的日期计算，保留实际进度', () => {
   const data = [
-    task('未做', { planDate: '2026-12-15' }),
+    task('未做', { planDate: '2026-12-31', remindAt: '2026-12-29T08:00' }),
     task('执行', { inProgress: true, dueDate: '2026-12-31' }),
     task('滞后', { inProgress: true, dueDate: '2026-12-29' }),
+    task('学习', { inProgress: true, planDate: '2026-12-30' }),
+    task('两日期', { planDate: '2026-12-28', dueDate: '2026-12-29' }),
     task('结束', { status: 'completed', completedAt: '2026-12-30T18:00:00Z', delayAtCompletion: 3 }),
     task('准时', { status: 'completed', completedAt: '2026-12-30T18:00:00Z', delayAtCompletion: 0 }),
     task('终止', { status: 'cancelled', dueDate: '2026-12-28' }),
@@ -33,8 +35,13 @@ test('AI 查询五种状态与延误完成记录，进度按当前显示分类�
   for (const [query, want] of [
     ['未开始', ['未做']],
     ['进行中', ['执行']],
-    ['已延误', ['滞后']],
-    ['今天已延误', ['滞后']],
+    ['已延误', ['滞后', '学习', '两日期']],
+    ['今天已延误', ['滞后', '学习', '两日期']],
+    ['已延误且进行中', ['学习', '滞后']],
+    ['已延误但未开始', ['两日期']],
+    ['昨天延误', ['学习']],
+    ['已过计划日', ['学习', '两日期']],
+    ['已过截止日', ['滞后', '两日期']],
     ['已完成', ['结束', '准时']],
     ['已取消', ['终止']],
     ['今天延误完成', ['结束']],
@@ -46,12 +53,16 @@ test('AI 查询五种状态与延误完成记录，进度按当前显示分类�
       assert.deepEqual(result.workspace.overview.taskStatusCounts, {
         notStarted: 1,
         inProgress: 1,
-        delayed: 1,
+        delayed: 3,
         completed: 2,
         cancelled: 1,
       })
-      assert.equal(result.records[0].taskStatusLabel, '已延误')
-      assert.equal(result.records[0].delayDays, 2)
+      assert.ok(result.records.every((r) => r.taskStatusLabel === '已延误'))
+      assert.deepEqual(Object.fromEntries(result.records.map((r) => [r.id, r.delayDays])), {
+        滞后: 2,
+        学习: 1,
+        两日期: 3,
+      })
       assert.equal(result.workspace.activeTasks.find((r) => r.id === '滞后').taskStatus, 'delayed')
     }
   }
@@ -67,7 +78,8 @@ test('按北京时间过滤待办的计划日、截止日和提醒日，跨年�
     ['下个月有哪些任务？', ['跨天', '现在', '周六', '下周']],
     ['明天有哪些待办？', []],
     ['有多少未完成的待办没有日期？', ['无日期']],
-    ['列出已逾期的任务', ['逾期']],
+    ['列出已逾期的任务', ['逾期', '跨天']],
+    ['列出已过截止日的任务', ['逾期']],
     ['今天完成了哪些任务？', ['已完成']],
     ['昨天取消了哪些待办？', ['已取消']],
     ['下周有多少高优先级待办？', ['下周']],

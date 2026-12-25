@@ -60,7 +60,7 @@ export function displayPathFor(absPath) {
 function isBlockedPath(resolved) {
   const home = resolve(homedir())
   if (resolved === home)
-    return '为保护隐私安全，不能直接挂载整个用户主目录，请选择具体资料文件夹（如 ~/Documents/Research）。'
+    return '为保护隐私安全，不能直接挂载整个用户主目录，请选择具体资料文件夹（如 ~/XiLin）。'
   if (blockedSystemRoots.has(resolved)) return '为保护系统安全，不能挂载系统根目录。'
   for (const sys of ['/System', '/Library', '/etc', '/private/etc', '/dev', '/usr', '/bin', '/sbin']) {
     if (resolved.startsWith(sys + sep)) return '为保护系统安全，不能挂载系统目录。'
@@ -81,7 +81,7 @@ export async function validateWorkspacePath(rawPath) {
   )
   check(!rawPath.includes('\0'), '文件夹路径包含非法字符。')
   const expanded = expandUserPath(rawPath)
-  check(isAbsolute(expanded), '请输入绝对路径，或以 ~/ 开头的路径（例如 ~/Documents/Research）。')
+  check(isAbsolute(expanded), '请输入绝对路径，或以 ~/ 开头的路径（例如 ~/XiLin）。')
   let resolved
   try {
     resolved = await realpath(expanded)
@@ -118,11 +118,14 @@ export async function ensureDefaultWorkspaceDirs(pool) {
   await tx(pool, async (db) => {
     const current = await one(db, 'SELECT seeded FROM workspace_settings WHERE singleton')
     if (current?.seeded) return
-    const configuredDefault = process.env.SOULSTACK_DEFAULT_WORKSPACE_DIR
+    const configuredDefault =
+      process.env.SOULSTACK_DEFAULT_WORKSPACE_DIR !== undefined
+        ? process.env.SOULSTACK_DEFAULT_WORKSPACE_DIR
+        : join(homedir(), 'XiLin')
     if (configuredDefault && configuredDefault.trim()) {
       try {
         const resolved = await validateWorkspacePath(configuredDefault)
-        const label = basename(resolved) || 'Workspace'
+        const label = basename(resolved) || 'XiLin'
         await db.query(
           `INSERT INTO workspace_dirs (path, label, "isDefault")
            VALUES ($1, $2, true)

@@ -34,7 +34,13 @@ try {
   browser = await chromium.launch({ channel: 'chrome', args: ['--autoplay-policy=no-user-gesture-required'] })
   const context = await browser.newContext({ locale: 'zh-CN', timezoneId: 'Asia/Shanghai' })
   await context.addInitScript(() => {
-    window.SpeechRecognition = undefined
+    window.connectionAttempts = 0
+    window.SpeechRecognition = class {
+      start() {
+        window.connectionAttempts++
+      }
+      stop() {}
+    }
     window.webkitSpeechRecognition = undefined
     window.audioStreams = []
     navigator.mediaDevices.getUserMedia = async () => {
@@ -84,12 +90,16 @@ try {
       return count
     })
   await page.goto(studio)
+  await page.locator('.recording-status').filter({ hasText: '待录音' }).waitFor()
   await open().click()
+  await page.locator('.recording-status').filter({ hasText: '录音中' }).waitFor()
   const pause = page.getByRole('button', { name: '暂停', exact: true })
   await pause.waitFor()
   await page.waitForTimeout(1200)
   await pause.click()
+  await page.locator('.recording-status').filter({ hasText: '已暂停' }).waitFor()
   const paused = await wait((r) => r.status === 'paused')
+  assert.equal(await page.evaluate(() => window.connectionAttempts), 0, '未经同意不能自动启用浏览器识别')
   assert.ok(paused.durationSeconds > 0)
   const frozen = await page.locator('.meeting-timer').textContent()
   await page.waitForTimeout(1100)
@@ -98,16 +108,51 @@ try {
   await wait((r) => r.status === 'recording')
   const other = await context.newPage()
   await other.goto(studio)
-  await other.getByRole('button', { name: '开启麦克风与实时转写' }).click()
-  await other.getByText(/该会议已在另一页面/).waitFor({ timeout: 5000 })
+  await other.getByText(/其他窗口正在录音/).waitFor({ timeout: 5000 })
+  assert.ok(await other.getByRole('button', { name: '请在原窗口操作' }).isDisabled())
+  assert.ok(await other.getByRole('button', { name: '停止并保存录音' }).isDisabled())
+  await pause.click()
+  await other.getByText(/其他窗口已暂停/).waitFor()
+  await page.getByRole('button', { name: '继续录制' }).click()
+  await other.getByText(/其他窗口正在录音/).waitFor()
   assert.equal(await other.evaluate(() => window.audioStreams.length), 0)
   await other.close()
   assert.ok((await journalSize()) > 0)
   await page.goto(base + '/#tasks')
+  await page.locator('main.page-tasks').waitFor()
+  await page.waitForTimeout(800)
+  assert.equal(await page.evaluate(() => window.audioStreams.length === 1 && window.audioStreams[0].active), true, '离开会议进入待办后要保留原麦克风')
+  assert.equal((await read()).status, 'recording')
+  const dock = page.locator('.media-dock')
+  const dockAction = (name) => dock.getByRole('button', { name, exact: true })
+  await dock.getByText(/录音中/).waitFor()
+  const before = await journalSize()
+  await page.waitForTimeout(1300)
+  assert.ok((await journalSize()) > before, '收起后持续暂存音频')
+  await dockAction('暂停').click()
+  await wait((r) => r.status === 'paused')
+  await page.goto(base + '/#notes')
+  await dock.getByText(/已暂停/).waitFor()
+  assert.equal((await read()).count, 0)
+  await dockAction('继续').click()
+  await wait((r) => r.status === 'recording')
+  await dockAction('展开返回').click()
+  await pause.waitFor()
+  await page.goto(base + '/#meetings')
+  await dock.getByText(/录音中/).waitFor()
+  await page.goto(studio)
+  await pause.waitFor()
+  await page.goto(base + '/#projects')
+  await dock.getByText(/录音中/).waitFor()
+  assert.equal(await page.evaluate(() => window.audioStreams.length), 1)
+  assert.equal((await read()).count, 0, '多次切换不应把录音分成多个文件')
+  // A genuine device interruption must still pause and persist this take.
+  await page.evaluate(() => window.audioStreams[0].getAudioTracks()[0].dispatchEvent(new Event('ended')))
+  await dock.waitFor({ state: 'detached' })
   const saved = await wait((r) => r.count === 1 && r.status === 'paused')
   await page.waitForFunction(() => window.audioStreams.every((s) => !s.active))
   assert.ok(saved.durationSeconds >= paused.durationSeconds)
-  console.log('✓ 暂停不累计，另一个标签页无法重复开启，切页后已停麦并保存')
+  console.log('✓ 切换模块连续录音，悬浮暂停和继续、返回再离开、跨窗口互斥，仅断开音源后自动暂停保存')
   await page.goto(studio)
   await open().click()
   await pause.waitFor()
@@ -143,7 +188,12 @@ try {
   const extra = await tx(pool, (db) =>
     manageMeeting(db, {
       op: 'create',
-      changes: { title: '录音过程中刷新', consentConfirmed: true, status: 'recording' },
+      changes: {
+        title: '录音过程中刷新',
+        consentConfirmed: true,
+        status: 'recording',
+        speechOptions: { webCaption: true, autoTranscribe: false },
+      },
     }),
   )
   const extraId = extra.meeting.id
@@ -184,6 +234,33 @@ try {
   assert.equal(await page.evaluate(() => window.audioStreams.length), 0)
   assert.deepEqual(errors, [])
   console.log('✓ 转写服务断线时限制重连，录制中刷新可恢复完整分段，不自动重开麦克风')
+
+  // The OS permission sheet may outlive the studio route. A pending session
+  // must be visible, cancellable by the OS, and still finish exactly once.
+  await page.evaluate(() => {
+    const open = navigator.mediaDevices.getUserMedia
+    navigator.mediaDevices.getUserMedia = async (...args) => {
+      await new Promise((resolve) => { window.grantAudio = resolve })
+      return open(...args)
+    }
+  })
+  await open().click()
+  await page.waitForFunction(() => !!window.grantAudio)
+  await page.goto(base + '/#tasks')
+  await dock.getByText('正在准备录音').waitFor()
+  await page.evaluate(() => window.grantAudio())
+  await dock.getByText(/录音中/).waitFor()
+  await page.waitForTimeout(1250)
+  await dockAction('结束').click()
+  await dock.waitFor({state:'detached'})
+  assert.ok(await page.locator('main.page-tasks').isVisible())
+  const finished = await one(pool, `SELECT status, (SELECT count(*)::int FROM meeting_audios WHERE "meetingId"=$1) AS count FROM meetings WHERE id=$1`,[extraId])
+  assert.equal(finished.status, 'completed')
+  assert.equal(finished.count,2)
+  assert.equal(await journalSize(),0)
+  assert.ok(await page.evaluate(()=>window.audioStreams.length===1&& !window.audioStreams[0].active))
+  assert.deepEqual(errors, [])
+  console.log('✓ 请求权限时切到待办，小窗开始、结束并只保存一次，不跳走也不遗留音轨')
 } catch (error) {
   console.error(errors)
   for (const page of browser?.contexts()[0]?.pages() || [])

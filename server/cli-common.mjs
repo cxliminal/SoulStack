@@ -237,7 +237,7 @@ export function buildStructuredPrompt({
     data.channel === 'voice'
       ? '\n当前为实时语音通话：summary 须简洁自然适合口语播报（不用 Markdown/链接/UUID）；口语识别可能有同音误字，请同时结合本轮最新 records 与 workspace（含 overview 与活跃待办/项目/学习计划列表）准确理解并回答；涉及提案时仍须严格按 JSON Schema 输出并提醒用户在屏幕核对确认。'
       : ''
-  const header = sessionId && !data.note
+  const header = sessionId && !data.note && !data.noteWrite
     ? `请结合当前会话的上下文理解本轮追问和指代，严格按既定 JSON Schema 输出，${workspaceDirs.length ? '仅可在已挂载的本机资料目录内只读查阅资料，不调用未授权工具' : '不调用未授权工具'}。涉及写入提案时，actions 仅能基于本轮明确决定，每项 evidence 必须逐字摘自本轮 text，记录（records）、活跃工作台快照（workspace）和记忆（memories）以本轮最新输入为准。` +
       voiceHint +
       (data.attachments?.length || data.projectCategories || data.batched ? '\n' + prompt : '')

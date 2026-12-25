@@ -322,7 +322,7 @@ test('改名的凭据文件仅在本机保存，普通资料与占位符照常�
     ['交接/备份.txt', '说明\n-----BEGIN OPENSSH PRIVATE KEY-----\n测试样本'],
     ['导出.json', JSON.stringify({ client_secret: 'fixture-only-1234567890' })],
     ['服务器.log', 'Authorization: Bearer fixture-token-not-a-real-secret'],
-    ['生产设置.txt', 'export DEMO_API_KEY="00000000000000000000"'],
+    ['生产设置.txt', 'export DEMO_API_KEY="fixture-key-1234567890"'],
     ['项目/．ｅｎｖ.local', '凭据文件'],
     ['源码/.config/gcloud/缓存.json', '仅存本地'],
     ['项目/.dbstudio-master.key', '仅存本地'],

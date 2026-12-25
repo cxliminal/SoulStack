@@ -1,0 +1,113 @@
+.focus-history {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+.focus-history-tools,
+.focus-history-search,
+.focus-history .focus-history-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+}
+.focus-history-tools {
+  flex-wrap: wrap;
+  margin-bottom: 5px;
+}
+.focus-history-search {
+  flex: 1 1 125px;
+  padding: 0 9px;
+  background: var(--white-drop);
+  border: 1px solid var(--lens-line);
+  border-radius: 18px;
+}
+.focus-history-search:focus-within {
+  border-color: var(--accent);
+}
+.focus-history-search svg {
+  flex: none;
+}
+.shell .focus-history-tools input[type='search'] {
+  padding: 0;
+  min-height: 34px;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  box-shadow: none;
+  font-size: 13px;
+}
+.shell .focus-history-tools input[type='search']::-webkit-search-cancel-button {
+  display: none;
+}
+.focus-history-tools > button {
+  flex: none;
+  padding: 7px 10px;
+  font-size: 13px;
+  border-radius: 18px;
+  border: 1px solid var(--lens-line);
+}
+.focus-history-tools > button[aria-pressed='true'] {
+  background: var(--lit);
+  color: var(--deep);
+}
+.focus-history .focus-history-row {
+  width: 100%;
+  padding: 10px 4px;
+  justify-content: space-between;
+  text-align: left;
+  border-radius: 10px;
+  font-size: 13px;
+}
+.focus-history .focus-history-row:is(:hover, :focus-visible),
+.focus-history-tools > button[aria-pressed='false']:hover {
+  background: var(--white-drop);
+}
+.focus-history-row .focus-history-detail,
+.focus-history-row .focus-history-open {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+.focus-history-detail > :is(strong, span) {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.focus-history-detail > :is(span, small) {
+  opacity: 0.8;
+  line-height: 1.45;
+  font-size: 12px;
+}
+.focus-history-row .focus-history-open {
+  flex: none;
+  text-align: right;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.focus-history-open strong {
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+}
+.focus-history-more {
+  justify-self: center;
+  margin-top: 5px;
+}
+.project-brief-actions:has(.project-focus-start) {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+@media (max-width: 520px) {
+  .shell .project-brief-actions:has(.project-focus-start) .outline {
+    font-size: 12px;
+    gap: 4px;
+    padding-inline: 7px;
+    min-height: 35px;
+  }
+}

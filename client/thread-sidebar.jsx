@@ -366,7 +366,7 @@ export function ThreadSidebar({ onClose, onOpen }) {
       return
     }
     if (body.op === 'delete') {
-      if (!(await deleteThread(body.id))) throw Error('无法删除。请先结束运行并处理待审批提案。')
+      await deleteThread(body.id)
       return
     }
     const result = await organize(body)

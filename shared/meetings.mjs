@@ -1,9 +1,12 @@
 export const MEETING_STATUSES = ['recording', 'paused', 'completed', 'cancelled']
-export const MEETING_LANGUAGES = ['zh-en', 'zh', 'en']
+export const MEETING_LANGUAGES = ['zh-en', 'zh', 'en', 'yue', 'ja', 'ko']
 export const MEETING_ACTION_KINDS = ['task', 'project', 'learningPlan', 'person', 'relation']
 
 export const MEETING_LANGUAGE_LABELS = {
   'zh-en': '中英混合',
+  yue: '粤语',
+  ja: '日语',
+  ko: '韩语',
   zh: '中文',
   en: 'English',
 }
@@ -51,26 +54,36 @@ export function parseTimestampToMs(raw) {
  */
 export function parseTranscriptText(raw) {
   if (typeof raw !== 'string' || !raw.trim()) return []
-  const rawLines = raw.replace(/\r\n?/g, '\n').split('\n').map((l) => l.trim())
-  const rangePattern = /^(\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d{1,3})?)\s*-->\s*(\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d{1,3})?)(?:\s+.*)?$/
+  const rawLines = raw
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((l) => l.trim())
+  const rangePattern =
+    /^(\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d{1,3})?)\s*-->\s*(\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d{1,3})?)(?:\s+.*)?$/
   const lines = []
   const isVtt = /^WEBVTT(?:\s|$)/i.test(rawLines[0])
-  for(let i=0;i<rawLines.length;i++) {
-    const line=rawLines[i]
-    if(!line || /^WEBVTT(?:\s|$)/i.test(line)) continue
-    if(isVtt && /^(NOTE(?:\s|$)|STYLE$|REGION$)/.test(line)) {
-      while(rawLines[i+1]) i++
+  for (let i = 0; i < rawLines.length; i++) {
+    const line = rawLines[i]
+    if (!line || /^WEBVTT(?:\s|$)/i.test(line)) continue
+    if (isVtt && /^(NOTE(?:\s|$)|STYLE$|REGION$)/.test(line)) {
+      while (rawLines[i + 1]) i++
       continue
     }
-    if ((/^\d+$/.test(line) || isVtt) && rangePattern.test(rawLines[i+1])) continue
+    if ((/^\d+$/.test(line) || isVtt) && rangePattern.test(rawLines[i + 1])) continue
     lines.push(line)
-    if(!rangePattern.test(line)) continue
-    const cue=[]
-    while(rawLines[i+1] && !rangePattern.test(rawLines[i+1])) {
-      if (/^\d+$/.test(rawLines[i+1]) && rangePattern.test(rawLines[i+2])) break
+    if (!rangePattern.test(line)) continue
+    const cue = []
+    while (rawLines[i + 1] && !rangePattern.test(rawLines[i + 1])) {
+      if (/^\d+$/.test(rawLines[i + 1]) && rangePattern.test(rawLines[i + 2])) break
       cue.push(rawLines[++i])
     }
-    if(cue.length) lines.push(cue.join('\n').replace(/^<v(?:\.\S+)?\s+([^>]+)>/i,'$1: ').replace(/<\/v>$/i,''))
+    if (cue.length)
+      lines.push(
+        cue
+          .join('\n')
+          .replace(/^<v(?:\.\S+)?\s+([^>]+)>/i, '$1: ')
+          .replace(/<\/v>$/i, ''),
+      )
   }
 
   const result = []
@@ -136,16 +149,16 @@ export function parseTranscriptText(raw) {
 // have an explicit offset, so a transcript timestamp also selects the take.
 export function meetingAudioAt(audios, activeId, ms) {
   const elapsed = Math.max(0, Number(ms) || 0)
-  const current = audios.find(a=>a.id===activeId)
+  const current = audios.find((a) => a.id === activeId)
   let chosen = current || audios[0]
-  if(!chosen) return null
-  if(!current || current.captureId){
+  if (!chosen) return null
+  if (!current || current.captureId) {
     let latest = null
-    for(const a of audios) {
-      if(!a.captureId || a.offsetMs>elapsed) continue
-      if(!latest || a.offsetMs>=latest.offsetMs) latest=a
+    for (const a of audios) {
+      if (!a.captureId || a.offsetMs > elapsed) continue
+      if (!latest || a.offsetMs >= latest.offsetMs) latest = a
     }
-    chosen=latest || chosen
+    chosen = latest || chosen
   }
-  return {id:chosen.id,time:Math.max(0,elapsed-(chosen.offsetMs||0))/1000}
+  return { id: chosen.id, time: Math.max(0, elapsed - (chosen.offsetMs || 0)) / 1000 }
 }

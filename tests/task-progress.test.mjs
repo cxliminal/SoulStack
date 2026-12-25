@@ -56,23 +56,27 @@ test('旧待办只在迁移时推断实际进度，按完成回执恢复延误�
   assert.equal((await get(pool, 'task', nowIdle.record.id)).inProgress, false)
 })
 
-test('待办保留原进度，截止日变化即时生效，完成时的延误天数不受后续编辑影响，可取消、恢复和撤回', async (t) => {
+test('待办保留原进度，计划与截止变化即时生效，完成时的延误天数不受后续编辑影响，可取消、恢复和撤回', async (t) => {
   const { pool, write } = await setup(t)
   const today = local().toISODate()
   const late = local().minus({ days: 3 }).toISODate()
   const { record: task } = await write('create', { title: '写报告', planDate: late })
   assert.equal(task.inProgress, false)
-  assert.equal(taskStatus(task, today), 'notStarted')
+  assert.equal(taskStatus(task, today), 'delayed')
+  assert.equal(taskStatus(task), 'notStarted')
   assert.throws(() => validate('task', { inProgress: 'true' }, task))
   assert.throws(() => validate('task', { status: 'delayed' }, task))
   assert.throws(() => validate('task', { delayAtCompletion: 1 }, task))
   const started = await write('update', { inProgress: true }, task)
-  assert.equal(taskStatus(started.record, today), 'inProgress')
+  assert.equal(taskStatus(started.record, today), 'delayed')
+  assert.equal(taskStatus(started.record), 'inProgress')
   const reset = await tx(pool, (db) => undoReceipt(db, started.receipt.id))
   assert.equal(reset.record.inProgress, false)
   const behind = await write('update', { inProgress: true, dueDate: late }, reset.record)
   assert.equal(taskStatus(behind.record, today), 'delayed')
-  const onTime = await write('update', { dueDate: today }, behind.record)
+  const movedDeadline = await write('update', { dueDate: today }, behind.record)
+  assert.equal(taskStatus(movedDeadline.record, today), 'delayed')
+  const onTime = await write('update', { planDate: today }, movedDeadline.record)
   assert.equal(taskStatus(onTime.record, today), 'inProgress')
   const done = await write('update', { status: 'completed', dueDate: late }, onTime.record)
   assert.equal(done.record.delayAtCompletion, 3)
@@ -90,6 +94,51 @@ test('待办保留原进度，截止日变化即时生效，完成时的延误�
   assert.equal(open.record.delayAtCompletion, null)
   const second = await write('complete', {}, open.record)
   assert.equal(second.record.delayAtCompletion, 0)
+})
+
+test('升级一次性补上已结算的专注进度，跳过已关闭、已删除、手动重置与无有效时长的待办', async (t) => {
+  const { pool, write } = await setup(t)
+  const planDate = local().minus({ days: 1 }).toISODate()
+  const records = {}
+  for (const title of ['学习', '手动重置', '已完成', '已取消', '回收站', '放弃', '无时长']) {
+    const { record } = await write('create', { title, planDate })
+    records[title] = record
+    await pool.query(
+      `INSERT INTO focus_sessions(mode,status,"taskId","elapsedSeconds","startedAt","endedAt")
+       VALUES ('pomodoro',$1,$2,$3,now()-interval '25 minutes',now())`,
+      [title === '放弃' ? 'abandoned' : 'completed', record.id, title === '无时长' ? 0 : 1500],
+    )
+  }
+  const started = await write('update', { inProgress: true }, records.手动重置)
+  await write('update', { inProgress: false }, started.record)
+  await write('cancel', {}, records.已取消)
+  await write('complete', {}, records.已完成)
+  await write('delete', {}, records.回收站)
+  await pool.query('DELETE FROM task_progress_migrations')
+  await migrate(pool)
+  const { rows } = await pool.query('SELECT * FROM tasks WHERE "inProgress"')
+  assert.deepEqual(rows.map((r) => r.title), ['学习'])
+  assert.equal(rows[0].version, records.学习.version + 1)
+  assert.equal(taskStatus(rows[0], local().toISODate()), 'delayed')
+  assert.equal(delayDays(rows[0], local().toISODate()), 1)
+  await write('update', { inProgress: false }, rows[0])
+  await migrate(pool)
+  assert.equal((await get(pool, 'task', rows[0].id)).inProgress, false)
+})
+
+test('仅设计划日也保留完成时延误，后补截止日、撤回和旧库恢复都不重算已存天数', async (t) => {
+  const { pool, write } = await setup(t)
+  const planDate = local().minus({ days: 2 }).toISODate()
+  const { record } = await write('create', { title: '阅读', planDate })
+  const done = await write('complete', {}, record)
+  assert.equal(done.record.delayAtCompletion, 2)
+  const edited = await write('update', { planDate: null, dueDate: local().toISODate() }, done.record)
+  assert.equal(edited.record.delayAtCompletion, 2)
+  await pool.query('UPDATE tasks SET "delayAtCompletion"=NULL WHERE id=$1', [record.id])
+  await migrate(pool)
+  assert.equal((await get(pool, 'task', record.id)).delayAtCompletion, 2)
+  const undone = await tx(pool, (db) => undoReceipt(db, edited.receipt.id))
+  assert.equal(undone.record.delayAtCompletion, 2)
 })
 
 test('重复待办下一期不继承本期进度、延误记录和人脉，已删除人脉不参与来源筛选', async (t) => {

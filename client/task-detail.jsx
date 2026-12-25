@@ -1,4 +1,6 @@
+import { FocusHistory, completedFocus, focusDuration, totalFocusSeconds } from './focus-history'
 import { NoteClip, RelatedNotes } from './note-clip'
+import { TaskMaterials } from './task-materials'
 import { AutoReminders } from './auto-reminders'
 import { LiquidSelection } from './liquid'
 import { cancelTap, playSound } from './sounds.mjs'
@@ -13,12 +15,10 @@ import {
   CalendarDays,
   Check,
   Clock,
-  ExternalLink,
   Flag,
   Folder,
   GraduationCap,
   History,
-  Link2,
   ListChecks,
   MessageSquareText,
   Mic,
@@ -34,7 +34,6 @@ import {
 import { api, Busy, Dot, Empty, formatDate, go, labels, reminderNames, useStack } from './common'
 import {
   AttachmentPicker,
-  InlineRecordFiles,
   NoteAttachments,
   uploadFiles,
   useAttachmentDraft,
@@ -45,7 +44,7 @@ import { Recurrence, useRecurrence } from './recurrence'
 import { StartMeetingModal } from './meetings'
 import { MEETING_STATUS_LABELS } from '../shared/meetings.mjs'
 import { taskStatus } from '../shared/task-status.mjs'
-import { editableTaskStates, taskStatusFields, TaskStatusBadge } from './task-status'
+import { editableTaskStates, taskStatusFields, TaskDelayHint, TaskStatusBadge } from './task-status'
 import './task-detail.css'
 
 const noteKinds = [
@@ -96,14 +95,6 @@ function formatSeconds(seconds) {
   const mins = Math.round(seconds / 60)
   if (mins < 1) return seconds + ' 秒'
   return formatMinutes(mins)
-}
-
-function hostnameOf(url) {
-  try {
-    return new URL(url).hostname
-  } catch {
-    return url
-  }
 }
 
 function DueBadge({ dueDate, today, status }) {
@@ -305,12 +296,6 @@ export function TaskDetail({ id, segmentId, returnToList }) {
   const noteDrop = useFileDrop(noteFiles, noteSaving, noteScope, true)
   const [editingNoteId, setEditingNoteId] = useState(null)
 
-  // Links
-  const [linkTitle, setLinkTitle] = useState('')
-  const [linkUrl, setLinkUrl] = useState('')
-  const [linkNote, setLinkNote] = useState('')
-  const [showLinkForm, setShowLinkForm] = useState(false)
-
   // People
   const [selectedPersonId, setSelectedPersonId] = useState('')
   const [personRole, setPersonRole] = useState('')
@@ -408,9 +393,9 @@ export function TaskDetail({ id, segmentId, returnToList }) {
   const notes = details?.notes || []
   const links = details?.links || []
   const relatedPeople = details?.people || []
-  const focusSessions = details?.focusSessions || []
+  const focusSessions = completedFocus(data.focus).filter((session) => session.taskId === id)
   const linkedMeetings = details?.meetings || []
-  const totalFocusSeconds = details?.totalFocusSeconds || 0
+  const focusedSeconds = totalFocusSeconds(focusSessions)
   const linkedPersonIds = new Set(relatedPeople.map((p) => p.personId))
   const availablePeople = allPeople.filter((p) => !linkedPersonIds.has(p.id))
   const unlinkedMeetings = (data.meetings || []).filter((m) => !m.deletedAt && m.taskId !== r.id)
@@ -553,21 +538,6 @@ export function TaskDetail({ id, segmentId, returnToList }) {
     }
   }
 
-  async function handleAddLink(e) {
-    e.preventDefault()
-    if (!linkUrl.trim()) return
-    await mutateDetail(
-      'links',
-      { op: 'create', title: linkTitle.trim(), url: linkUrl.trim(), note: linkNote.trim() },
-      () => {
-        setLinkTitle('')
-        setLinkUrl('')
-        setLinkNote('')
-        setShowLinkForm(false)
-      },
-    )
-  }
-
   async function handleAddPerson(e) {
     e.preventDefault()
     if (!selectedPersonId) return
@@ -674,12 +644,7 @@ export function TaskDetail({ id, segmentId, returnToList }) {
             onClick={() =>
               edit({
                 special: 'focusLauncher',
-                initial: {
-                  taskId: r.id,
-                  planId: r.learningPlanId || '',
-                  stageId: r.learningStageId || '',
-                  label: r.title,
-                },
+                initial: { taskId: r.id },
               })
             }
           >
@@ -750,10 +715,10 @@ export function TaskDetail({ id, segmentId, returnToList }) {
                   {linkedMeetings.length} 场会议
                 </span>
               )}
-              {totalFocusSeconds > 0 && (
+              {focusedSeconds > 0 && (
                 <span className="task-chip">
                   <Timer size={13} />
-                  已专注 {formatSeconds(totalFocusSeconds)}
+                  已专注 {focusDuration(focusedSeconds)}
                 </span>
               )}
               {r.estimateMinutes && (
@@ -844,10 +809,12 @@ export function TaskDetail({ id, segmentId, returnToList }) {
             ))}
           </section>
 
-          <InlineRecordFiles
+          <TaskMaterials
             key={r.id}
             record={r}
+            links={links}
             saveFiles={(files) => queueTaskEdit('update', {}, files)}
+            changeLink={(payload, onSuccess) => mutateDetail('links', payload, onSuccess)}
           />
 
           <section className="task-section" data-lens="">
@@ -1163,85 +1130,6 @@ export function TaskDetail({ id, segmentId, returnToList }) {
           <section className="task-section" data-lens="">
             <div className="line subhead">
               <h2>
-                <Link2 size={19} />
-                参考链接与资料
-                <span className="count">{links.length}</span>
-              </h2>
-              <button type="button" className="link" onClick={() => setShowLinkForm((v) => !v)}>
-                <Plus size={15} />
-                添加链接
-              </button>
-            </div>
-            {showLinkForm && (
-              <form className="link-add-form" onSubmit={handleAddLink}>
-                <div className="link-add-grid">
-                  <input
-                    value={linkTitle}
-                    maxLength={200}
-                    placeholder="链接名称（选填，例如：设计稿 / PRD）"
-                    aria-label="链接名称"
-                    onChange={(e) => setLinkTitle(e.target.value)}
-                  />
-                  <input
-                    required
-                    value={linkUrl}
-                    maxLength={2048}
-                    placeholder="https://…"
-                    aria-label="链接地址"
-                    onChange={(e) => setLinkUrl(e.target.value)}
-                  />
-                </div>
-                <div className="link-add-foot">
-                  <input
-                    value={linkNote}
-                    maxLength={500}
-                    placeholder="简短备注（选填）"
-                    aria-label="链接备注"
-                    onChange={(e) => setLinkNote(e.target.value)}
-                  />
-                  <button type="button" className="outline small" onClick={() => setShowLinkForm(false)}>
-                    取消
-                  </button>
-                  <button type="submit" className="primary small">
-                    保存链接
-                  </button>
-                </div>
-              </form>
-            )}
-            {!links.length && !showLinkForm ? (
-              <p className="meta">可收藏与本待办相关的文档、PR、设计稿或参考网页。</p>
-            ) : (
-              <div className="task-link-list">
-                {links.map((item) => (
-                  <div key={item.id} id={'task-part-' + item.id} tabIndex={-1} className="task-ref-row">
-                    <a href={item.url} target="_blank" rel="noopener noreferrer" className="task-ref-open">
-                      <ExternalLink size={15} />
-                      <div className="task-ref-info">
-                        <strong>{item.title}</strong>
-                        <small>
-                          {hostnameOf(item.url)}
-                          {item.note ? ' · ' + item.note : ''}
-                        </small>
-                      </div>
-                    </a>
-                    <button
-                      type="button"
-                      className="icon"
-                      title="删除链接"
-                      aria-label={'删除链接 ' + item.title}
-                      onClick={() => mutateDetail('links', { op: 'delete', id: item.id })}
-                    >
-                      <X size={14} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-
-          <section className="task-section" data-lens="">
-            <div className="line subhead">
-              <h2>
                 <Mic size={19} />
                 关联会议
                 <span className="count">{linkedMeetings.length}</span>
@@ -1339,12 +1227,7 @@ export function TaskDetail({ id, segmentId, returnToList }) {
                 onClick={() =>
                   edit({
                     special: 'focusLauncher',
-                    initial: {
-                      taskId: r.id,
-                      planId: r.learningPlanId || '',
-                      stageId: r.learningStageId || '',
-                      label: r.title,
-                    },
+                    initial: { taskId: r.id },
                   })
                 }
               >
@@ -1352,24 +1235,10 @@ export function TaskDetail({ id, segmentId, returnToList }) {
                 开始一次专注
               </button>
             </div>
-            {!focusSessions.length ? (
-              <p className="meta">还没有关联本待办的专注记录。点上方「开启专注」即可计时沉淀。</p>
+            {focusSessions.length ? (
+              <FocusHistory key={id} sessions={focusSessions} />
             ) : (
-              <div className="task-focus-list">
-                {focusSessions.map((s) => (
-                  <div key={s.id} className="task-focus-row">
-                    <div>
-                      <strong>{s.mode === 'pomodoro' ? '番茄专注' : '自由计时'}</strong>
-                      <span className="meta">
-                        {' · '}
-                        {formatDate(s.startedAt, true)}
-                        {s.completedRounds > 0 ? ` · 完成 ${s.completedRounds} 轮` : ''}
-                      </span>
-                    </div>
-                    <span className="task-chip">{formatSeconds(s.elapsedSeconds)}</span>
-                  </div>
-                ))}
-              </div>
+              <p className="meta">结束专注后，可以在这里回看本待办的计时和复盘。</p>
             )}
           </section>
         </div>
@@ -1396,9 +1265,7 @@ export function TaskDetail({ id, segmentId, returnToList }) {
                   </button>
                 ))}
               </div>
-              {visualState === 'delayed' && (
-                <small className="meta">截止日已过，显示为「已延误」。调整截止日期后会恢复所选进度。</small>
-              )}
+              <TaskDelayHint task={r} today={data.today} />
             </div>
 
             <div className="inspector-block">
@@ -1874,6 +1741,7 @@ export function TaskDetail({ id, segmentId, returnToList }) {
         <StartMeetingModal
           initialMode={meetingModalMode}
           initialTaskId={r.id}
+          initialProjectId={r.projectId || null}
           initialTitle={r.title + ' 讨论'}
           initialNotes={r.description || ''}
           onClose={() => setMeetingModalMode(null)}

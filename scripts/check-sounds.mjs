@@ -184,9 +184,12 @@ try {
   await nextSound()
   const phase = await clips()
   assert.ok(phase.length === 1 && phase[0] > 1000 && phase[0] !== preview[0], '番茄钟到点和待办使用不同铃声')
+  // Relaxed focus keeps settlement inside the expandable timer.
+  await button('展开专注面板').click()
   await button('结束并结算').click()
-  await page.locator('.page-focus-settle').waitFor()
+  await page.locator('.focus-review-form').waitFor()
   assert.deepEqual(await clips(), finished)
+  await button('仅保留时长，暂不写记录').click()
   // Advance the real worker with a fake macOS boundary. A failed local
   // delivery may ring once. Success and uncertain delivery stay silent.
   await page.getByRole('link', { name: '待办', exact: true }).click()

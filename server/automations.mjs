@@ -262,7 +262,15 @@ export async function automationsState(db) {
 export async function manageAutomation(db, body, now = local()) {
   const parsed = manageSchema.safeParse(body)
   check(parsed.success, '请检查自动化规则的参数。')
-  const { op, id, version, confirm, changes = {} } = parsed.data
+  const { op, id, version, confirm } = parsed.data
+  // Zod defaults on automationInputSchema are useful for creates, but a
+  // partial update must only merge keys the caller actually supplied.
+  const parsedChanges = parsed.data.changes || {}
+  const rawChanges = body?.changes
+  const changes =
+    op === 'update' && rawChanges && typeof rawChanges === 'object' && !Array.isArray(rawChanges)
+      ? Object.fromEntries(Object.keys(rawChanges).map((key) => [key, parsedChanges[key]]))
+      : parsedChanges
   const nowDate = now instanceof Date ? now : now.toJSDate()
 
   const before =

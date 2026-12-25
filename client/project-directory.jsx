@@ -15,10 +15,31 @@ import {
   Settings2,
   MoreHorizontal,
   Paperclip,
+  Pin,
 } from 'lucide-react'
 import { Badge, colorFor, Empty, useStack } from './common'
 import { LiquidSelection } from './liquid'
 import { useVisitState } from './visit-state'
+
+export function ProjectPinMark({ project }) {
+  if (!project?.pinned) return null
+  return <Pin size={14} role="img" aria-label="已置顶" className="project-pin-mark" fill="currentColor" />
+}
+
+export function ProjectMenuButton({ project, className = '' }) {
+  const { openMenu } = useStack()
+  return (
+    <button
+      type="button"
+      className={'icon project-menu-button ' + className}
+      aria-label={'更多操作 ' + project.title}
+      aria-haspopup="menu"
+      onClick={(e) => openMenu(e, 'project', project)}
+    >
+      <MoreHorizontal size={18} />
+    </button>
+  )
+}
 
 // Two independently lit leaves open a little on hover. Inherit the real folder color.
 export function FolderMark({ color, opened = false }) {
@@ -224,6 +245,7 @@ export function ProjectDirectory({
                     done={stat?.done || 0}
                   />
                   <span className="truncate">{p.title}</span>
+                  <ProjectPinMark project={p} />
                   {active && <ChevronRight size={14} />}
                 </button>
               )
@@ -265,6 +287,7 @@ export function ProjectDirectory({
       >
         <FolderTree size={17} />
         <span className="truncate">{current?.title || label}</span>
+        <ProjectPinMark project={current} />
         <ChevronRight size={15} />
       </button>
       <div
@@ -311,6 +334,7 @@ export function ProjectInspector({
   const [expandedPath, setExpandedPath] = useState(null)
   const index = React.useRef(null)
   const p = project
+  const selectedIndex = projects.findIndex((item) => item.id === p?.id)
   React.useEffect(() => {
     const rail = index.current
     const active = rail?.querySelector('[aria-pressed=true]')
@@ -322,7 +346,7 @@ export function ProjectInspector({
         left: target.left - rect.left + (target.width - rect.width) / 2,
         behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'instant' : 'smooth',
       })
-  }, [p?.id, projects.length])
+  }, [p?.id, projects.length, selectedIndex])
   if (!p)
     return (
       <div className="project-blank">
@@ -355,9 +379,11 @@ export function ProjectInspector({
               title={item.title}
               aria-pressed={item.id === p.id}
               onClick={() => onSelect(item.id)}
+              onContextMenu={(e) => openMenu(e, 'project', item)}
             >
               <span style={{ background: item.categoryColor || colorFor(item.id) }} />
               <span className="truncate">{item.title}</span>
+              <ProjectPinMark project={item} />
             </button>
           ))}
         </div>
@@ -380,13 +406,8 @@ export function ProjectInspector({
             ) : (
               <span>{path}</span>
             )}
-            <button
-              className="icon"
-              aria-label={'更多操作 ' + p.title}
-              onClick={(e) => openMenu(e, 'project', p)}
-            >
-              <MoreHorizontal size={19} />
-            </button>
+            <ProjectPinMark project={p} />
+            <ProjectMenuButton project={p} />
           </div>
           <div className="inspector-title">
             <div>

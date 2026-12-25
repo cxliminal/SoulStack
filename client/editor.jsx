@@ -11,7 +11,7 @@ import { fieldKey } from '../shared/person-fields.mjs'
 import { buildCategoryTree, indentedLabel } from '../shared/project-categories.mjs'
 import { CONFLICT_TYPES, MEMORY_CATEGORIES } from '../shared/memory.mjs'
 import { taskStatus } from '../shared/task-status.mjs'
-import { editableTaskStates, taskStatusFields, taskStatusText } from './task-status'
+import { editableTaskStates, taskStatusFields, taskStatusText, TaskDelayHint } from './task-status'
 
 const empty = {
   task: {
@@ -425,9 +425,7 @@ export function Editor({ record: r, onClose }) {
                     </option>
                   ))}
                 </select>
-                {task && taskStatus(form, data.today) === 'delayed' && (
-                  <small className="meta">截止日已过，显示为「已延误」，所选进度会保留。</small>
-                )}
+                {task && <TaskDelayHint task={form} today={data.today} />}
               </label>
               {task && (
                 <label>

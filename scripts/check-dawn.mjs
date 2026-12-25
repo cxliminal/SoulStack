@@ -68,13 +68,9 @@ try {
   }
   assert.equal(
     await page.evaluate(() =>
-      performance
-        .getEntriesByType('resource')
-        .some((r) =>
-          /\/(dbstudio|github-stars|mcp|query-editor|editor-core|notes|sql-format|meetings|voice|task-detail|tools|search-results|notifications-page)-.*\.js/.test(
-            r.name,
-          ),
-        ),
+      performance.getEntriesByType('resource').some((r) =>
+        /\/(dbstudio|github-stars|mcp|query-editor|editor-core|notes|sql-format|meetings|voice|task-detail|tools|search-results|notifications-page)-.*\.js/.test(r.name),
+      ),
     ),
     false,
   )
@@ -275,6 +271,7 @@ try {
   await btn('自由正计时').click()
   assert.equal(await el('.focus-preview strong').innerText(), '00:00')
   await btn('番茄钟').click()
+  await btn('严格').click()
   await btn('开始专注').click()
   const overlay = el('.focus-overlay')
   await overlay.waitFor()
@@ -297,9 +294,11 @@ try {
   await btn('开始专注').click()
   await el('.focus-preview').waitFor()
   await btn('自由正计时').click()
+  await btn('严格').click()
   await btn('开始专注').click()
   await btn('结束并结算', overlay).click()
-  await el('.focus-settle-summary').waitFor()
+  await el('.focus-review-form').waitFor()
+  await btn('保存为专注记录').waitFor()
   await btn('仅保留时长，暂不写记录').click()
   await el('.week').waitFor()
   await btn('更多功能').click()
@@ -431,7 +430,7 @@ try {
         : route === 'today'
           ? await frost('.day-list')
           : route === 'chat'
-            ? await frost('.chat-page .transcript:not(:has(.welcome)),.chat-page .welcome')
+            ? await frost('.chat-page .transcript,.chat-page.welcome')
             : route === 'calendar'
               ? await frost('.task-panel.lens')
               : ['tasks', 'projects'].includes(route)

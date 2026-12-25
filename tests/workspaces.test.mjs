@@ -47,7 +47,7 @@ async function setupApp(t, { defaultDir = '' } = {}) {
 
 test('本地资料目录默认初始化、自定义增删与安全路径校验', async (t) => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'soulstack-ws-test-')))
-  const dirA = join(root, 'WorkspaceDemo')
+  const dirA = join(root, 'XiLinDemo')
   const dirB = join(root, 'ExtraDocs')
   await mkdir(dirA)
   await mkdir(dirB)
@@ -59,7 +59,7 @@ test('本地资料目录默认初始化、自定义增删与安全路径校验',
   const state1 = await request('state')
   assert.equal(state1.workspaceDirs.length, 1)
   assert.equal(state1.workspaceDirs[0].path, dirA)
-  assert.equal(state1.workspaceDirs[0].label, 'WorkspaceDemo')
+  assert.equal(state1.workspaceDirs[0].label, 'XiLinDemo')
   assert.equal(state1.workspaceDirs[0].isDefault, true)
 
   // 2. Add another custom directory

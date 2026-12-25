@@ -907,6 +907,36 @@
   text-decoration: line-through;
 }
 
+.project-pin-mark {
+  flex: none;
+  color: var(--deep);
+  transform: rotate(28deg);
+}
+.project-board-heading {
+  display: flex;
+  gap: 7px;
+  min-width: 0;
+  align-items: center;
+}
+.project-board-heading .entity-card-title {
+  flex: 1 1 auto;
+}
+.mini-cal-pill[data-project-pinned]::before {
+  content: '置顶';
+  margin-inline-end: 4px;
+  color: var(--deep);
+  font-size: 0.9em;
+  font-weight: 600;
+}
+[data-view='project-table'] th[aria-sort] button,
+[data-view='project-table'] th button:hover {
+  color: var(--deep);
+}
+[data-view='project-table'] .entity-card-title {
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+
 /* 5. Table / Spreadsheet View */
 .data-table-wrap {
   border: 1px solid var(--line);

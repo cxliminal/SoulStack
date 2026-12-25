@@ -17,7 +17,9 @@ export async function diaryEntries(db, date) {
     `SELECT * FROM (
     SELECT id,title,'task' AS kind,"completedAt" AS at,'task/'||id AS route FROM tasks WHERE status='completed' AND "deletedAt" IS NULL
     UNION ALL SELECT id,title,'meeting',"startedAt",'meetings/'||id FROM meetings WHERE status<>'cancelled' AND "deletedAt" IS NULL
-    UNION ALL SELECT id,coalesce(nullif(label,''),'专注')||' · '||round("elapsedSeconds"/60.0,1)||' 分钟','focus',"endedAt",null FROM focus_sessions WHERE status='completed'
+    UNION ALL SELECT f.id,coalesce(r.title,nullif(f.label,''),'专注')||' · '||round(f."elapsedSeconds"/60.0,1)||' 分钟',
+      'focus',f."endedAt",'focus-settle/'||f.id FROM focus_sessions f
+      LEFT JOIN focus_reviews r ON r."sessionId"=f.id WHERE f.status='completed'
     UNION ALL SELECT id,path,'quick',"createdAt",'notes/'||id FROM note_pages WHERE path LIKE '速记/%' AND "deletedAt" IS NULL AND "dailyDate" IS NULL
     ) AS activity WHERE at >= $1 AND at < $2 ORDER BY at,id`,
     [day.toISO(), day.plus({ days: 1 }).toISO()],

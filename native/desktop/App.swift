@@ -1,9 +1,29 @@
 import AppKit
 import WebKit
 
+// Receive the side buttons before WKContentView swallows them. Send one
+// workspace action per press, keeping middle clicks and other windows intact.
+final class WorkspaceWindow: NSWindow {
+    var navigate: ((String) -> Void)?
+
+    override func sendEvent(_ event: NSEvent) {
+        if (event.type == .otherMouseDown || event.type == .otherMouseUp),
+           event.buttonNumber == 3 || event.buttonNumber == 4 {
+            if event.type == .otherMouseDown && attachedSheet == nil {
+                navigate?(event.buttonNumber == 3 ? "back" : "forward")
+            }
+            return
+        }
+        super.sendEvent(event)
+    }
+}
+
 @main @MainActor
 final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let service = LocalService()
+    let meetingAudio = SystemAudio()
+    let voiceSnapshot = VoiceSnapshot()
+    let locationBridge = LocationBridge()
     var workspace: Workspace { service.workspace }
     var window: NSWindow!
     var web: WKWebView!
@@ -13,6 +33,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let recovery = NSStackView()
     private var startup: Task<Void, Never>?
     private var checkingClose = false
+    private var fullscreenTarget: Bool?
     private var requestedPage: String?
     private var launched = false
     var loaded = false
@@ -60,9 +81,13 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let rect = NSRect(
             x: 0, y: 0, width: min(1460, available.width * 0.94),
             height: min(948, available.height * 0.91))
-        window = NSWindow(
+        let mainWindow = WorkspaceWindow(
             contentRect: rect, styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered, defer: false)
+        mainWindow.navigate = { [weak self] action in
+            self?.sendToWorkspace(["action": action])
+        }
+        window = mainWindow
         window.title = "SoulStack"
         window.titlebarAppearsTransparent = true
         window.isReleasedWhenClosed = false
@@ -77,7 +102,12 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         let config = WKWebViewConfiguration()
         config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "printSoulNote")
+        config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "enterSoulFullscreen")
+        config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "exitSoulFullscreen")
         config.applicationNameForUserAgent = "SoulStackDesktop/1"
+        config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "soulMeetingAudio")
+        config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "soulVoiceFrame")
+        config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "soulLocation")
         config.preferences.isElementFullscreenEnabled = true
         config.preferences.javaScriptCanOpenWindowsAutomatically = false
         #if DESKTOP_TEST
@@ -196,6 +226,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate {
                     return
                 }
                 loaded = true
+                syncWindowFullscreen(window.styleMask.contains(.fullScreen))
                 spinner.stopAnimation(nil)
                 status.isHidden = true
                 window.makeFirstResponder(web)
@@ -216,6 +247,8 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func showError(_ text: String) {
+        meetingAudio.stop()
+        voiceSnapshot.cancel()
         loaded = false
         spinner.stopAnimation(nil)
         web.isHidden = true
@@ -267,16 +300,69 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        if web.microphoneCaptureState == .active {
+        if web.microphoneCaptureState == .active || web.cameraCaptureState == .active || meetingAudio.active || voiceSnapshot.active {
             let alert = NSAlert()
-            alert.messageText = "麦克风仍在使用"
+            alert.messageText = "正在使用录音或通话画面"
             alert.informativeText = "隐藏后会议录音或语音通话可能仍在继续。"
             alert.addButton(withTitle: "返回工作区")
             alert.addButton(withTitle: "隐藏窗口")
             if alert.runModal() != .alertSecondButtonReturn { return false }
         }
+        voiceSnapshot.cancel()
         sender.orderOut(nil)
         return false
+    }
+
+    // AppKit also receives requests from the green button and control-command-F.
+    // A repeated click during a Space animation must not reverse the transition.
+    func requestWindowFullscreen(_ active: Bool) -> Bool {
+        if let fullscreenTarget { return fullscreenTarget == active }
+        if window.styleMask.contains(.fullScreen) == active {
+            syncWindowFullscreen(active)
+        } else {
+            window.toggleFullScreen(nil)
+        }
+        return true
+    }
+
+    func windowDidMiniaturize(_ notification: Notification) { voiceSnapshot.cancel() }
+
+    func windowWillEnterFullScreen(_ notification: Notification) {
+        fullscreenTarget = true
+    }
+
+    func windowWillExitFullScreen(_ notification: Notification) {
+        fullscreenTarget = false
+    }
+
+    func windowDidEnterFullScreen(_ notification: Notification) {
+        fullscreenTarget = nil
+        syncWindowFullscreen(true)
+    }
+
+    func windowDidExitFullScreen(_ notification: Notification) {
+        fullscreenTarget = nil
+        syncWindowFullscreen(false)
+    }
+
+    func windowDidFailToEnterFullScreen(_ window: NSWindow) {
+        fullscreenTarget = nil
+        syncWindowFullscreen(window.styleMask.contains(.fullScreen))
+    }
+
+    func windowDidFailToExitFullScreen(_ window: NSWindow) {
+        fullscreenTarget = nil
+        syncWindowFullscreen(window.styleMask.contains(.fullScreen))
+    }
+
+    private func syncWindowFullscreen(_ active: Bool) {
+        guard loaded, workspace.isWorkspace(web.url) else { return }
+        let script = """
+            document.documentElement.toggleAttribute('data-mac-fullscreen', active)
+            document.dispatchEvent(new Event('soulstack:window-fullscreen'))
+            """
+        web.callAsyncJavaScript(
+            script, arguments: ["active": active], in: nil, in: .page, completionHandler: nil)
     }
 
     func command(_ action: String, index: Int = -1, route: String = "") {
@@ -335,6 +421,8 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate {
             let quit = await mayLeave(verb: "退出")
             if quit {
                 startup?.cancel()
+                meetingAudio.stop()
+                voiceSnapshot.cancel()
                 await service.stopOwned()
             }
             checkingClose = false

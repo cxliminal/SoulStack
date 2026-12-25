@@ -24,4 +24,6 @@
 @import './material/panels.css';
 @import './material/library.css';
 @import './material/studio.css';
+@import './material/chat-start.css';
 @import './material/accessibility.css';
+@import './material/scrollbars.css';

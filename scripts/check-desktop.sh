@@ -6,10 +6,15 @@ umask 077
 cd "$(dirname "$0")/.."
 repo="$PWD"
 sourceApp="$repo/.local/desktop/SoulStack.app"
-if [[ ! -d "$sourceApp" ]] || [[ -n "$(find client public server shared native/desktop native/*.swift scripts/{db,desktop-start}.sh scripts/package-desktop.mjs -type f -newer "$sourceApp/Contents/_CodeSignature/CodeResources" -print -quit)" ]]; then
+if [[ ! -d "$sourceApp" ]] || [[ -n "$(find client public server shared native/desktop native/*.swift native/*.plist native/build*.sh native/build-sounds.mjs scripts/{db,desktop-start}.sh scripts/package-desktop.mjs -type f ! -path 'native/desktop/Tests/*' -newer "$sourceApp/Contents/_CodeSignature/CodeResources" -print -quit)" ]]; then
   bash native/build-desktop.sh
 fi
 codesign --verify --deep --strict "$sourceApp"
+resources="$sourceApp/Contents/Resources"
+notifier="$resources/runtime/native/build/Soul Stack.app/Contents"
+icon="$(plutil -extract CFBundleIconFile raw "$sourceApp/Contents/Info.plist")"
+[[ "$(plutil -extract CFBundleIconFile raw "$notifier/Info.plist")" == "$icon" ]]
+cmp "$resources/$icon" "$notifier/Resources/$icon"
 scratch="$(mktemp -d /tmp/soulstack-desktop.XXXXXX)"
 scratch="$(cd "$scratch" && pwd -P)"
 app="$scratch/SoulStackQA.app"
@@ -64,7 +69,21 @@ codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"
 export SOUL_HOME="$scratch/web-fixture"
 bash scripts/db.sh > "$scratch/db.log"
+unset DESKTOP_TEST_AUDIO
+if [[ "${SOULSTACK_DESKTOP_SPEECH:-0}" == 1 ]]; then
+  export DESKTOP_TEST_AUDIO="$scratch/qa-meeting.wav"
+  if [[ -n "${SOULSTACK_DESKTOP_FIXTURE_DIR:-}" ]]; then
+    cp "$SOULSTACK_DESKTOP_FIXTURE_DIR/story.wav" "$DESKTOP_TEST_AUDIO"
+    cp "$SOULSTACK_DESKTOP_FIXTURE_DIR/pause.wav" "$scratch/qa-interrupt.wav"
+  else
+    /usr/bin/say -v Tingting -o "$scratch/qa-meeting.aiff" '明天下午三点，提醒我参加项目会议。'
+    /usr/bin/afconvert -f WAVE -d LEI16@16000 "$scratch/qa-meeting.aiff" "$DESKTOP_TEST_AUDIO"
+    /usr/bin/say -v Tingting -o "$scratch/qa-interrupt.aiff" '等一下。'
+    /usr/bin/afconvert -f WAVE -d LEI16@16000 "$scratch/qa-interrupt.aiff" "$scratch/qa-interrupt.wav"
+  fi
+fi
 "$runtime/bin/node" scripts/check-desktop.mjs "$app/Contents/MacOS/SoulStack" "$scratch"
+unset DESKTOP_TEST_AUDIO
 bash scripts/db.sh stop
 export DESKTOP_TEST_PORT="$("$runtime/bin/node" -e 'const s=require("node:net").createServer();s.listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})')"
 [[ "$DESKTOP_TEST_PORT" -ge 1024 && "$DESKTOP_TEST_PORT" -ne 4761 ]]

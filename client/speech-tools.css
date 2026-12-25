@@ -1,0 +1,121 @@
+.mic-check .row {
+  gap: 10px;
+}
+.mic-check p.meta {
+  margin: 6px 0 0;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.speech-model-box {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  padding: 14px;
+  border-radius: 16px;
+  font-size: 13px;
+}
+.speech-model-box > div {
+  flex: 1;
+  min-width: 150px;
+}
+.speech-model-box p {
+  margin: 4px 0 0;
+  line-height: 1.5;
+}
+.speech-input-device {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.speech-input-device span {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.speech-input-device select {
+  width: 100%;
+  max-width: 100%;
+}
+.speech-level {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  min-width: 90px;
+  height: 18px;
+}
+.speech-level i {
+  width: 3px;
+  height: 11px;
+  border-radius: 4px;
+  background: currentColor;
+  opacity: 0.15;
+}
+.speech-level i.on {
+  opacity: 1;
+  background: var(--accent);
+}
+.speech-level i.on:nth-child(n + 16) {
+  background: #d78d22;
+}
+.speech-duration {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  font-variant-numeric: tabular-nums;
+}
+.speech-language {
+  max-width: 126px;
+  min-width: 80px;
+  font-size: 13px;
+}
+
+.voice-number-check,
+.meeting-alternative {
+  background: var(--surface);
+  padding: 12px;
+  border-radius: 15px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.voice-number-check {
+  display: grid;
+  gap: 6px;
+  max-height: 29vh;
+  overflow: auto;
+  flex: none;
+}
+.voice-number-check button.outline {
+  white-space: normal;
+  text-align: left;
+  justify-content: flex-start;
+  height: auto;
+  line-height: 1.5;
+}
+.meeting-alternative p {
+  margin: 0 0 5px;
+}
+
+.speech-model-box .precision-settings {
+  margin-block: 10px;
+  border-block: 1px solid var(--line);
+  padding-block: 10px;
+  line-height: 1.55;
+}
+.speech-model-box .precision-settings [role='status'] {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.speech-model-box .precision-settings progress {
+  accent-color: var(--accent);
+  min-width: 0;
+  flex: 1;
+}
+.speech-model-box .precision-settings button.link {
+  margin-top: 6px;
+  white-space: normal;
+  text-align: start;
+}

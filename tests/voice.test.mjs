@@ -335,5 +335,10 @@ test('语音快捷审批在服务端同步核实开关、最新会话、挂起�
   await assert.rejects(run(two),{status:409})
   await assert.rejects(run(await create('text',null,['书面提案'])),{status:409})
   assert.equal((await one(pool,'SELECT count(*)::int AS n FROM approvals')).n,0)
-  assert.equal((await run(await create('voice',null,['当前单项']))).status,'executed')
+  const current=await create('voice',null,['当前单项'])
+  await pool.query(`INSERT INTO focus_sessions(mode,status,"focusMode") VALUES('stopwatch','paused','strict')`)
+  await assert.rejects(run(current),{status:409})
+  await pool.query(`UPDATE focus_sessions SET status='abandoned';
+    INSERT INTO focus_sessions(mode,status,"focusMode") VALUES('stopwatch','running','relaxed')`)
+  assert.equal((await run(current)).status,'executed')
 })

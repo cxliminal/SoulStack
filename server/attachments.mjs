@@ -120,6 +120,18 @@ export async function readChat(req) {
   check(!('attachments' in payload) && (!('paths' in payload) || files.length), invalidUpload)
   check(channel === 'text' || channel === 'voice', '对话渠道参数无效。')
   if (reuseFrom !== undefined) check(z.uuid().safeParse(reuseFrom).success, '原对话编号无效。')
+  const { noteBatchFrom } = payload
+  if (noteBatchFrom !== undefined)
+    check(
+      z.uuid().safeParse(noteBatchFrom).success &&
+        threadId &&
+        channel === 'text' &&
+        !files.length &&
+        !focusId &&
+        !payload.noteId &&
+        !reuseFrom,
+      '请在原对话中单独继续导入目录。',
+    )
   if (threadId !== null && threadId !== undefined)
     check(z.uuid().safeParse(threadId).success, '对话分组编号无效。')
   const { agentMode = 'readonly', agentEpoch } = payload
@@ -161,6 +173,7 @@ export async function readChat(req) {
     agentMode,
     agentEpoch,
     ...(payload.approvalRevision !== undefined ? { approvalRevision: payload.approvalRevision } : {}),
+    ...(noteBatchFrom ? { noteBatchFrom } : {}),
     ...(noteId ? { noteId, noteVersion, noteRange } : {}),
   }
 }
@@ -198,14 +211,21 @@ export async function createTurn(db, { text, focusId, files, reuseFrom, threadId
 }
 
 export async function conversationList(db) {
-  const { rows } = await db.query(`SELECT c.*,COALESCE(
+  const { rows } = await db.query(`SELECT c.*,n.content AS "nativeContent",COALESCE(
     (SELECT json_agg(json_build_object('id',a.id,'path',a.path,'size',a.size,'mode',link.mode,'note',link.note) ORDER BY link.ordinal)
       FROM conversation_attachments link JOIN attachments a ON a.id=link."attachmentId"
       WHERE link."conversationId"=c.id),'[]') AS attachments
     FROM conversations c
+    LEFT JOIN native_chat n ON n."conversationId"=c.id
     WHERE NOT EXISTS(SELECT 1 FROM chat_threads t WHERE t.id=c."threadId" AND t."archivedAt" IS NOT NULL)
     ORDER BY c."createdAt", c.id`)
-  return rows
+  return rows.map((row) => {
+    if (row.nativeContent) {
+      row.nativeInfo = { ...(row.nativeInfo || {}), content: row.nativeContent }
+      delete row.nativeContent
+    }
+    return row
+  })
 }
 
 // Supply UI and manual receipt metadata separately from the records used by the model.
@@ -255,6 +275,7 @@ export async function withRecordAttachments(db, records) {
 
 // Only these server-owned table and column names enter SQL.
 const uploads = {
+  focusReview: { table: 'focus_review_uploads', owner: '"sessionId"' },
   task: { table: 'task_uploads', owner: '"taskId"', removals: 'task_file_removals' },
   project: { table: 'project_uploads', owner: '"projectId"', removals: 'project_file_removals' },
   learningPlan: {
@@ -317,6 +338,7 @@ export async function cleanupOrphanAttachments(db, ids) {
   await db.query(
     `DELETE FROM attachments a WHERE id = ANY($1::uuid[])
        AND NOT EXISTS (SELECT FROM conversation_attachments WHERE "attachmentId" = a.id)
+       AND NOT EXISTS (SELECT FROM focus_review_uploads WHERE "attachmentId" = a.id)
        AND NOT EXISTS (SELECT FROM task_uploads WHERE "attachmentId" = a.id)
        AND NOT EXISTS (SELECT FROM task_note_attachments WHERE "attachmentId" = a.id)
        AND NOT EXISTS (SELECT FROM project_uploads WHERE "attachmentId" = a.id)

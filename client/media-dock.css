@@ -1,0 +1,88 @@
+.media-host,
+.media-anchor {
+  display: contents;
+}
+.media-host .voice-studio[hidden],
+.media-host .meeting-studio[hidden] {
+  display: none !important;
+}
+.media-dock {
+  position: fixed;
+  right: 20px;
+  bottom: 22px;
+  z-index: 65;
+  max-width: calc(100vw - 40px);
+  display: flex;
+  align-items: center;
+  border-radius: 22px;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 13px;
+  background: var(--surface, #f4f7fa);
+  color: var(--ink, #103b4d);
+  border: 1px solid var(--line, #eee);
+  box-shadow: 0 8px 45px #08253838;
+  backdrop-filter: blur(28px);
+  -webkit-backdrop-filter: blur(28px);
+}
+.media-dock.top {
+  bottom: auto;
+  top: 90px;
+}
+.media-dock .media-restore {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  color: inherit;
+  border: 0;
+  padding: 0 6px;
+  background: none;
+  font-size: 13px;
+  text-align: left;
+}
+.media-restore strong,
+.media-restore small {
+  max-width: min(220px, 46vw);
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  line-height: 1.5;
+}
+.media-restore small {
+  opacity: 0.82;
+}
+.media-dock .media-dot {
+  height: 8px;
+  width: 8px;
+  border-radius: 50%;
+  background: #dc4148;
+  box-shadow: 0 0 0 4px #ff5f6122;
+}
+.media-dock.paused .media-dot {
+  background: #dca324;
+  box-shadow: 0 0 0 4px #dca32424;
+}
+.media-dock .media-position {
+  font-size: 16px;
+  min-width: 30px;
+  padding: 0;
+  background: none;
+  color: inherit;
+}
+@media (max-width: 600px) {
+  .media-dock {
+    right: 12px;
+    bottom: 12px;
+    gap: 5px;
+    max-width: calc(100vw - 24px);
+  }
+  .media-restore strong,
+  .media-restore small {
+    max-width: 32vw;
+  }
+  .media-dock .outline,
+  .media-dock .destruct {
+    padding: 8px;
+  }
+}

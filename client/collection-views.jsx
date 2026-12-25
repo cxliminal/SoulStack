@@ -1,7 +1,7 @@
 import React, { useMemo, useState, useRef, useLayoutEffect } from 'react'
 import { CalendarDay } from './calendar-day'
 import { useVisitState } from './visit-state'
-import { FolderMark } from './project-directory'
+import { FolderMark, ProjectMenuButton, ProjectPinMark } from './project-directory'
 import { LiquidSelection } from './liquid'
 import { DateTime } from 'luxon'
 import {
@@ -19,7 +19,6 @@ import {
   Plus,
   Flag,
   Paperclip,
-  MoreHorizontal,
   ArrowUpDown,
   ArrowDown,
   ArrowUp,
@@ -33,7 +32,8 @@ import { CalendarGrid } from './calendar-grid'
 import { changeTaskStatus, editableTaskStates, taskStatusFields, taskStatusText, TaskStatusBadge } from './task-status'
 import { Badge, colorFor, Dot, Empty, labels, shortDate, useStack } from './common'
 import { buildCategoryTree, indentedLabel } from '../shared/project-categories.mjs'
-import { TASK_STATE_ORDER, TASK_VISUAL_STATES, taskStatus } from '../shared/task-status.mjs'
+import { defaultProjectDirection } from '../shared/project-order.mjs'
+import { TASK_STATE_ORDER, TASK_VISUAL_STATES, taskDelayDate, taskStatus } from '../shared/task-status.mjs'
 import { SORT_FIELDS } from '../shared/task-sort.mjs'
 import { displayReminder } from '../shared/reminder-views.mjs'
 import './collection-views.css'
@@ -160,9 +160,8 @@ function priorityColor(priority, fallback = '#6e60ea') {
 
 // ==================== PROJECTS MULTI-VIEWS ====================
 
-export function ProjectCardsView({ items, tasks, milestones }) {
+export function ProjectCardsView({ items, tasks, milestones, children }) {
   const { open, openMenu } = useStack()
-  if (!items.length) return <Empty>没有符合条件的项目。</Empty>
   return (
     <div className="cards-grid" data-view="project-cards">
       {items.map((p) => {
@@ -184,13 +183,8 @@ export function ProjectCardsView({ items, tasks, milestones }) {
                 {p.categoryPath || p.categoryName || '未分类'}
                 {p.categoryArchived && '（已停用）'}
               </span>
-              <button
-                className="icon card-tools"
-                aria-label={'更多操作 ' + p.title}
-                onClick={(e) => openMenu(e, 'project', p)}
-              >
-                <MoreHorizontal size={18} />
-              </button>
+              <ProjectPinMark project={p} />
+              <ProjectMenuButton project={p} className="card-tools" />
             </header>
             <button type="button" className="entity-card-title" onClick={() => open(p.id)}>
               {p.title}
@@ -230,6 +224,7 @@ export function ProjectCardsView({ items, tasks, milestones }) {
           </article>
         )
       })}
+      {children}
     </div>
   )
 }
@@ -382,9 +377,13 @@ export function ProjectBoardView({ items, tasks, categories }) {
                       setOverKey(null)
                     }}
                   >
-                    <button type="button" className="entity-card-title" onClick={() => open(p.id)}>
-                      {p.title}
-                    </button>
+                    <div className="project-board-heading">
+                      <ProjectPinMark project={p} />
+                      <button type="button" className="entity-card-title" onClick={() => open(p.id)}>
+                        {p.title}
+                      </button>
+                      <ProjectMenuButton project={p} />
+                    </div>
                     {(p.goal || p.description) && <p className="entity-card-desc">{p.goal || p.description}</p>}
                     <div className="line meta">
                       <span>待办 {done}/{related.length}</span>
@@ -415,85 +414,65 @@ export function ProjectBoardView({ items, tasks, categories }) {
   )
 }
 
+const projectColumns = [
+  ['title', '项目名称'],
+  ['category', '分类'],
+  ['status', '状态'],
+  ['startDate', '开始日期'],
+  ['dueDate', '截止日期'],
+  ['progress', '待办进度'],
+]
+
 export function ProjectTableView({ items, tasks, categories }) {
-  const { open, openMenu, act } = useStack()
-  const [sortBy, setSortBy] = useState('title')
-  const [dir, setDir] = useState('asc')
-
-  function toggleSort(col) {
-    if (sortBy === col) setDir((d) => (d === 'asc' ? 'desc' : 'asc'))
-    else {
-      setSortBy(col)
-      setDir('asc')
-    }
-  }
-
-  const sorted = useMemo(() => {
-    const arr = [...items]
-    const mult = dir === 'asc' ? 1 : -1
-    arr.sort((a, b) => {
-      if (sortBy === 'progress') {
-        const ra = tasks.filter((t) => t.projectId === a.id)
-        const rb = tasks.filter((t) => t.projectId === b.id)
-        const pa = ra.length ? ra.filter((t) => t.status === 'completed').length / ra.length : -1
-        const pb = rb.length ? rb.filter((t) => t.status === 'completed').length / rb.length : -1
-        return (pa - pb) * mult
-      }
-      const va = String(a[sortBy] || '')
-      const vb = String(b[sortBy] || '')
-      return va.localeCompare(vb, 'zh-CN') * mult
-    })
-    return arr
-  }, [items, tasks, sortBy, dir])
-
+  const { open, openMenu, act, projectOrder, setProjectSort } = useStack()
+  const scroller = useRef(null)
   if (!items.length) return <Empty>没有符合条件的项目。</Empty>
   const activeCats = buildCategoryTree(categories).flat.filter((c) => !c.archived)
-
+  const { sort } = projectOrder
   return (
-    <div className="data-table-wrap" data-view="project-table">
-      <table className="data-table">
+    <div
+      className="data-table-wrap"
+      data-view="project-table"
+      data-scroll-pane="table"
+      ref={scroller}
+      tabIndex={0}
+    >
+      <table className="data-table" aria-label="项目明细" onFocus={revealTableControl}>
         <thead>
           <tr>
-            <th>
-              <button type="button" onClick={() => toggleSort('title')}>
-                项目名称 <ArrowUpDown size={12} />
-              </button>
-            </th>
-            <th>
-              <button type="button" onClick={() => toggleSort('categoryName')}>
-                分类 <ArrowUpDown size={12} />
-              </button>
-            </th>
-            <th>
-              <button type="button" onClick={() => toggleSort('status')}>
-                状态 <ArrowUpDown size={12} />
-              </button>
-            </th>
-            <th>
-              <button type="button" onClick={() => toggleSort('startDate')}>
-                开始日期 <ArrowUpDown size={12} />
-              </button>
-            </th>
-            <th>
-              <button type="button" onClick={() => toggleSort('dueDate')}>
-                截止日期 <ArrowUpDown size={12} />
-              </button>
-            </th>
-            <th>
-              <button type="button" onClick={() => toggleSort('progress')}>
-                待办进度 <ArrowUpDown size={12} />
-              </button>
-            </th>
+            {projectColumns.map(([key, title]) => {
+              const active = sort.key === key
+              const ascending = sort.dir === 'asc'
+              const Sort = active ? (ascending ? ArrowUp : ArrowDown) : ArrowUpDown
+              const dir = active ? (ascending ? 'desc' : 'asc') : defaultProjectDirection(key)
+              return (
+                <th key={key} scope="col" aria-sort={active ? (ascending ? 'ascending' : 'descending') : undefined}>
+                  <button
+                    type="button"
+                    title={'按' + title + (dir === 'asc' ? '升序' : '降序') + '排列'}
+                    onClick={() => {
+                      scroller.current.scrollTop = 0
+                      setProjectSort({ key, dir })
+                    }}
+                  >
+                    {title}
+                    <Sort size={13} aria-hidden="true" />
+                  </button>
+                </th>
+              )
+            })}
+            <th scope="col" aria-label="项目操作" />
           </tr>
         </thead>
         <tbody>
-          {sorted.map((p) => {
+          {items.map((p) => {
             const related = tasks.filter((t) => t.projectId === p.id)
             const done = related.filter((t) => t.status === 'completed').length
             return (
               <tr key={p.id} onContextMenu={(e) => openMenu(e, 'project', p)}>
                 <td>
                   <button type="button" className="entity-card-title" onClick={() => open(p.id)}>
+                    <ProjectPinMark project={p} />
                     {p.title}
                   </button>
                 </td>
@@ -531,6 +510,9 @@ export function ProjectTableView({ items, tasks, categories }) {
                 <td className="meta">{p.dueDate || '—'}</td>
                 <td className="meta">
                   {done} / {related.length}
+                </td>
+                <td>
+                  <ProjectMenuButton project={p} />
                 </td>
               </tr>
             )
@@ -740,6 +722,7 @@ export function CollectionGantt({ memory, mode, items, tasks, projects, today })
                     onContextMenu={(e) => openMenu(e, mode === 'projects' ? 'project' : 'task', row.record)}
                   >
                     <div className="gantt-sticky-col">
+                      {mode === 'projects' && <ProjectPinMark project={row.record} />}
                       <button
                         type="button"
                         className="gantt-row-label"
@@ -800,6 +783,7 @@ export function CollectionGantt({ memory, mode, items, tasks, projects, today })
                 onClick={() => edit(r)}
                 onContextMenu={(e) => openMenu(e, mode === 'projects' ? 'project' : 'task', r)}
               >
+                {mode === 'projects' && <ProjectPinMark project={r} />}
                 {r.title}
               </button>
             ))}
@@ -961,6 +945,7 @@ function ProjectCalendar({
           >
             {event.menuType === 'milestone' ? <Flag size={17} /> : <FolderMark color={event.color} />}
             <span>{event.title}</span>
+            {event.menuType === 'project' && <ProjectPinMark project={event.record} />}
             <Badge status={event.record.status} />
             <ChevronRight size={15} />
           </button>
@@ -980,6 +965,7 @@ function ProjectCalendar({
               >
                 <FolderMark color={p.categoryColor} />
                 <span>{p.title}</span>
+                <ProjectPinMark project={p} />
                 <small>{p.dueDate} 截止</small>
                 <ChevronRight size={15} />
               </button>
@@ -1009,6 +995,11 @@ function ProjectCalendar({
       holidays={holidays}
       eventsFor={eventsFor}
       onDay={onDay}
+      eventProps={(ev) =>
+        ev.menuType === 'project' && ev.record.pinned
+          ? { 'data-project-pinned': true, 'aria-label': '已置顶，' + ev.title }
+          : undefined
+      }
       onCreate={create}
       onOpen={(ev) => open(ev.id)}
       onContextMenu={(e, ev) => openMenu(e, ev.menuType, ev.record)}
@@ -1150,7 +1141,7 @@ export function TaskBoardView({ memory, projectId, items, projects, today }) {
         { key: 'today', title: '今天', color: TASK_VISUAL_STATES.today.accent },
         { key: 'upcoming', title: '即将到来', color: TASK_VISUAL_STATES.inProgress.accent },
         { key: 'unplanned', title: '无计划', color: TASK_VISUAL_STATES.notStarted.accent },
-        { key: 'past', title: '计划或提醒已过', color: TASK_VISUAL_STATES.today.accent, automatic: true },
+        { key: 'past', title: '提醒已过', color: TASK_VISUAL_STATES.today.accent, automatic: true },
         { key: 'completed', title: labels.completed, color: TASK_VISUAL_STATES.completed.accent, automatic: true },
         { key: 'cancelled', title: labels.cancelled, color: TASK_VISUAL_STATES.cancelled.accent, automatic: true },
       ]
@@ -1237,7 +1228,7 @@ export function TaskBoardView({ memory, projectId, items, projects, today }) {
                 <span className="count">{col.items.length}</span>
               </span>
               {col.key === 'delayed' && (
-                <small className="meta" title="超过截止日自动归入，修改进度会保留延误状态">自动判定</small>
+                <small className="meta" title="超过计划日或截止日自动归入，修改进度会保留延误状态">自动判定</small>
               )}
               {!col.automatic && (
                 <button
@@ -1263,7 +1254,8 @@ export function TaskBoardView({ memory, projectId, items, projects, today }) {
               {col.items.map((t) => {
                 const st = taskStatus(t, today)
                 const doneOrCancel = t.status === 'completed' || t.status === 'cancelled'
-                const canMove = groupBy !== 'time' || !(doneOrCancel || st === 'delayed')
+                const canMove = groupBy !== 'time' || (!doneOrCancel && !(t.dueDate && t.dueDate < today))
+                const date = st === 'delayed' ? taskDelayDate(t) : t.dueDate || t.planDate
                 return (
                   <article
                     key={t.id}
@@ -1290,11 +1282,7 @@ export function TaskBoardView({ memory, projectId, items, projects, today }) {
                       <span className="row" style={{ gap: 5 }}>
                         <TaskStatusBadge task={t} today={today} />
                         <span>
-                          {t.dueDate
-                            ? '截止 ' + shortDate(t.dueDate, today)
-                            : t.planDate
-                              ? shortDate(t.planDate, today)
-                              : '无排期'}
+                          {date ? (date === t.dueDate ? '截止 ' : '计划 ') + shortDate(date, today) : '无排期'}
                         </span>
                       </span>
                       {canMove && (
@@ -1520,11 +1508,11 @@ export function TaskTableView({ items, projects, today, sortSettings, onSortColu
                   </label>
                 </td>
                 <td>
-                  <TableDate value={t.planDate} today={today} />
+                  <TableDate value={t.planDate} today={today} late={st === 'delayed' && t.planDate < today} />
                   {t.planTime && <div>{t.planTime}</div>}
                 </td>
                 <td>
-                  <TableDate value={t.dueDate} today={today} late={st === 'delayed'} />
+                  <TableDate value={t.dueDate} today={today} late={st === 'delayed' && t.dueDate < today} />
                 </td>
               </tr>
             )
@@ -1606,6 +1594,7 @@ export function TaskMatrixView({ projectId, items, today }) {
           >
             {q.items.map((t) => {
               const st = taskStatus(t, today)
+              const date = st === 'delayed' ? taskDelayDate(t) : t.dueDate
               return (
                 <div
                   key={t.id}
@@ -1622,9 +1611,12 @@ export function TaskMatrixView({ projectId, items, today }) {
                     {t.title}
                   </button>
                   <TaskStatusBadge task={t} today={today} />
-                  {t.dueDate && (
-                    <span className={'tag-mini' + (st === 'delayed' ? ' overdue' : '')}>
-                      {shortDate(t.dueDate, today)}
+                  {date && (
+                    <span
+                      className={'tag-mini' + (st === 'delayed' ? ' overdue' : '')}
+                      title={(date === t.dueDate ? '截止日期 ' : '计划日期 ') + date}
+                    >
+                      {shortDate(date, today)}
                     </span>
                   )}
                 </div>

@@ -1,4 +1,5 @@
 import { DateTime } from 'luxon'
+import { taskDelayDate, taskStatus } from './task-status.mjs'
 
 export function focusDay(session) {
   const when = session.endedAt || session.startedAt
@@ -69,13 +70,13 @@ export const focusPresets = [
 ]
 
 export const reflectionTemplate = `【今天学了什么】
--\x20
+-
 
 【费曼一句话复述】
--\x20
+-
 
 【遇到的卡点 / 疑问】
--\x20
+-
 
 【下次行动】
 - `
@@ -156,8 +157,8 @@ export function computePlanSummary(
   const completedTasks = liveTasks.filter((t) => t.status === 'completed').length
   const totalTasks = liveTasks.filter((t) => t.status !== 'cancelled').length
   const overdueTasks = openTasks
-    .filter((t) => (t.dueDate && t.dueDate < today) || (t.planDate && t.planDate < today))
-    .sort((a, b) => (a.dueDate || a.planDate).localeCompare(b.dueDate || b.planDate))
+    .filter((t) => taskStatus(t, today) === 'delayed')
+    .sort((a, b) => taskDelayDate(a).localeCompare(taskDelayDate(b)))
 
   const evidenceCount = liveEntries.filter(hasEvidence).length
   const reflectionCount = liveEntries.filter(hasReflection).length
@@ -199,7 +200,7 @@ export function computePlanSummary(
       nextSteps.push({
         kind: 'overdue_task',
         title: `优先处理逾期待办：${first.title}`,
-        detail: `原计划 ${first.dueDate || first.planDate}，当前共有 ${overdueTasks.length} 条逾期学习待办。`,
+        detail: `${taskDelayDate(first) === first.planDate ? '原计划' : '截止日'} ${taskDelayDate(first)}，当前共有 ${overdueTasks.length} 条延误的学习待办。`,
         taskId: first.id,
         stageId: first.learningStageId || null,
       })

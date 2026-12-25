@@ -82,6 +82,7 @@ export const EXTENSION_ICON_NAMES = [
   'BarChart3',
   'Star',
   'Download',
+  'Clapperboard',
 ]
 
 export const MODULE_CATALOG = [
@@ -162,6 +163,25 @@ export const MODULE_CATALOG = [
     ],
     tags: ['yt-dlp', 'gallery-dl', 'FFmpeg', 'X / Twitter', '视频下载', '批量归档'],
     dataNote: '卸载将停止下载。保留任务和去重记录后，重装可手动续传。已下载的本机文件始终保留。',
+  },
+  {
+    id: 'video-encoder',
+    name: '视频编码处理',
+    shortName: '视频编码',
+    route: 'video-encoder',
+    industry: 'content_ecommerce',
+    status: 'available',
+    builtin: true,
+    icon: 'Clapperboard',
+    version: '1.0',
+    summary: '用本机 FFmpeg 将单个视频或整个文件夹重新编码为 MP4，清理原始元数据并保留源文件。',
+    highlights: [
+      '选择 H.264 或 H.265，也可按原始编码自动切换，支持无音轨视频',
+      '选择纯重编码或轻度微调，设置帧率、并发数和随机种子',
+      '预演转码命令，核对输出格式、元数据和 MD5，导出 JSON 报告',
+    ],
+    tags: ['视频转码', 'FFmpeg', 'MP4', 'H264', 'H265', 'HEVC', '批量处理'],
+    dataNote: '请先完成或取消排队和运行中的任务。保留记录后可在重装时查看处理报告，原视频和已导出的文件都会保留。',
   },
   {
     id: 'api-workbench',

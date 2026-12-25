@@ -36,13 +36,16 @@ export function afterCommit(db, callback) {
 }
 
 // Single-user app. All writes share one short transaction lock, never held during model inference.
-export async function tx(pool, callback, write = true) {
+export async function tx(pool, callback, write = true, stageLocal = null) {
   const db = await pool.connect()
   const hooks = []
   if (write) commitHooks.set(db, hooks)
   let committed = false
   try {
     await db.query(write ? 'BEGIN' : 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY')
+    // Only populate transaction-local temp tables here. Slow filesystem reads
+    // must not hold the application write lock. Recheck grants after locking.
+    if (stageLocal) await stageLocal(db)
     if (write) await db.query('SELECT pg_advisory_xact_lock(413721)')
     const result = await callback(db)
     await db.query('COMMIT')

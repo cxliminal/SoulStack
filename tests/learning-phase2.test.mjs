@@ -247,6 +247,8 @@ test('热力图、连续学习天数与 30 天复习正确率统计准确且不�
     focusSessions: [
       { id: 'f1', planId: 'p1', status: 'completed', elapsedSeconds: 2700, endedAt: '2026-12-17T08:00:00Z' },
       { id: 'f2', planId: 'p1', status: 'completed', elapsedSeconds: 1800, endedAt: '2026-12-18T02:00:00Z' },
+      { id: 'work', taskId: 'ppt', planId: null, status: 'completed', elapsedSeconds: 1500, endedAt: '2026-12-18T03:00:00Z' },
+      { id: 'free', planId: null, status: 'completed', elapsedSeconds: 1500, endedAt: '2026-12-15T03:00:00Z' },
     ],
     reviewLogs: [
       { id: 'r1', planId: 'p1', reviewedOn: '2026-12-18', rating: 'good' },

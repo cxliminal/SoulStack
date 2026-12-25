@@ -510,7 +510,9 @@ export async function mutate(
       data.completedAt = data.status === 'completed' ? new Date() : null
     if (kind === 'task' && data.status && data.status !== before?.status) {
       data.cancelledAt = data.status === 'cancelled' ? new Date() : null
-      data.delayAtCompletion = data.completedAt ? delayDays({ dueDate: before?.dueDate, ...data }) : null
+      data.delayAtCompletion = data.completedAt
+        ? delayDays({ planDate: before?.planDate, dueDate: before?.dueDate, ...data })
+        : null
     }
     if (kind === 'learningBlocker' && data.status && data.status !== before?.status)
       data.resolvedAt = data.status === 'resolved' ? new Date() : null

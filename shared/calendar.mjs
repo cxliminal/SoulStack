@@ -119,8 +119,7 @@ export function buildCalendarIndex({
       const block = reservation?.date === r.planDate ? reservation : null
       const remindDate = r.status === 'active' && r.remindAt ? r.remindAt.slice(0, 10) : null
       const remindTime = r.remindAt ? r.remindAt.slice(11, 16) : null
-      // All occurrences share one state. Moving the plan date must not
-      // change whether the underlying task has missed its deadline.
+      // All occurrences share the task's state, including a missed plan or deadline.
       const state = taskStatus(r, today)
       const task = {
         recordId: r.id,

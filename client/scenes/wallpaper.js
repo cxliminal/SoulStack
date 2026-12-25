@@ -1,19 +1,23 @@
 import { useEffect, useRef } from 'react'
+import { scenes } from './catalog'
 
-// The GL canvas is independent of React's render cycle. Freeze its last
+// The background canvas is independent of React's render cycle. Freeze its last
 // frame when paused. Build a new one only on a theme change or resize.
 function start(canvas, initialSettings) {
+  const illustrated = scenes[initialSettings.scene].pet
   const root = document.documentElement
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
   const opaque = matchMedia('(prefers-reduced-transparency: reduce), (forced-colors: active)')
   const events = new AbortController()
-  const on = (node, event, fn) => node.addEventListener(event, fn, { signal: events.signal })
+  const on = (node, event, fn, capture = false) =>
+    node.addEventListener(event, fn, { signal: events.signal, capture })
   let current,
     renderer,
     api,
     frame,
     then = 0,
     seconds = 4,
+    frameCount = 0,
     version = 0,
     prepared,
     pending,
@@ -21,6 +25,7 @@ function start(canvas, initialSettings) {
     dirty = true
   let quality = 1,
     slow = 0,
+    stable = 0,
     slowUntil = 0
   const enabled = () => current.motion !== 'still' && !motion.matches && !opaque.matches
   function refresh() {
@@ -29,24 +34,37 @@ function start(canvas, initialSettings) {
     const visible = !document.hidden && !opaque.matches
     root.dataset.background = !playing ? 'still' : failed ? 'drift' : prepared ? 'live' : 'loading'
     then = 0
-    if (visible && playing && !prepared && !failed) load()
+    if (visible && (playing || illustrated) && !prepared && !failed) load()
     else if (!visible || !prepared || !renderer) return
     else if (playing || dirty) frame = requestAnimationFrame(draw)
   }
   function draw(now) {
     if (!renderer || !prepared || document.hidden) return
-    const interval = now < slowUntil ? 67 : current.motion === 'gentle' ? 41 : 32
+    // Live mode follows the display clock. Gentle mode keeps the same eased
+    // time base at a comfortable 30fps, avoiding uneven jumps between frames.
+    const interval = now < slowUntil ? 67 : current.motion === 'gentle' ? 33.4 : 16.7
     if (enabled()) frame = requestAnimationFrame(draw)
-    const delta = now - then
+    const delta = then ? Math.min(90, Math.max(0, now - then)) : 0
     if (then && delta < interval - 1 && !dirty) return
     if (then) {
-      seconds += Math.min(90, delta) * 0.001 * (current.motion === 'gentle' ? 0.52 : 1)
+      seconds = (seconds + delta * 0.001 * (current.motion === 'gentle' ? 0.52 : 1)) % 600
+      frameCount++
       if (delta > interval * 1.65) slow++
       else slow = Math.max(slow - 1, 0)
-      if (slow > 9 && quality > 0.61) {
+      if (slow > 6 && quality > 0.61) {
         quality *= 0.84
         dirty = true
         slow = 0
+        stable = 0
+      } else if (slow === 0) {
+        stable++
+        if (stable > 150 && frameCount % 180 === 0 && quality < 1) {
+          quality = Math.min(1, quality * 1.06)
+          dirty = true
+          stable = 0
+        }
+      } else {
+        stable = 0
       }
     }
     then = now
@@ -58,7 +76,7 @@ function start(canvas, initialSettings) {
       renderer.resize(Math.max(2, w * dpr), Math.max(2, h * dpr))
       dirty = false
     }
-    renderer.frame(seconds)
+    renderer.frame(illustrated && !enabled() ? 0 : seconds, current.preview)
     if (canvas.dataset.scene !== prepared) canvas.dataset.scene = prepared
   }
 
@@ -68,19 +86,21 @@ function start(canvas, initialSettings) {
     pending = id
     const key = ++version
     try {
-      api ||= await import('./stage')
+      api ||= await (illustrated ? import('./pets/stage') : import('./stage'))
       if (key !== version) return
       renderer ||= api.createStage(canvas)
-      if (!renderer) throw Error('WebGL2 unavailable')
+      if (!renderer) throw Error('Wallpaper renderer unavailable')
       const image = await api.sceneImage(id)
       if (key !== version) return
       renderer.mount(id, image)
       pending = null
       prepared = id
-      seconds = 4
+      seconds = illustrated ? 0 : 4
+      frameCount = 0
       quality = 1
       dirty = true
       slow = 0
+      stable = 0
       failed = false
       refresh()
     } catch {
@@ -101,12 +121,40 @@ function start(canvas, initialSettings) {
       delete canvas.dataset.scene
       failed = false
       current = settings
-      if (!document.hidden && !opaque.matches && (enabled() || renderer)) load()
+      if (!document.hidden && !opaque.matches && (enabled() || renderer || illustrated)) load()
       else root.dataset.background = 'still'
       return
     }
+    if (illustrated && (settings.preview !== current.preview || !enabled())) dirty = true
     current = settings
     refresh()
+  }
+  // A still pet still needs to follow the available space by the clock.
+  if (illustrated) {
+    const reposition = () => {
+      if (current && !enabled() && !current.preview) {
+        dirty = true
+        refresh()
+      }
+    }
+    const observer = new ResizeObserver(reposition)
+    const watchClock = () => {
+      observer.disconnect()
+      const clock = document.querySelector('.day-clock')
+      if (clock) {
+        observer.observe(clock)
+        if (clock.closest('.overview')) observer.observe(clock.closest('.overview'))
+      }
+      reposition()
+    }
+    const pages = new MutationObserver(watchClock)
+    pages.observe(canvas.parentNode, { childList: true })
+    events.signal.addEventListener('abort', () => {
+      pages.disconnect()
+      observer.disconnect()
+    })
+    on(document, 'scroll', reposition, true)
+    watchClock()
   }
   on(window, 'resize', () => {
     dirty = true
@@ -148,15 +196,16 @@ function start(canvas, initialSettings) {
   }
 }
 
-export function useWallpaper(scene, motion) {
+export function useWallpaper(scene, motion, preview) {
+  const illustrated = scenes[scene].pet
   const canvas = useRef(null)
   const pipeline = useRef(null)
   useEffect(() => {
-    pipeline.current = start(canvas.current, { scene, motion })
+    pipeline.current = start(canvas.current, { scene, motion, preview })
     return () => pipeline.current.destroy()
-  }, [])
+  }, [illustrated])
   useEffect(() => {
-    pipeline.current.update({ scene, motion })
-  }, [scene, motion])
+    pipeline.current.update({ scene, motion, preview })
+  }, [scene, motion, preview])
   return canvas
 }

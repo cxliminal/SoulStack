@@ -23,6 +23,7 @@ import {
   Star,
   Search,
   Download,
+  Clapperboard,
   ExternalLink,
   Pin,
   PinOff,
@@ -70,6 +71,7 @@ const ICON_MAP = {
   BarChart3,
   Star,
   Download,
+  Clapperboard,
 }
 
 export function ModuleIcon({ name, size = 19, ...rest }) {
@@ -177,7 +179,9 @@ function UninstallModuleView({ mod, onClose, onDone }) {
                       ? '永久清空已同步的 GitHub Star 仓库、自定义分类夹、个人笔记与加密保存的 PAT。'
                       : mod.id === 'media-downloads'
                         ? '停止全部下载，清除任务、来源设置和去重索引。已下载的文件和本机运行环境会保留。'
-                        : '永久清空该自定义扩展内已录入的全部业务记录（扩展定义仍保留在扩展中心，可随时重装）。'}
+                        : mod.id === 'video-encoder'
+                          ? '请先完成或取消所有任务。永久清空编码任务和处理报告，保留原视频和已导出的文件。'
+                          : '永久清空该自定义扩展内已录入的全部业务记录（扩展定义仍保留在扩展中心，可随时重装）。'}
               </p>
             </button>
           </div>

@@ -120,9 +120,29 @@ try {
     if (m.type() === 'error') errors.push(m.text())
   })
 
-  // 1. Open Meetings page
+  // 1. A nearby meeting can be prepared but never starts recording by itself.
+  const reserved=await pool.query(`INSERT INTO tasks(title,"planDate","planTime") VALUES(
+    '设计周会',(now() at time zone 'Asia/Shanghai')::date,to_char(now() at time zone 'Asia/Shanghai','HH24:MI')
+  ) RETURNING id`)
   await page.goto(url + '/#meetings')
   await page.getByRole('heading', { name: '会议助手' }).waitFor()
+
+  const reminder=page.getByLabel('会议录音提示')
+  await reminder.getByText('设计周会').waitFor()
+  await page.getByRole('button',{name:'录音提示已开启'}).click()
+  await reminder.waitFor({state:'detached'})
+  await page.getByRole('button',{name:'录音提示已关闭'}).click()
+  await reminder.getByRole('button',{name:'准备录音'}).click()
+  const setup=page.locator('[data-page-surface]')
+  assert.equal(await setup.getByLabel('会议主题').inputValue(),'设计周会')
+  assert.equal(await setup.getByLabel('关联待办（可选）').inputValue(),reserved.rows[0].id)
+  assert.ok(await setup.getByRole('button',{name:'进入会议并准备录音'}).isDisabled())
+  await setup.getByRole('button',{name:'取消',exact:true}).click()
+  await reminder.getByLabel('本次不再提示').click()
+  await page.reload()
+  await page.getByRole('heading',{name:'会议助手'}).waitFor()
+  assert.equal(await reminder.count(),0)
+  console.log('✓ 定时会议提示、停用与恢复、记住忽略、预填关联待办且不会自动授权')
 
   // 2. Start a recording meeting -> consent checkbox gates submit
   await page.getByRole('button', { name: '开始会议录音' }).click()

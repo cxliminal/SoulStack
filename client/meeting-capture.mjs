@@ -96,10 +96,27 @@ export async function acquireCapture(meetingId) {
   })
 }
 
-export function createTake(meetingId, offsetMs, mimeType, onStorageError) {
+// A live call and a recording must not pick up one another, even in
+// separate tabs or while minimized. Saving/recovering has a per-meeting lock.
+export async function acquireAudioSession() {
+  const release = await acquireCapture('live-audio')
+  if (!release) throw new Error('已有通话或录音正在使用音频，请先结束后再试。')
+  return release
+}
+
+export function createTake(meetingId, offsetMs, mimeType, onStorageError, separateInputs = false) {
   const captureId = crypto.randomUUID()
   const chunks = []
-  const meta = { captureId, meetingId, offsetMs, mimeType, status: 'paused', durationSeconds: 0, count: 0 }
+  const meta = {
+    captureId,
+    meetingId,
+    offsetMs,
+    mimeType,
+    separateInputs,
+    status: 'paused',
+    durationSeconds: 0,
+    count: 0,
+  }
   let stored = Promise.resolve()
   let storageError = false
   let size = 0

@@ -66,7 +66,7 @@ export function createStage(canvas) {
   const tile = texture(gl, 1, gl.REPEAT)
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, noiseTable())
   const paint = texture(gl, 0, gl.CLAMP_TO_EDGE)
-  let program, time, size, bounds, photo, selected
+  let program, time, size, bounds, cinema, filmMix, photo, selected
   return {
     mount(id, image) {
       if (id !== selected) {
@@ -77,8 +77,12 @@ export function createStage(canvas) {
         time = gl.getUniformLocation(program, 't')
         size = gl.getUniformLocation(program, 'canvas')
         bounds = gl.getUniformLocation(program, 'crop')
+        cinema = gl.getUniformLocation(program, 'cinema')
+        filmMix = gl.getUniformLocation(program, 'filmMix')
         gl.uniform1i(gl.getUniformLocation(program, 'seeds'), 1)
         gl.uniform1i(gl.getUniformLocation(program, 'paint'), 0)
+        gl.uniform4fv(cinema, scenes[id].cinema || [1, 0.25, 0.2, 0.2])
+        gl.uniform1f(filmMix, scenes[id].film ?? 0.8)
       }
       selected = id
       photo = image

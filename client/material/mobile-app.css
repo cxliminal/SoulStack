@@ -1,0 +1,50 @@
+/* iPhone web-app polish. The existing responsive system owns the layout; this
+   layer only adds installed-mode and keyboard-safe behavior. */
+html[data-mobile-app='true'] {
+  overscroll-behavior-y: none;
+}
+
+html[data-mobile-app='true'] body {
+  min-height: 100dvh;
+  background: transparent;
+}
+
+@media (max-width: 860px) {
+  .shell main {
+    overscroll-behavior-x: none;
+    padding-bottom: max(var(--bottom), env(safe-area-inset-bottom));
+  }
+
+  .shell .workbar {
+    padding-top: env(safe-area-inset-top);
+  }
+
+  .shell .workbar .dock {
+    bottom: max(8px, env(safe-area-inset-bottom));
+  }
+
+  .shell .dock .port,
+  .shell .work-tools .lens,
+  .shell .day-head .day-add {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .soul-subpage,
+  .soul-subpage .soul-page-content {
+    padding-bottom: max(24px, env(safe-area-inset-bottom));
+  }
+}
+
+html[data-network-offline] .shell .dock::after {
+  content: '离线';
+  position: absolute;
+  right: 8px;
+  top: -17px;
+  padding: 1px 7px;
+  border-radius: 10px;
+  color: var(--lens-ink);
+  background: rgb(255 255 255 / 0.48);
+  font-size: 10px;
+  line-height: 16px;
+  pointer-events: none;
+}

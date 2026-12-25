@@ -538,3 +538,107 @@ html .appearance-panel .scene-options button[aria-pressed='true'] span {
     display: none;
   }
 }
+
+html[data-scene='lamb'] {
+  --ink: #54221f;
+  --muted: #713933;
+  --deep: #87172b;
+  --accent: #b02132;
+  --accent-2: #eb5540;
+  --tint: 107 39 24;
+  --opal: 255 235 218;
+  --light: #fff0d1;
+  --density: 0.085;
+  --saturation: 112%;
+}
+html[data-scene='kitten'] {
+  --ink: #2b2349;
+  --muted: #574e79;
+  --deep: #453189;
+  --accent: #6445af;
+  --accent-2: #a47bd9;
+  --tint: 30 23 77;
+  --opal: 236 231 255;
+  --light: #fff4ff;
+  --density: 0.15;
+}
+html[data-scene='puppy'] {
+  --ink: #103f3a;
+  --muted: #285b4e;
+  --deep: #075648;
+  --accent: #076c55;
+  --accent-2: #1ea06a;
+  --tint: 10 66 48;
+  --opal: 237 255 231;
+  --light: #f4ffff;
+  --density: 0.1;
+  --saturation: 109%;
+}
+@media (max-width: 1327px) {
+  html:is([data-scene='lamb'], [data-scene='kitten'], [data-scene='puppy'])
+    .shell
+    .page-today
+    .day-clock
+    .clock-face {
+    padding-inline-start: min(29%, var(--clock-height));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .living-scene[data-pet] {
+    display: block;
+  }
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .living-scene[data-pet],
+  .appearance-panel .pet-preview-action {
+    display: none;
+  }
+  html:is([data-scene='lamb'], [data-scene='kitten'], [data-scene='puppy'])
+    .shell
+    .page-today
+    .day-clock
+    .clock-face {
+    padding-inline-start: 0;
+  }
+}
+.shell:has(.scene-preview[open]) > :not(.living-scene, .scene-preview) {
+  visibility: hidden;
+}
+.shell dialog.scene-preview {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  cursor: zoom-out;
+}
+.shell dialog.scene-preview::backdrop {
+  background: transparent;
+  backdrop-filter: none;
+}
+.scene-preview button {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  padding: 8px 14px;
+  border-radius: 24px;
+  background: rgb(255 255 255 / 80%);
+  color: var(--ink);
+}
+
+@media (max-width: 419px) {
+  html .appearance-panel .scene-options button {
+    font-size: clamp(10px, 2.9vw, 12px);
+  }
+  html .appearance-panel .scene-options {
+    column-gap: 6px;
+  }
+}

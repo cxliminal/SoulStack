@@ -57,6 +57,7 @@ export async function quickSummary(pool, now = local()) {
           ? {
               id: focus.active.id,
               mode: focus.active.mode,
+              focusMode: focus.active.focusMode,
               phase: focus.active.phase,
               status: focus.active.status,
               label: focus.active.label,

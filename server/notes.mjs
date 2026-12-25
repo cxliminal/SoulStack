@@ -310,6 +310,14 @@ async function folderAction(db, body, cfg) {
   return { affected }
 }
 
+export async function unusedNotePath(db, base) {
+  const used = new Set((await paths(db)).map((p) => noteKey(p.path)))
+  let path = base,
+    n = 1
+  while (used.has(noteKey(path))) path = base + ' (' + ++n + ')'
+  return checkedPath(path)
+}
+
 export async function manageNotes(db, raw, now = new Date()) {
   const parsed = operation.safeParse(raw)
   check(parsed.success, '请检查笔记操作、内容大小和版本号。')
@@ -320,10 +328,7 @@ export async function manageNotes(db, raw, now = new Date()) {
     const base = checkedPath(body.path)
     const existing = await one(db, 'SELECT path FROM note_pages WHERE id=$1', [body.id])
     if (existing) return { note: await insertNote(db, { ...body, path: existing.path, agentAllowed: false }) }
-    const used = new Set((await paths(db)).map((p) => noteKey(p.path)))
-    let path = base,
-      n = 1
-    while (used.has(noteKey(path))) path = base + ' (' + ++n + ')'
+    const path = await unusedNotePath(db, base)
     return { note: await insertNote(db, { ...body, path, agentAllowed: false }) }
   }
   if (op === 'daily') {

@@ -316,6 +316,30 @@ async function scopedMcp(t) {
   return { ...testApp, call, rpc }
 }
 
+test('MCP 概览与状态筛选均展示计划日延误，仍可单独按截止日查询', async (t) => {
+  const { pool, call } = await scopedMcp(t)
+  const today = local()
+  const yesterday = today.minus({ days: 1 }).toISODate()
+  const tomorrow = today.plus({ days: 1 }).toISODate()
+  await pool.query(
+    `INSERT INTO tasks(title,"planDate","dueDate","inProgress") VALUES
+      ('读书',$1,NULL,true), ('写作',$1,$2,false), ('复盘',$1,$1,false)`,
+    [yesterday, tomorrow],
+  )
+  const overview = (await call('overview')).structuredContent
+  assert.equal(overview.counts.overdueTasks, 3)
+  assert.equal(overview.counts.todayTasks, 3)
+  const delayed = (await call('list_tasks', { status: 'delayed' })).structuredContent
+  assert.equal(delayed.count, 3)
+  assert.ok(delayed.tasks.every((t) => t.taskStatusLabel === '已延误' && t.delayDays === 1))
+  assert.equal(delayed.tasks.find((t) => t.title === '读书').inProgress, true)
+  const due = (await call('list_tasks', { dueBefore: yesterday })).structuredContent
+  assert.deepEqual(
+    due.tasks.map((t) => t.title),
+    ['复盘'],
+  )
+})
+
 test('MCP 可读自动及手动提醒的本地时间，隐藏投递信息，概览按提醒时间合并且遵守项目权限', async (t) => {
   const { pool, api, call } = await scopedMcp(t)
   const when = local().plus({ days: 5 })

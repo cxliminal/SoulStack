@@ -465,6 +465,25 @@
   gap: 8px;
 }
 
+.task-materials > .subhead {
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.task-material-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.task-materials .link-add-grid {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+}
+.task-materials .link-add-form input {
+  min-width: 0;
+}
+.task-materials .link-add-foot {
+  justify-content: flex-end;
+}
 .link-add-form {
   display: flex;
   flex-direction: column;
@@ -476,7 +495,6 @@
 }
 .link-add-grid {
   display: grid;
-  grid-template-columns: 1fr 1.5fr;
   gap: 8px;
 }
 .link-add-foot {
@@ -488,54 +506,18 @@
   flex: 1;
 }
 
-.task-link-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.task-ref-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-}
-.task-ref-row:hover {
-  border-color: var(--accent-line);
-  background: var(--surface-2);
-}
-.task-ref-open {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--ink);
+.task-ref-row .attachment-open {
+  color: inherit;
   text-decoration: none;
+  text-align: left;
+  justify-content: flex-start;
 }
-.task-ref-open svg {
-  color: var(--purple);
-  flex-shrink: 0;
+.task-ref-row .attachment-open:hover .attachment-label {
+  color: var(--deep);
+  text-decoration: underline;
 }
-.task-ref-info {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.task-ref-info strong {
-  font-size: 14px;
-  font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.task-ref-info small {
-  font-size: 12px;
-  color: var(--muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.task-ref-row small {
+  overflow-wrap: anywhere;
 }
 
 .task-focus-list {
@@ -763,8 +745,11 @@ button.small {
   .task-hero-title {
     font-size: 18px;
   }
-  .link-add-grid {
-    grid-template-columns: 1fr;
+  .task-materials .link-add-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .task-materials .link-add-foot input {
+    flex-basis: 100%;
   }
   .link-add-foot {
     flex-wrap: wrap;

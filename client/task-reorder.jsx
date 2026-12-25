@@ -7,8 +7,9 @@ import './task-reorder.css'
 // dragging should never change the saved order or replace the captured grip.
 function beginDrag(event, session, items, move, suppressClick) {
   const grip = event.currentTarget
-  const row = grip.closest('[data-task-id]')
-  const pane = row.closest('[data-task-view="list"]')
+  const row = grip.closest('[data-task-id],[data-project-row]')
+  const pane = row.closest('[data-task-view="list"],[data-project-list]')
+  const project = row.hasAttribute('data-project-row')
   const { pointerId, clientX: startX, clientY: startY } = event
   const events = new AbortController()
   const options = { signal: events.signal }
@@ -36,13 +37,14 @@ function beginDrag(event, session, items, move, suppressClick) {
         rect.left + rect.width / 2,
         Math.max(top + 1, Math.min(bottom - 1, y)),
       )
-      next = hit?.closest('[data-task-id]')
+      next = hit?.closest(project ? '[data-project-row]' : '[data-task-id]')
       if (hit === pane)
         next =
           y < pane.firstElementChild.getBoundingClientRect().top
             ? pane.firstElementChild
             : pane.lastElementChild
       if (next === row || next?.parentElement !== pane) next = null
+      if (next && project && next.dataset.pinned !== row.dataset.pinned) next = null
     }
     if (next === target) return
     target?.removeAttribute('data-reorder-drop')
@@ -81,7 +83,7 @@ function beginDrag(event, session, items, move, suppressClick) {
       x = e.clientX
       y = e.clientY
       preview(false)
-      const id = target?.dataset.taskId
+      const id = project ? target?.dataset.projectRow : target?.dataset.taskId
       cancel()
       if (id) move(id)
     } else cancel()
@@ -107,7 +109,7 @@ function beginDrag(event, session, items, move, suppressClick) {
   )
 }
 
-function TaskGrip({ task, index, items, onMove, session }) {
+function ListGrip({ item, project, index, items, onMove, session }) {
   const anchor = useRef(null)
   const popup = useRef(null)
   const suppressClick = useRef(false)
@@ -121,9 +123,10 @@ function TaskGrip({ task, index, items, onMove, session }) {
 
   function move(id) {
     dismiss()
-    if (id == null || id === task.id) return
-    onMove(task.id, id)
-    requestAnimationFrame(() => anchor.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' }))
+    if (id == null || id === item.id) return
+    Promise.resolve(onMove(item.id, id)).then(() =>
+      requestAnimationFrame(() => anchor.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })),
+    )
   }
 
   function shortcut(e) {
@@ -146,7 +149,12 @@ function TaskGrip({ task, index, items, onMove, session }) {
         ref={anchor}
         type="button"
         className="task-reorder-grip"
-        aria-label={`移动待办「${task.title}」，第 ${index + 1} 项，共 ${items.length} 项`}
+        aria-label={
+          project
+            ? '拖动排序 ' + item.title
+            : `移动待办「${item.title}」，第 ${index + 1} 项，共 ${items.length} 项`
+        }
+        aria-description={project ? '同组第 ' + (index + 1) + ' 项，共 ' + items.length + ' 项' : undefined}
         aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown Alt+Shift+ArrowUp Alt+Shift+ArrowDown Alt+Home Alt+End"
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -174,7 +182,7 @@ function TaskGrip({ task, index, items, onMove, session }) {
           popover="auto"
           role="dialog"
           className="task-reorder-menu"
-          aria-label="移动待办"
+          aria-label={project ? '移动项目' : '移动待办'}
           onKeyDown={shortcut}
           onBlur={(e) => {
             if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) dismiss(false)
@@ -202,7 +210,7 @@ function TaskGrip({ task, index, items, onMove, session }) {
   )
 }
 
-export function useTaskReorder({ items, onMove, enabled }) {
+export function useListReorder({ items, onMove, enabled, project = false }) {
   const session = useRef(null)
   const indices = useMemo(
     () => (enabled && items.length > 1 ? new Map(items.map((r, i) => [r.id, i])) : null),
@@ -219,12 +227,13 @@ export function useTaskReorder({ items, onMove, enabled }) {
       drag.cancel()
   }, [indices])
   return {
-    handle(task) {
+    handle(item) {
       return (
         indices && (
-          <TaskGrip
-            task={task}
-            index={indices.get(task.id)}
+          <ListGrip
+            item={item}
+            project={project}
+            index={indices.get(item.id)}
             items={items}
             onMove={onMove}
             session={session}

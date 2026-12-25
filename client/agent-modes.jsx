@@ -74,7 +74,7 @@ export default function AgentModePicker({ thread = null, home = false }) {
         )}
       </button>
       {open && (
-        <div ref={popup} className="agent-mode-menu" popover="auto" role="dialog" aria-label="助手模式">
+        <div ref={popup} className="agent-mode-menu" popover="manual" role="dialog" aria-label="助手模式">
           <strong>助手模式</strong>
           <div role="radiogroup" aria-label="对话权限">
             {agentModes.map((mode) => {

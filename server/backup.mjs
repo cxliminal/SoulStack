@@ -19,15 +19,22 @@ import {
 } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { DateTime } from 'luxon'
 import { z } from 'zod'
 import { check, connect, local, migrate, one, tx, zone } from './db.mjs'
 import { audioDir } from './meeting-audio.mjs'
 import { resetDbStudioRuntime } from './dbstudio.mjs'
+import { DEFAULT_PROJECT_SORT } from '../shared/project-order.mjs'
 
 const execFileAsync = promisify(execFile)
+
+const PG_BIN_DIRS = [
+  process.env.SOULSTACK_PG_BIN,
+  '/Applications/Postgres.app/Contents/Versions/latest/bin',
+  '/opt/homebrew/opt/postgresql@17/bin',
+  '/usr/local/opt/postgresql@17/bin',
+]
 
 const MAX_ARCHIVE_UNCOMPRESSED_BYTES = 2 * 1024 * 1024 * 1024 // 2 GB zip-bomb guard
 const ALLOWED_AUDIO_ENTRY = /^meetings\/[0-9a-f-]{36}\.[a-z0-9]{2,6}$/i
@@ -42,12 +49,9 @@ const configSchema = z.strictObject({
   includeAudio: z.boolean().optional(),
 })
 
-// Use the same verified PostgreSQL 17 tools as startup, even when several
-// server versions are installed or the service has a minimal PATH.
-async function pgTool(name) {
-  const script = fileURLToPath(new URL('../scripts/db.sh', import.meta.url))
-  const { stdout } = await execFileAsync('/bin/bash', [script, '--print-bin'], { timeout: 10_000 })
-  return join(stdout.trimEnd(), name)
+function pgEnv() {
+  const path = [...PG_BIN_DIRS, process.env.PATH || ''].filter(Boolean).join(':')
+  return { ...process.env, PATH: path }
 }
 
 function pgConnArgs(pool, overrideDb = null) {
@@ -249,7 +253,7 @@ async function withBackupLock(pool, callback, skipBusy = false) {
 
 async function dumpDatabase(conn, path, snapshot) {
   await execFileAsync(
-    await pgTool('pg_dump'),
+    'pg_dump',
     [
       '-h',
       conn.host,
@@ -264,7 +268,7 @@ async function dumpDatabase(conn, path, snapshot) {
       '--',
       conn.database,
     ],
-    { timeout: 120_000, maxBuffer: 8 * 1024 * 1024 },
+    { env: pgEnv(), timeout: 120_000, maxBuffer: 8 * 1024 * 1024 },
   )
 }
 
@@ -533,6 +537,7 @@ async function assertIdle(pool) {
   const work = await one(
     pool,
     `SELECT
+      EXISTS(SELECT 1 FROM video_encodings WHERE status IN ('queued','running')) AS encoding,
       EXISTS(SELECT 1 FROM media_downloads WHERE status IN ('queued','running')) AS downloads,
       EXISTS(SELECT 1 FROM automation_runs WHERE status='running') AS automations,
       (EXISTS(SELECT 1 FROM conversations WHERE status='generating')
@@ -540,6 +545,7 @@ async function assertIdle(pool) {
       EXISTS(SELECT 1 FROM meetings WHERE status IN ('recording','paused') AND "deletedAt" IS NULL) AS meetings,
       (${deliveryTables.map((t) => `EXISTS(SELECT 1 FROM ${t} WHERE status='sending')`).join(' OR ')}) AS sending`,
   )
+  check(!work.encoding, '仍有视频编码任务，请结束或取消后再恢复。', 409)
   check(!work.downloads, '仍有媒体下载任务，请结束或取消后再恢复。', 409)
   check(!work.automations, '当前有自动化任务正在运行，请稍候完成后再恢复。', 409)
   check(!work.conversations, '当前有对话尚未完成，请稍后再恢复。', 409)
@@ -551,6 +557,18 @@ async function assertIdle(pool) {
 // never the older copy in the dump. Reconcile interrupted jobs before taking the final dump.
 async function prepareShadow(shadow, pool, targetRun, preSnapshot, manifest) {
   const cfg = await one(pool, 'SELECT * FROM backup_config WHERE singleton')
+  // Prevent an old window from overwriting the restored project order,
+  // even if the backup predates the user's first ordering preference.
+  const order = await one(pool, 'SELECT version FROM project_order_settings WHERE singleton')
+  await shadow.query(
+    `INSERT INTO project_order_settings (version,sort) VALUES ($1,$2)
+     ON CONFLICT (singleton) DO UPDATE
+       SET version=GREATEST(project_order_settings.version+1,excluded.version)`,
+    [(order?.version ?? 0) + 1, DEFAULT_PROJECT_SORT],
+  )
+  // A restored review must not accept an edit opened before the restore.
+  const { latest } = await one(pool, 'SELECT COALESCE(max(version),0) AS latest FROM focus_reviews')
+  await shadow.query('UPDATE focus_reviews SET version=GREATEST(version,$1)+1', [latest])
   const { rows: runs } = await pool.query('SELECT * FROM backup_runs')
   await shadow.query('DELETE FROM backup_config')
   await shadow.query(
@@ -575,6 +593,8 @@ async function prepareShadow(shadow, pool, targetRun, preSnapshot, manifest) {
   // Remote CLI sessions live outside the archive and may contain future edits
   // or data from a different workspace. Keep local transcripts, reset handles.
   await shadow.query(`
+    UPDATE video_encodings SET status='interrupted',"finishedAt"=now(),error='任务中断，已导出的文件保留。核对后可重试。'
+      WHERE status IN ('queued','running');
     UPDATE media_downloads SET status='interrupted',"finishedAt"=now(),error='已从备份恢复，请手动续传。'
       WHERE status IN ('queued','running');
     UPDATE note_library SET epoch=gen_random_uuid(),revision=gen_random_uuid() WHERE singleton;
@@ -586,7 +606,7 @@ async function prepareShadow(shadow, pool, targetRun, preSnapshot, manifest) {
     UPDATE chat_threads SET "cliSessionId"=NULL, "cliSessions"='{}',
         "nativeActive"=false, "agentEpoch"=gen_random_uuid(), "agentMode"='readonly';
     UPDATE conversation_attachments SET mode='file',note='已从备份恢复，可重新发送。' WHERE mode='pending';
-    UPDATE conversations SET status='failed',error='备份时对话尚未完成，请重新生成。' WHERE status='generating';
+    UPDATE conversations SET status='failed',error='备份时对话尚未完成，请重新生成。' WHERE status IN ('generating','queued');
     UPDATE meetings SET status='paused', version=version+1, "updatedAt"=now() WHERE status='recording';
     UPDATE automation_runs SET status='failed',error='备份时自动化尚未完成，请手动重新运行。',
       "finishedAt"=now(),"updatedAt"=now() WHERE status='running';
@@ -731,9 +751,9 @@ async function restoreLocked(
   let created = false
   const admin = connect('postgres')
   const shadow = connect(shadowDb)
-  const restore = async (dbName, path, clean = false) =>
+  const restore = (dbName, path, clean = false) =>
     execFileAsync(
-      await pgTool('pg_restore'),
+      'pg_restore',
       [
         '-h',
         conn.host,
@@ -749,7 +769,7 @@ async function restoreLocked(
         '--single-transaction',
         path,
       ],
-      { timeout: 120_000, maxBuffer: 8 * 1024 * 1024 },
+      { env: pgEnv(), timeout: 120_000, maxBuffer: 8 * 1024 * 1024 },
     )
   try {
     const manifest = await inspectAndExtractBackup(archivePath, workDir)

@@ -155,7 +155,8 @@ export function computeLearningAnalytics({
   }
 
   for (const s of focusSessions) {
-    if (s.status !== 'completed' || (planId && s.planId !== planId)) continue
+    // Unassigned timers, project work and ordinary tasks are not study sessions.
+    if (s.status !== 'completed' || !s.planId || (planId && s.planId !== planId)) continue
     if (s.loggedEntryId || loggedFocusIds.has(s.id) || (s.elapsedSeconds || 0) < 60) continue
     const day = focusDay(s)
     if (!day) continue

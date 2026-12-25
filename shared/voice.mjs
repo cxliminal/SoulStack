@@ -1,4 +1,4 @@
-export const VOICE_STT_ENGINES = ['browser', 'macos']
+export const VOICE_STT_ENGINES = ['browser', 'macos', 'local']
 export const VOICE_TTS_ENGINES = ['macos', 'browser', 'off']
 export const VOICE_LANGUAGES = ['zh-CN', 'en-US']
 export const VOICE_MODES = ['handsfree', 'ptt']
@@ -118,9 +118,14 @@ export function canVoiceConfirmProposals(proposals = []) {
   if (!['task', 'project', 'milestone'].includes(p.kind)) {
     return { eligible: false, reason: '这类数据需要在屏幕上核对并确认。' }
   }
-  if (p.guards?.conflicts?.length || p.guards?.attachmentIds?.length || p.changes?.repeatRule ||
-      p.before?.seriesId || p.changes?.notifyChannelIds) {
-    return { eligible:false,reason:'存在冲突、关联附件、重复安排或指定推送通道，需手动核对确认。' }
+  if (
+    p.guards?.conflicts?.length ||
+    p.guards?.attachmentIds?.length ||
+    p.changes?.repeatRule ||
+    p.before?.seriesId ||
+    p.changes?.notifyChannelIds
+  ) {
+    return { eligible: false, reason: '存在冲突、关联附件、重复安排或指定推送通道，需手动核对确认。' }
   }
   if (p.dependsOn) {
     return { eligible: false, reason: '存在依赖关联的提案，请在屏幕上确认。' }
@@ -136,7 +141,7 @@ export function canVoiceConfirmProposals(proposals = []) {
  */
 export function generateVoiceCode() {
   const [n] = crypto.getRandomValues(new Uint32Array(1))
-  return String(10 + n % 90)
+  return String(10 + (n % 90))
 }
 
 const ZH_DIGITS = {
@@ -166,8 +171,10 @@ function normalizeSpokenDigits(text) {
  * Match a spoken confirmation/rejection against the one-time 2-digit visual code.
  */
 export function matchVoiceDecision(transcript, expectedCode) {
-  const clean = normalizeSpokenDigits(transcript)
-    .replace(/([1-9]?)十([1-9]?)/g, (_,tens,units) => (tens||'1')+(units||'0'))
+  const clean = normalizeSpokenDigits(transcript).replace(
+    /([1-9]?)十([1-9]?)/g,
+    (_, tens, units) => (tens || '1') + (units || '0'),
+  )
   if (!clean) return null
   if (/^(?:拒绝|拒绝提案|取消提案|不要执行|不同意|全部拒绝|算了不要)$/.test(clean)) {
     return 'reject'
@@ -181,19 +188,30 @@ export function matchVoiceDecision(transcript, expectedCode) {
 
 // A misheard code must never become a chat message. Keep the current approval active.
 export function resemblesVoiceDecision(text) {
-  const clean=normalizeSpokenDigits(text)
+  const clean = normalizeSpokenDigits(text)
   return /^(?:(?:确认码?|批准|同意|确认批准|通过)(?:是)?[0-9十]*|[0-9十]{1,4})号?$/.test(clean)
 }
 
 export function describeVoiceDecisions(results) {
-  const labels={executed:'已执行',rejected:'已拒绝',waiting:'等待依赖',failed:'执行失败',skipped:'已跳过',unknown:'结果未确认'}
+  const labels = {
+    executed: '已执行',
+    rejected: '已拒绝',
+    waiting: '等待依赖',
+    failed: '执行失败',
+    skipped: '已跳过',
+    unknown: '结果未确认',
+  }
   const counts = new Map()
   for (const result of results || []) {
-    const key=result?.skipped?'skipped':Object.hasOwn(labels,result?.status)?result.status:'unknown'
-    counts.set(key,(counts.get(key)||0)+1)
+    const key = result?.skipped
+      ? 'skipped'
+      : Object.hasOwn(labels, result?.status)
+        ? result.status
+        : 'unknown'
+    counts.set(key, (counts.get(key) || 0) + 1)
   }
   if (!counts.size) return '未收到审批结果，请在屏幕上核对。'
-  return [...counts].map(([key,n])=>`${labels[key]} ${n} 项`).join('，')+'。'
+  return [...counts].map(([key, n]) => `${labels[key]} ${n} 项`).join('，') + '。'
 }
 
 /**

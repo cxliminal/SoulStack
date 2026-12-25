@@ -6,9 +6,11 @@ import { check, local, one, zone } from './db.mjs'
 const uuid = z.uuid()
 const startSchema = z.strictObject({
   mode: z.enum(['pomodoro', 'stopwatch']).default('pomodoro'),
+  focusMode: z.enum(['relaxed', 'strict']).default('relaxed'),
   planId: uuid.nullable().optional(),
   stageId: uuid.nullable().optional(),
   taskId: uuid.nullable().optional(),
+  projectId: uuid.nullable().optional(),
   label: z.string().trim().max(200).optional(),
   focusMinutes: z.number().int().min(1).max(180).default(25),
   shortBreakMinutes: z.number().int().min(1).max(60).default(5),
@@ -88,15 +90,17 @@ export async function focusState(db, now = local(), { activeOnly = false, localC
     ? { ...active, phaseTargetSeconds: targetSecondsFor(active) }
     : enrichSession(active, nowMs)
   if (activeOnly) return { active: current }
-  const order = 'ORDER BY "endedAt" DESC NULLS LAST, "createdAt" DESC, id'
+  const order = 'ORDER BY f."endedAt" DESC NULLS LAST, f."createdAt" DESC, f.id'
+  const summaries = `r.title AS "reviewTitle", COALESCE(r.version,0) AS "reviewVersion"
+    FROM focus_sessions f LEFT JOIN focus_reviews r ON r."sessionId"=f.id WHERE f.status='completed'`
   const { rows: recent } = await db.query(
-    `SELECT * FROM focus_sessions WHERE status='completed' ${order} LIMIT 40`,
+    `SELECT f.*, ${summaries} ${order} LIMIT 40`,
   )
   // Keep full detail for recent history only. Older summaries still contribute
   // to the streak, weekly goal and plan totals, and can be settled later.
   const { rows: older } = await db.query(
-    `SELECT id, status, "planId", "stageId", "taskId", label, "elapsedSeconds", "startedAt", "endedAt", "loggedEntryId"
-     FROM focus_sessions WHERE status='completed' ${order} OFFSET 40`,
+    `SELECT f.id, mode, "focusMode", status, "planId", "stageId", "taskId", "projectId", label, "completedRounds",
+       "elapsedSeconds", "startedAt", "endedAt", "loggedEntryId", ${summaries} ${order} OFFSET 40`,
   )
   const day = DateTime.fromJSDate(nowDate, { zone }).startOf('day')
   const start = +day, end = +day.plus({ days: 1 })
@@ -118,6 +122,44 @@ export async function focusState(db, now = local(), { activeOnly = false, localC
   }
 }
 
+// An existing session keeps its launch context, even if the user has moved
+// the task since then. Only a newly chosen task supplies new associations.
+export async function resolveFocusLinks(db, data, session = {}) {
+  const links = {}
+  for (const key of ['taskId', 'projectId', 'planId', 'stageId']) {
+    check(!session[key] || !data[key] || session[key] === data[key], '请保留这次专注原来的关联。', 409)
+    links[key] = session[key] || data[key] || null
+  }
+  if (links.taskId && !session.taskId) {
+    const task = await one(db, `SELECT p.id AS "projectId", lp.id AS "planId", ls.id AS "stageId"
+      FROM tasks t LEFT JOIN projects p ON p.id=t."projectId" AND p."deletedAt" IS NULL
+      LEFT JOIN learning_plans lp ON lp.id=t."learningPlanId" AND lp."deletedAt" IS NULL
+      LEFT JOIN learning_stages ls ON ls.id=t."learningStageId" AND ls."deletedAt" IS NULL AND ls."planId"=lp.id
+      WHERE t.id=$1 AND t."deletedAt" IS NULL`, [links.taskId])
+    check(task, '关联的待办不存在或已在回收站。', 404)
+    for (const key of ['projectId', 'planId', 'stageId']) {
+      if (!task[key]) continue
+      check(!links[key] || task[key] === links[key], '所选待办与项目、学习计划或阶段不匹配。', 409)
+      links[key] = task[key]
+    }
+  }
+  if (links.projectId && !session.projectId) {
+    const project = await one(db, 'SELECT id FROM projects WHERE id=$1 AND "deletedAt" IS NULL', [links.projectId])
+    check(project, '关联的项目不存在或已在回收站。', 404)
+  }
+  if (links.stageId && !session.stageId) {
+    const stage = await one(db, 'SELECT "planId" FROM learning_stages WHERE id=$1 AND "deletedAt" IS NULL', [links.stageId])
+    check(stage, '关联的学习阶段不存在或已在回收站。', 404)
+    check(!links.planId || stage.planId === links.planId, '学习阶段与学习计划不匹配。', 409)
+    links.planId = stage.planId
+  }
+  if (links.planId && !session.planId) {
+    const plan = await one(db, 'SELECT id FROM learning_plans WHERE id=$1 AND "deletedAt" IS NULL', [links.planId])
+    check(plan, '关联的学习计划不存在或已在回收站。', 404)
+  }
+  return links
+}
+
 export async function startFocus(db, body, now = local()) {
   const parsed = startSchema.safeParse(body)
   check(parsed.success, '请检查专注计时设置。')
@@ -130,52 +172,52 @@ export async function startFocus(db, body, now = local()) {
   )
   check(!existing, '当前已有进行中的专注计时，请先结束或放弃当前计时。', 409)
 
-  let planId = data.planId || null
-  let stageId = data.stageId || null
-  let taskId = data.taskId || null
-
-  if (taskId) {
-    const task = await one(db, 'SELECT id,"learningPlanId","learningStageId","deletedAt" FROM tasks WHERE id=$1', [taskId])
-    check(task && !task.deletedAt, '关联的待办不存在或已在回收站。', 404)
-    if (!planId && task.learningPlanId) planId = task.learningPlanId
-    if (!stageId && task.learningStageId) stageId = task.learningStageId
-  }
-  if (stageId) {
-    const stage = await one(db, 'SELECT id,"planId","deletedAt" FROM learning_stages WHERE id=$1', [stageId])
-    check(stage && !stage.deletedAt, '关联的学习阶段不存在或已在回收站。', 404)
-    if (!planId) planId = stage.planId
-    else check(stage.planId === planId, '学习阶段与学习计划不匹配。')
-  }
-  if (planId) {
-    const plan = await one(db, 'SELECT id,"deletedAt" FROM learning_plans WHERE id=$1', [planId])
-    check(plan && !plan.deletedAt, '关联的学习计划不存在或已在回收站。', 404)
-  }
-
+  const { taskId, projectId, planId, stageId } = await resolveFocusLinks(db, data)
   const phaseEndsAt =
     data.mode === 'pomodoro' ? new Date(nowDate.getTime() + data.focusMinutes * 60_000) : null
   const session = await one(
     db,
     `INSERT INTO focus_sessions(
-       mode, phase, status, "planId", "stageId", "taskId", label,
+       mode, phase, status, "planId", "stageId", "taskId", label, "projectId",
        "focusMinutes", "shortBreakMinutes", "longBreakMinutes", "roundsPerCycle",
-       "startedAt", "phaseStartedAt", "resumedAt", "phaseEndsAt"
-     ) VALUES ($1,'focus','running',$2,$3,$4,$5,$6,$7,$8,$9,$10,$10,$10,$11) RETURNING *`,
+       "startedAt", "phaseStartedAt", "resumedAt", "phaseEndsAt", "focusMode"
+     ) VALUES ($1,'focus','running',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$11,$11,$12,$13) RETURNING *`,
     [
       data.mode,
       planId,
       stageId,
       taskId,
       data.label || '',
+      projectId,
       data.focusMinutes,
       data.shortBreakMinutes,
       data.longBreakMinutes,
       data.roundsPerCycle,
       nowDate,
       phaseEndsAt,
+      data.focusMode,
     ],
   )
   if (phaseEndsAt) await scheduleAlert(db, session.id, 'focus', phaseEndsAt)
   return enrichSession(session, nowDate.getTime())
+}
+
+export async function markFocusTask(db, updated) {
+  if (updated.taskId && updated.elapsedSeconds > 0) {
+    // Only a saved session counts toward task focus. Match the one-time
+    // progress migration and respect a reset made while this timer was open.
+    await db.query(
+      `UPDATE tasks t SET "inProgress"=true, version=t.version+1, "updatedAt"=now()
+       FROM focus_sessions f
+       WHERE f.id=$1 AND t.id=f."taskId" AND t.status='active' AND t."deletedAt" IS NULL
+         AND NOT t."inProgress" AND NOT EXISTS (
+           SELECT FROM receipts r WHERE r.kind='task' AND r."targetId"=t.id
+             AND r."createdAt">=f."createdAt" AND r.after->>'inProgress'='false'
+             AND (r.before->>'inProgress'='true' OR r.before->>'status' IN ('completed','cancelled'))
+         )`,
+      [updated.id],
+    )
+  }
 }
 
 export async function controlFocus(db, body, now = local()) {
@@ -262,6 +304,7 @@ export async function controlFocus(db, body, now = local()) {
        WHERE id=$1 RETURNING *`,
       [session.id, totalFocus, finalPhaseElapsed, nowDate],
     )
+    await markFocusTask(db, updated)
   } else if (action === 'abandon') {
     await voidAlerts(db, session.id)
     updated = await one(

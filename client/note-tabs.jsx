@@ -116,7 +116,7 @@ export function useNoteTabs({ active, catalog, index, fresh, open, action }) {
     canReopen: closed.some((x) => !list.includes(x) && valid(x)),
   }
 }
-export function TabBar({ tabs, index, open, action }) {
+export function TabBar({ tabs, index, open, action, children }) {
   const { list, pins, current, split, wide, side, close, pin, reorder, reopen, canReopen } = tabs
   const strip = useRef(null)
   useLayoutEffect(() => {
@@ -182,6 +182,7 @@ export function TabBar({ tabs, index, open, action }) {
           onClick={() => (split ? side(null) : action('switch', { split: true }))}
         />
       )}
+      {children}
     </div>
   )
 }

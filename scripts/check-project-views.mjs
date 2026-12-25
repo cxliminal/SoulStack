@@ -73,10 +73,35 @@ try {
   const nextMonthIso = nowDt.plus({ days: 18 }).toISODate()
 
   const seedTasks = [
-    { title: '设计直播经营监控台漏斗模型', projectId: p1.id, priority: 'high', planDate: todayIso, dueDate: nextWeekIso, inProgress: true },
-    { title: '协调前后端视频切片接口联调', projectId: p1.id, priority: 'high', planDate: nextWeekIso, dueDate: nextMonthIso },
-    { title: '补齐上周投放异常复盘报告', projectId: p1.id, priority: 'high', planDate: yestIso, dueDate: yestIso },
-    { title: '阅读《原子习惯》', projectId: p2.id, priority: 'medium', planDate: todayIso, dueDate: nextMonthIso },
+    {
+      title: '设计直播经营监控台漏斗模型',
+      projectId: p1.id,
+      priority: 'high',
+      planDate: todayIso,
+      dueDate: nextWeekIso,
+      inProgress: true,
+    },
+    {
+      title: '协调前后端视频切片接口联调',
+      projectId: p1.id,
+      priority: 'high',
+      planDate: nextWeekIso,
+      dueDate: nextMonthIso,
+    },
+    {
+      title: '补齐上周投放异常复盘报告',
+      projectId: p1.id,
+      priority: 'high',
+      planDate: yestIso,
+      dueDate: yestIso,
+    },
+    {
+      title: '阅读《原子习惯》',
+      projectId: p2.id,
+      priority: 'medium',
+      planDate: todayIso,
+      dueDate: nextMonthIso,
+    },
     { title: '整理书单电子书资源', projectId: p2.id, priority: 'low' },
   ]
   for (const t of seedTasks) {
@@ -91,7 +116,9 @@ try {
       }),
     )
   ).record
-  await tx(pool, (db) => mutate(db, { kind: 'task', op: 'complete', id: doneTask.id, version: doneTask.version }))
+  await tx(pool, (db) =>
+    mutate(db, { kind: 'task', op: 'complete', id: doneTask.id, version: doneTask.version }),
+  )
   const cancelTask = (
     await tx(pool, (db) =>
       mutate(db, {
@@ -101,7 +128,9 @@ try {
       }),
     )
   ).record
-  await tx(pool, (db) => mutate(db, { kind: 'task', op: 'cancel', id: cancelTask.id, version: cancelTask.version }))
+  await tx(pool, (db) =>
+    mutate(db, { kind: 'task', op: 'cancel', id: cancelTask.id, version: cancelTask.version }),
+  )
 
   server = appFor(pool, { permissions: async () => ({ status: 'granted' }) }).listen(0, '127.0.0.1')
   await once(server, 'listening')
@@ -142,18 +171,47 @@ try {
   await page.locator('.cat-filter-bar').waitFor()
 
   // Selecting the root includes all descendants. Its disclosure is an independent control.
-  await page.locator('.cat-filter-bar button.directory-select').filter({hasText:'工作'}).click()
+  await page.locator('.cat-filter-bar button.directory-select').filter({ hasText: '工作' }).click()
   assert.equal(await page.locator('.project-row').count(), 1)
-  await page.locator('.cat-subfilter-bar').getByRole('button', { name: /赢销通/ }).waitFor()
+  await page
+    .locator('.cat-subfilter-bar')
+    .getByRole('button', { name: /赢销通/ })
+    .waitFor()
+  const addProject = page.getByRole('button', { name: '添加新项目', exact: true })
+  async function checkProjectEntry() {
+    await addProject.click()
+    await page.getByLabel('项目名称', { exact: true }).waitFor()
+    assert.equal(await page.locator('#project-category-select').inputValue(), catWork.id)
+    await page
+      .locator('form:has(#project-category-select)')
+      .getByRole('button', { name: '取消', exact: true })
+      .last()
+      .click()
+    await page.locator('#project-category-select').waitFor({ state: 'detached' })
+  }
+  await checkProjectEntry()
+  await page.getByRole('tab', { name: '卡片' }).click()
+  await checkProjectEntry()
+  await page.getByRole('tab', { name: '列表' }).click()
   await page.locator('.cat-subfilter-bar').getByRole('button', { name: /百度/ }).click()
+  await addProject.waitFor()
   assert.equal(await page.locator('.project-row').count(), 0)
-  await page.locator('.cat-filter-bar').getByRole('button', { name: /全部分类/ }).click()
+  await page
+    .locator('.cat-filter-bar')
+    .getByRole('button', { name: /全部分类/ })
+    .click()
   assert.equal(await page.locator('.project-row').count(), 2)
 
+  await page.setViewportSize({ width: 1500, height: 940 })
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: '.local/projects-list.png', fullPage: false, animations: 'disabled' })
   // 2. Cycle through all Project views & test right-click context menus
   await page.getByRole('tab', { name: '卡片' }).click()
   await page.locator('[data-view="project-cards"] .entity-card').first().waitFor()
-  await page.screenshot({ path: '.local/projects-cards.png', fullPage: false })
+  await addProject.waitFor()
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: '.local/projects-cards.png', fullPage: false, animations: 'disabled' })
+  await page.setViewportSize({ width: 1366, height: 900 })
 
   // Right-click a project card -> hover "切换分类" -> capture screenshot -> switch category to 个人产品
   const liveCard = page.locator('[data-view="project-cards"] .entity-card', { hasText: '直播工厂' })
@@ -182,7 +240,10 @@ try {
   await liveCard.locator('.badge.active').waitFor()
 
   // Right-click a category filter chip -> change color inline
-  await page.locator('.cat-filter-bar').getByRole('button', { name: /个人产品/ }).click({ button: 'right' })
+  await page
+    .locator('.cat-filter-bar')
+    .getByRole('button', { name: /个人产品/ })
+    .click({ button: 'right' })
   await ctxMenu.waitFor()
   await ctxMenu.getByRole('menuitem', { name: /切换分类颜色/ }).hover()
   await ctxMenu.locator('.ctx-color-btn').nth(4).click()
@@ -208,7 +269,10 @@ try {
   await page.goto(url + '/#tasks')
   const taskStates = ['notStarted', 'inProgress', 'delayed', 'completed', 'cancelled']
   for (const st of taskStates) {
-    await page.locator('.task-row.state-' + st).first().waitFor()
+    await page
+      .locator('.task-row.state-' + st)
+      .first()
+      .waitFor()
   }
   await page.locator('.status-legend').waitFor()
   await page.screenshot({ path: '.local/tasks-list-states.png', fullPage: false })
@@ -262,7 +326,10 @@ try {
       await board.waitFor()
       await board.getByRole('button', { name: '在 进行中 下新建待办' }).click()
       const editor = page.locator('[data-page-surface] form.editor')
-      assert.equal(await editor.getByRole('combobox', { name: '状态', exact: true }).inputValue(), 'inProgress')
+      assert.equal(
+        await editor.getByRole('combobox', { name: '状态', exact: true }).inputValue(),
+        'inProgress',
+      )
       await editor.getByLabel('标题', { exact: true }).fill('整理下一阶段的选题')
       await page.getByRole('button', { name: '保存', exact: true }).click()
       await board.locator('.kanban-card.state-inProgress', { hasText: '整理下一阶段的选题' }).waitFor()
@@ -274,7 +341,11 @@ try {
       await page.locator('tr.state-delayed .badge[title="已延误 2 天 · 未开始"]').waitFor()
     }
     if (tabName === '四象限') {
-      for (const state of taskStates) await page.locator('.matrix-item.state-' + state).first().waitFor()
+      for (const state of taskStates)
+        await page
+          .locator('.matrix-item.state-' + state)
+          .first()
+          .waitFor()
     }
     if (shot) await page.screenshot({ path: shot, fullPage: false, animations: 'disabled' })
   }
@@ -291,7 +362,10 @@ try {
   await page.reload()
   await page.locator('.task-panel').waitFor()
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  for (const viewport of [{ width: 1366, height: 768 }, { width: 375, height: 740 }]) {
+  for (const viewport of [
+    { width: 1366, height: 768 },
+    { width: 375, height: 740 },
+  ]) {
     await page.setViewportSize(viewport)
     for (const [name, selector] of [
       ['列表', '.collection-list'],

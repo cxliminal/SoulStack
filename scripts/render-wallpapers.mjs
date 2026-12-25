@@ -20,9 +20,26 @@ try {
   await page.evaluate(async () => {
     const { createStage, sceneImage } = await import('/client/scenes/stage.js')
     const canvas = document.querySelector('canvas')
+    const { landscape } = await import('/scripts/pet-landscapes.mjs')
+    const { paintPets } = await import('/client/scenes/pets/stage.js')
+    const { sceneBounds } = await import('/client/scenes/catalog.js')
+    window.petPlate = (id) => {
+      const bg = document.createElement('canvas')
+      bg.width = 2880
+      bg.height = 1800
+      landscape(bg.getContext('2d', { willReadFrequently: true }), id)
+      const sample = document.createElement('canvas')
+      sample.width = 300
+      sample.height = 207
+      const c = sample.getContext('2d')
+      const image = { naturalWidth: bg.width, naturalHeight: bg.height }
+      c.drawImage(bg, ...sceneBounds(sample, image, id))
+      paintPets(c, id, 0, 300, 207, { thumb: true, x: 150, bottom: 207 * 0.91, size: 207 * 0.947 })
+      return [bg, sample].map((el, i) => el.toDataURL('image/jpeg', i ? 0.96 : 0.902).split(',')[1])
+    }
     const stage = createStage(canvas)
-    if (!stage) throw Error('WebGL2 required to render theme previews')
     window.renderScene = async (id, width, height, t, quality) => {
+      if (!stage) throw Error('WebGL2 required to render theme previews')
       stage.mount(id, await sceneImage(id))
       stage.resize(width, height)
       stage.frame(t)
@@ -30,6 +47,14 @@ try {
     }
   })
   for (const [id, scene] of Object.entries(scenes)) {
+    if (process.argv.includes('--pets') && !scene.pet) continue
+    if (scene.pet) {
+      const [plate, sample] = await page.evaluate((name) => window.petPlate(name), id)
+      await writeFile(out + '/' + id + '.jpg', Buffer.from(plate, 'base64'))
+      await writeFile(out + '/samples/' + id + '.jpg', Buffer.from(sample, 'base64'))
+      console.log(id, sample.length)
+      continue
+    }
     const render = async (w, h, q) =>
       Buffer.from(
         await page.evaluate((options) => window.renderScene(...options), [id, w, h, 4, q]),

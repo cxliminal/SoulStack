@@ -43,6 +43,7 @@ extension Desktop: NSMenuDelegate {
         let file = bar.group("文件")
         file.entry("新建笔记", #selector(newNote), key: "n", target: self)
         file.entry("从剪贴板摘录到笔记…", #selector(pasteNote), target: self)
+        file.entry("新建会议录音…", #selector(newRecording), key: "r", target: self, modifiers: [.command, .option])
         file.entry(
             "在浏览器中打开此页", #selector(openInBrowser), key: "b",
             target: self, modifiers: [.command, .shift])
@@ -80,7 +81,7 @@ extension Desktop: NSMenuDelegate {
         go.divider()
         for (name, page) in [
             ("今天", "today"), ("笔记", "notes"), ("待办", "tasks"), ("待办日历", "tasks/calendar"),
-            ("对话", "chat"), ("会议", "meetings"),
+            ("对话", "chat"), ("语音通话", "voice"), ("会议", "meetings"),
         ] {
             go.entry(name, #selector(showPage(_:)), target: self).representedObject = page
         }
@@ -119,6 +120,7 @@ extension Desktop: NSMenuDelegate {
     }
 
     @objc private func customize() { command("customize") }
+    @objc private func newRecording() { command("new-recording") }
     @objc private func newNote() { command("new-note") }
     @objc private func searchWorkspace() { command("search") }
     @objc private func back() { if web.canGoBack { command("back") } }

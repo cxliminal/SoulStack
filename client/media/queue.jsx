@@ -19,7 +19,9 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import { api, Busy, formatDate, Modal, useStack } from '../common'
+import { api, Busy, formatDate, go, Modal, useStack } from '../common'
+import { setEncodingInput } from '../encoder-handoff.mjs'
+import { videoFile } from '../../shared/video-encoder.mjs'
 import { MEDIA_ID } from '../../shared/media-downloads.mjs'
 import { browserNames } from './options'
 
@@ -244,11 +246,12 @@ export function Queue({ state, error, refresh, more, act, busy, preset, open }) 
   )
 }
 
-export function JobDetails({ id, close, act, busy }) {
+export function JobDetails({ id, close, act, busy, directory }) {
   const [entry, setEntry] = useState(null)
   const [error, setError] = useState('')
   const [confirm, setConfirm] = useState(false)
-  const { toast } = useStack()
+  const { toast, data } = useStack()
+  const encoder = directory && data.modules?.some((m) => m.moduleId === 'video-encoder')
   useEffect(() => {
     let timer,
       disposed = false
@@ -320,17 +323,31 @@ export function JobDetails({ id, close, act, busy }) {
                 本机文件 <small>保留最近 60 条定位记录</small>
               </h3>
               {stats.files.map((file, i) => (
-                <button
-                  key={i}
-                  type="button"
-                  className="md-result"
-                  onClick={() => act(job, 'reveal', file.path)}
-                >
-                  <FolderOpen size={16} />
-                  <span>{file.path}</span>
-                  <small>{bytes(file.size)}</small>
-                  <ArrowUpRight size={14} />
-                </button>
+                <div className="md-output" key={i}>
+                  <button type="button" className="md-result" onClick={() => act(job, 'reveal', file.path)}>
+                    <FolderOpen size={16} />
+                    <span>{file.path}</span>
+                    <small>{bytes(file.size)}</small>
+                    <ArrowUpRight size={14} />
+                  </button>
+                  {encoder &&
+                    file.kind === 'media' &&
+                    videoFile.test(file.path) &&
+                    !file.path.split('/').some((part) => !part || part === '..') && (
+                      <button
+                        type="button"
+                        className="outline"
+                        onClick={() => {
+                          setEncodingInput(directory + '/' + file.path)
+                          close()
+                          go('video-encoder')
+                        }}
+                      >
+                        <Clapperboard size={15} />
+                        发送到视频编码
+                      </button>
+                    )}
+                </div>
               ))}
             </section>
           )}

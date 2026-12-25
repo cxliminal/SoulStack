@@ -7,7 +7,10 @@ export const AppContext = createContext(null)
 export function useStack() {
   return useContext(AppContext)
 }
+export const proposalTitle = (p) =>
+  p.kind === 'note' ? p.changes.path : p.before?.title || p.changes.title
 export const labels = {
+  focusReview: '专注记录',
   task: '待办',
   project: '项目',
   learningPlan: '学习计划',
@@ -42,6 +45,7 @@ export const labels = {
   toId: '另一方',
   milestone: '里程碑',
   create: '新建',
+  append: '追加到',
   update: '修改',
   attach: '添加附件到',
   cancel: '取消',

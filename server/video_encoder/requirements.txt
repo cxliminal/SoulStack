@@ -1,0 +1,2 @@
+# Optional. Only needed for --config.
+PyYAML>=6.0.3,<7

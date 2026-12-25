@@ -4,6 +4,7 @@ import { mkdir, rm, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { extname, join, basename } from 'node:path'
 import busboy from 'busboy'
+import { dropPreview, playbackFile } from './speech-media.mjs'
 import { check } from './db.mjs'
 import { AUDIO_LIMIT_BYTES } from '../shared/meetings.mjs'
 
@@ -18,6 +19,10 @@ const ALLOWED_EXT = new Set([
   '.aac',
   '.caf',
   '.flac',
+  '.mkv',
+  '.mov',
+  '.opus',
+  '.aiff',
 ])
 const MIME_BY_EXT = {
   '.webm': 'audio/webm',
@@ -30,6 +35,10 @@ const MIME_BY_EXT = {
   '.aac': 'audio/aac',
   '.caf': 'audio/x-caf',
   '.flac': 'audio/flac',
+  '.mkv': 'video/x-matroska',
+  '.mov': 'video/quicktime',
+  '.opus': 'audio/ogg',
+  '.aiff': 'audio/aiff',
 }
 
 export function audioDir() {
@@ -70,6 +79,7 @@ export async function receiveMeetingAudio(req) {
   try {
     reader = busboy({
       headers: req.headers,
+      defParamCharset: 'utf8',
       limits: { files: 1, fields: 4, fieldSize: 64 * 1024, fileSize: AUDIO_LIMIT_BYTES + 1 },
     })
   } catch {
@@ -172,6 +182,7 @@ export async function receiveMeetingAudio(req) {
 
 export async function removeAudioFile(storageKey) {
   try {
+    await dropPreview(storageKey)
     await rm(audioPathFor(storageKey), { force: true })
   } catch {
     // Ignore missing file on purge
@@ -179,7 +190,8 @@ export async function removeAudioFile(storageKey) {
 }
 
 export async function streamMeetingAudio(audioRow, req, res) {
-  const fullPath = audioPathFor(audioRow.storageKey)
+  const preview = req.query.listen === '1' && req.query.download !== '1'
+  const fullPath = preview ? playbackFile(audioRow.storageKey) : audioPathFor(audioRow.storageKey)
   let info
   try {
     info = await stat(fullPath)
@@ -193,7 +205,7 @@ export async function streamMeetingAudio(audioRow, req, res) {
     (c) => '%' + c.charCodeAt(0).toString(16),
   )
   res.set('Accept-Ranges', 'bytes')
-  res.set('Content-Type', audioRow.mimeType || 'audio/webm')
+  res.set('Content-Type', preview ? 'audio/mp4' : audioRow.mimeType || 'audio/webm')
   if (download) {
     res.set('Content-Disposition', `attachment; filename="meeting-audio"; filename*=UTF-8''${encodedName}`)
   }

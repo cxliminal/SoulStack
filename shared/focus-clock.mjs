@@ -1,3 +1,8 @@
+// A session from an older server has no focusMode and was always full-screen.
+export function focusLocksWorkspace(session) {
+  return !!session && session.focusMode !== 'relaxed' && !['completed', 'abandoned'].includes(session.status)
+}
+
 // A running pomodoro stops accumulating time at the end of the phase,
 // even while the computer is asleep or before the background worker wakes up.
 export function targetSecondsFor(session, phase = session.phase) {

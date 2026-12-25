@@ -124,7 +124,7 @@ test('MCP 笔记权限独立且默认关闭，开通后也只能搜读允许的�
     )
   const note = await create('许可', '进度 30% %%私下%%')
   const hidden = await create('内测', '进度 90%', { agentAllowed: false })
-  const creds = await create('凭据', '进度 Token\nAPI_KEY=00000000000000000000')
+  const creds = await create('凭据', '进度 Token\nAPI_KEY=redacted-test-5678900')
   const trash = await create('删除', '进度 50%')
   await run({ op: 'trash', id: trash.id, version: trash.version })
   assert.ok(!(await list()).result.tools.some((t) => t.name === 'soulstack_read_note'))

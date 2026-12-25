@@ -4,7 +4,7 @@ import { records } from './store.mjs'
 import { birthdayState } from './birthdays.mjs'
 import { isCardDue } from '../shared/spaced-repetition.mjs'
 import { TIME_WINDOW_LABELS } from '../shared/automations.mjs'
-import { taskStatus, taskStatusInfo } from '../shared/task-status.mjs'
+import { taskDelayDate, taskStatus, taskStatusInfo } from '../shared/task-status.mjs'
 
 function isoInZone(ts) {
   if (!ts) return null
@@ -132,13 +132,8 @@ export async function buildAutomationSnapshot(
       (t) => t.status === 'cancelled' && inRange(isoInZone(t.cancelledAt), win),
     )
     const overdue = tasks.filter((t) => taskStatus(t, win.today) === 'delayed')
-    const pastPlan = tasks.filter(
-      (t) =>
-        t.status === 'active' &&
-        t.planDate &&
-        t.planDate < win.today &&
-        (!t.dueDate || t.dueDate >= win.today),
-    )
+    // The prior plan-only metric is now a subset of overdueOpen.
+    const pastPlan = overdue.filter((t) => !t.dueDate || t.dueDate >= win.today)
     const activeToday = tasks.filter(
       (t) =>
         t.status === 'active' &&
@@ -156,15 +151,11 @@ export async function buildAutomationSnapshot(
       totalOpen: tasks.filter((t) => t.status === 'active').length,
     }
     for (const t of overdue.slice(0, 8)) {
-      addLink(t, '已延误', t.dueDate)
+      addLink(t, '已延误', taskDelayDate(t))
       contextRecords.push(t)
     }
-    for (const t of activeToday.slice(0, 8)) {
-      addLink(t, '今日待办', t.planDate || t.dueDate)
-      contextRecords.push(t)
-    }
-    for (const t of pastPlan.slice(0, 8)) {
-      addLink(t, '已过计划日', t.planDate)
+    for (const t of activeToday.filter((t) => taskStatus(t, win.today) !== 'delayed').slice(0, 8)) {
+      addLink(t, '今日待办', win.today)
       contextRecords.push(t)
     }
     for (const t of completedInWindow.slice(0, 8)) {
@@ -210,7 +201,9 @@ export async function buildAutomationSnapshot(
     const loggedFocusIds = new Set(entries.map((e) => e.focusSessionId).filter(Boolean))
     const { rows: focusRows } = await db.query(
       `SELECT id, "planId", "elapsedSeconds", "endedAt", "startedAt"
-       FROM focus_sessions WHERE status='completed'`,
+       FROM focus_sessions WHERE status='completed'
+         AND ("planId"=ANY($1::uuid[]) OR id=ANY($2::uuid[]))`,
+      [plans.map((p) => p.id), [...loggedFocusIds]],
     )
     const focusInWindow = focusRows.filter((s) => inRange(isoInZone(s.endedAt || s.startedAt), win))
     const unloggedFocusInWindow = focusInWindow.filter(
@@ -359,7 +352,7 @@ export async function buildAutomationSnapshot(
       kind: r.kind,
       title: r.title,
       status: r.status,
-      ...(r.kind === 'task' && taskStatusInfo(r, win.today)),
+      ...(r.kind === 'task' && { ...taskStatusInfo(r, win.today), inProgress: !!r.inProgress }),
       planDate: r.planDate,
       dueDate: r.dueDate,
       completedAt: r.completedAt ? isoInZone(r.completedAt) : undefined,

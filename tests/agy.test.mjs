@@ -120,10 +120,10 @@ const neon = { provider: 'agy', model: 'gemini-4-neon', effort: 'high' }
 async function notes(t) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'soulstack-notes-')))
   t.after(() => rm(root, { recursive: true, force: true }))
-  const vault = join(root, 'Workspace')
+  const vault = join(root, 'XiLin')
   const folder = join(vault, '资料', '开发', '工具')
   await mkdir(folder, { recursive: true })
-  return { root, vault, folder, workspaceDirs: [{ path: vault, label: 'Workspace' }] }
+  return { root, vault, folder, workspaceDirs: [{ path: vault, label: 'XiLin' }] }
 }
 
 test('Antigravity 只读问答按标题命中深层笔记，不必运行命令或委派检索', async (t) => {

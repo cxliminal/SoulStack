@@ -93,15 +93,108 @@
   color: var(--nt-muted);
   font-weight: 450;
 }
-.nt-shell.nt-zen :is(.nt-library, .nt-tabs, .nt-docbar > *:not(:last-child), .nt-title, .nt-format) {
+.nt-screen-buttons {
+  color: var(--nt-muted);
+  flex: none;
+  gap: 2px;
+  margin-left: 5px;
+  padding-left: 6px;
+  border-left: 1px solid var(--nt-rule);
+}
+.nt-screen-buttons .nt-tool {
+  width: auto;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  padding-inline: 8px;
+}
+.nt-screen-buttons span,
+.nt-library-top .nt-screen-buttons {
   display: none;
 }
-.nt-shell.nt-zen .nt-docbar {
-  justify-content: end;
+@container desk (min-width: 750px) {
+  .nt-tabs .nt-screen-buttons span {
+    display: inline;
+  }
 }
-.nt-shell.nt-zen .nt-writing {
+@container desk (max-width: 749px) {
+  .nt-screen-buttons .nt-tool {
+    padding-inline: 5px;
+    width: 28px;
+  }
+}
+@media (max-width: 780px) {
+  .nt-library-top .nt-screen-buttons {
+    display: flex;
+    color: inherit;
+  }
+  .nt-library-top .nt-screen-buttons .nt-tool {
+    padding-inline: 4px;
+  }
+}
+@media (max-width: 395px) {
+  .nt-library .nt-library-top {
+    padding-inline: 12px;
+  }
+  .nt-library-top > .nt-row:first-child {
+    gap: 1px;
+  }
+  .nt-screen-buttons {
+    padding-left: 2px;
+    margin-left: 2px;
+    gap: 0;
+  }
+}
+/* Keep the editor, inspector and side-by-side note mounted for undo and drafts. */
+.nt-shell.nt-zen
+  :is(
+    .nt-library,
+    .nt-tabs,
+    .nt-undo,
+    .nt-docbar,
+    .nt-title,
+    .nt-format,
+    .nt-footer,
+    .nt-reference,
+    .nt-inspector,
+    .nt-dismiss,
+    .nt-live-edge,
+    .cm-gutters
+  ) {
+  display: none;
+}
+.nt-shell.nt-zen .nt-document {
+  border: 0;
+  --nt-pad: clamp(22px, 3.7vw, 56px);
+}
+.nt-shell.nt-zen .nt-document .nt-writing {
   width: min(900px, 100%);
   margin: auto;
+}
+.nt-shell.nt-zen .nt-document .cm-scroller {
+  padding-inline: var(--nt-pad);
+}
+.nt-zen .nt-editor .cm-content {
+  padding-top: clamp(46px, 7vh, 90px);
+}
+.nt-shell .nt-exit-zen {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  z-index: 2;
+  color: var(--nt-muted);
+  background: var(--nt-subtle);
+}
+@media (hover: hover) and (pointer: fine) {
+  .nt-shell .nt-exit-zen:not(:hover, :focus-visible) {
+    opacity: 0;
+  }
+  .nt-shell .nt-exit-zen::before {
+    content: '';
+    position: absolute;
+    inset: -8px -10px -6px -28px;
+    pointer-events: auto;
+  }
 }
 .nt-picker {
   display: flex;
@@ -249,4 +342,31 @@
   .nt-shell .nt-directory {
     max-height: 31%;
   }
+}
+
+/* Both the full library and focused writing own the whole viewport. Keep
+   the main element mounted so CodeMirror, drafts and the tree retain state. */
+.shell:has(> main.page-notes > .nt-immersive) > .workbar {
+  display: none;
+}
+.shell main.page-notes:has(> .nt-immersive) {
+  width: 100%;
+  height: 100dvh;
+  min-height: 0;
+  margin: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+    max(env(safe-area-inset-bottom), var(--keyboard-inset, 0px)) env(safe-area-inset-left);
+  border-radius: 0;
+  display: flex;
+  flex-direction: column;
+}
+.shell main.page-notes:has(> .nt-immersive)::before {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.nt-shell.nt-immersive {
+  flex: 1;
+  min-height: 0;
+  height: auto;
 }

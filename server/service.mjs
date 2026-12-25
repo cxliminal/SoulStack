@@ -10,6 +10,8 @@ async function recoverInterruptedWork(db) {
   // A CLI may have advanced its own transcript even though its response was never
   // committed here. Only the interrupted threads need a new session on restart.
   await db.query(`
+    UPDATE video_encodings SET status='interrupted',"finishedAt"=now(),error='任务中断，已导出的文件保留。核对后可重试。'
+      WHERE status IN ('queued','running');
     UPDATE media_downloads SET status='interrupted',"finishedAt"=now(),error='本机服务曾中断，可手动续传。'
       WHERE status IN ('queued','running');
     UPDATE chat_threads SET "nativeActive"=false, "agentEpoch"=gen_random_uuid() WHERE "nativeActive";
@@ -17,9 +19,11 @@ async function recoverInterruptedWork(db) {
       WHERE id IN (SELECT "threadId" FROM conversations WHERE status='generating');
     UPDATE conversation_attachments SET mode='file',note='服务曾中断，可重新发送。' WHERE mode='pending';
     UPDATE conversations SET status='failed',error=CASE
+      WHEN status='queued' THEN '服务已重启，本条排队消息未发送。'
+      WHEN "agentMode"='native' THEN '服务曾中断，待确认的请求已失效。请先核对已完成的操作，再决定是否重试。'
       WHEN "agentMode"='work' THEN '服务曾中断，未确认的操作已失效。请先核对已执行的操作，再决定是否重试。'
       WHEN "agentEpoch" IS NOT NULL THEN '服务曾中断，请重新查阅资料。'
-      ELSE '服务曾中断，请重新生成提案。' END WHERE status='generating';
+      ELSE '服务曾中断，请重新生成提案。' END WHERE status IN ('generating','queued');
     UPDATE automation_runs SET status='failed',error='服务曾中断，本次自动化未完成，请手动重新运行。',
       "finishedAt"=now(),"updatedAt"=now() WHERE status='running';`)
   for (const table of [
@@ -38,7 +42,10 @@ async function recoverInterruptedWork(db) {
   }
 }
 
-export async function startService(pool, { port = 4761, start = startWorker } = {}) {
+export async function startService(
+  pool,
+  { port = 4761, host = process.env.SOULSTACK_BIND || '127.0.0.1', start = startWorker } = {},
+) {
   // Claim the local port before touching live jobs. A second launcher that fails
   // to bind must never mark the first process's in-flight work as interrupted.
   let app, stop, closing
@@ -51,7 +58,7 @@ export async function startService(pool, { port = 4761, start = startWorker } = 
     })
     res.end(JSON.stringify({ error: '服务正在恢复，请稍后重试。' }))
   })
-  server.listen(port, '127.0.0.1')
+  server.listen(port, host)
   await once(server, 'listening')
   const close = () =>
     (closing ??= Promise.all([

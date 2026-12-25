@@ -154,12 +154,16 @@ try {
   await page.locator('.voice-settings-form input[type="checkbox"]').nth(1).check()
   await page.getByRole('button', { name: '保存语音设置' }).click()
 
-  // 2) Start voice call -> listening -> emit spoken query via Fake SpeechRecognition
+  // Opening the microphone must not create a thread before a complete utterance.
+  const voiceThreads = async () => (await one(pool, 'SELECT count(*)::int AS n FROM chat_threads')).n
+  const beforeCall = await voiceThreads()
   await page.getByRole('button', { name: '开始语音通话' }).click()
   await page.waitForSelector('.voice-orb.state-listening')
 
+  assert.equal(await voiceThreads(), beforeCall)
   await page.evaluate(() => window.__mockVoice.emit('今天有什么待办'))
   await page.locator('.voice-caption.ai').getByText(/今天目前还没有待办/).waitFor()
+  assert.equal(await voiceThreads(), beforeCall + 1)
 
   // 3) Wait past the 300ms echo-cooldown, then speak an actionable command -> proposal card + visual confirmation code!
   await page.waitForSelector('.voice-orb.state-listening')
@@ -168,6 +172,7 @@ try {
   await page.waitForSelector('.voice-proposal-card')
   await page.waitForSelector('.voice-code-banner')
 
+  assert.equal(await voiceThreads(), beforeCall + 1)
   // Verify DB has NOT written task before approval!
   assert.equal(await one(pool, `SELECT id FROM tasks WHERE title='买牛奶'`), undefined)
 
@@ -205,12 +210,29 @@ try {
   assert.equal((await one(pool,`SELECT count(*)::int AS n FROM tasks WHERE title='借书'`)).n,1)
   console.log('✓ 语音批量审批如实说明跳过项')
 
-  // 4) Trigger Focus Lock while call is active -> MUST auto hang up!
+  // 4) A corner timer must not interrupt a call. A strict lock must hang up.
+  const relaxed = await page.evaluate(async () => {
+    const response = await fetch('/api/focus/start', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Soul-Stack': 'local' },
+      body: JSON.stringify({ mode: 'stopwatch' }),
+    })
+    return response.json()
+  })
+  assert.equal(relaxed.focusMode, 'relaxed')
+  await page.waitForSelector('.focus-corner')
+  await page.waitForSelector('.voice-hangup-btn')
+  await page.evaluate(({id, version}) => fetch('/api/focus/control', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Soul-Stack': 'local' },
+    body: JSON.stringify({ id, version, action: 'abandon' }),
+  }).then(r => r.json()), relaxed)
+  await page.locator('.focus-corner').waitFor({state:'detached'})
   await page.evaluate(async () => {
     await fetch('/api/focus/start', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Soul-Stack': 'local' },
-      body: JSON.stringify({ mode: 'pomodoro', focusMinutes: 25, label: '锁屏测试' }),
+      body: JSON.stringify({ mode: 'pomodoro', focusMinutes: 25, focusMode: 'strict', label: '锁屏测试' }),
     })
   })
   await page.waitForSelector('.focus-overlay')

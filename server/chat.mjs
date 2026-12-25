@@ -2,7 +2,18 @@ import { guardExtensionRemoval, guardTaskDecision, readOnlyQuestion } from './ch
 import { duplicates, sameTask } from './task-duplicates.mjs'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { check, one, tx, local } from './db.mjs'
+import { check, one, tx, local, zone } from './db.mjs'
+import {
+  noteWriteIntent,
+  localNoteCopy,
+  attachmentNoteCopy,
+  prepareNoteProposal,
+  stageDirectoryProposals,
+  publishDirectoryProposals,
+  editNoteProposal,
+  runNoteProposal,
+} from './chat-notes.mjs'
+import { directorySummary, readNoteDirectory } from './note-directory.mjs'
 import { noteIntent, prepareNoteAnswer, verifyNoteSources } from './note-agent.mjs'
 import { localLookup, answerLocalLookup, workspaceInquiry } from './workspace-search.mjs'
 import { records, list, get, validate, mutate } from './store.mjs'
@@ -87,6 +98,7 @@ async function prepare(db, input, rows, result, now, files, holidayCfg, issues) 
   const allowed = [...knownRecords, ...memories, ...coreMemories]
   const build = (a, i) => {
     const { kind, op, evidence, targetId } = a
+    check(kind !== 'note', '请明确说明要新建或追加笔记。')
     check(evidence && text.includes(evidence), '无法核对操作依据，请重新描述。')
     if (kind === 'extension') {
       check(['create', 'update', 'install', 'uninstall', 'delete'].includes(op), '不支持的扩展操作。')
@@ -512,6 +524,7 @@ export async function chat(
     agentMode = 'readonly',
     agentEpoch,
     approvalRevision,
+    noteBatchFrom,
     noteId,
     noteVersion,
     noteRange,
@@ -527,6 +540,12 @@ export async function chat(
   text = text.trim()
   check(!focusId || z.uuid().safeParse(focusId).success, '所选对象无效。')
   check(!threadId || z.uuid().safeParse(threadId).success, '对话分组编号无效。')
+  const noteWrite =
+    channel === 'text' && !focusId && !noteId && noteWriteIntent(text, !!(files.length || reuseFrom))
+  check(
+    !noteBatchFrom || (threadId && z.uuid().safeParse(noteBatchFrom).success && noteWrite?.directory),
+    '请在原对话中继续同一个目录的导入。',
+  )
   const provider = selection?.provider || DEFAULT_PROVIDER
   await ensureDefaultWorkspaceDirs(pool)
   const { thread, turn, approvalPolicy } = await tx(pool, async (db) => {
@@ -547,7 +566,8 @@ export async function chat(
     const turn = await createTurn(db, { text, focusId, files, reuseFrom, threadId: thread.id, channel })
     const policy = channel === 'text' && !noteId ? await approvalSettings(db) : null
     // Stale windows and retries can narrow, never expand, server-side grants.
-    const approvalPolicy = approvalRevision === undefined || approvalRevision === policy?.revision ? policy : null
+    const approvalPolicy =
+      approvalRevision === undefined || approvalRevision === policy?.revision ? policy : null
     return { thread, turn, approvalPolicy }
   })
   const existingSessionId =
@@ -577,7 +597,8 @@ export async function chat(
       )
     // A notebook question is an isolated, read-only turn in either assistant mode.
     // It never inherits a CLI session, file access, tools, or the workspace snapshot.
-    const noteRequest = !files.length && !focusId && !reuseFrom && noteIntent(text, noteId, agentMode)
+    const noteRequest =
+      !noteWrite && !files.length && !focusId && !reuseFrom && noteIntent(text, noteId, agentMode)
     if (noteRequest) {
       const { summary, sources, notes } = await tx(
         pool,
@@ -603,7 +624,7 @@ export async function chat(
       channel === 'text' &&
       !focusId &&
       workspaceInquiry(text, { explicitOnly: agentMode === 'work' || !!files.length })
-    if (agentMode === 'work' || inquiry) {
+    if (!noteWrite && (agentMode === 'work' || inquiry)) {
       const dirs = await resolveThreadWorkspaceDirs(pool, thread)
       if (inquiry && !dirs.length && !files.length) return await finishAnswer('请先挂载本地资料目录。')
       attached = files.length ? await attachmentContext(pool, turn.id, files) : []
@@ -631,53 +652,118 @@ export async function chat(
         turn.id,
       ])
     }
-    const { rows, holidays, extensions } = await tx(
-      pool,
-      async (db) => ({
-        rows: await records(db),
-        holidays: await holidayConfig(db),
-        extensions: await extensionContextForChat(db),
-      }),
-      false,
-    )
-    const input = contextFor(rows, text, focusId, now, {
-      hasFiles: files.length > 0,
-      holidayCfg: holidays,
-      channel,
-    })
+    const { rows, holidays, extensions } = noteWrite
+      ? { rows: [], extensions: [] }
+      : await tx(
+          pool,
+          async (db) => ({
+            rows: await records(db),
+            holidays: await holidayConfig(db),
+            extensions: await extensionContextForChat(db),
+          }),
+          false,
+        )
+    const input = noteWrite
+      ? {
+          text,
+          channel,
+          noteWrite,
+          now: now.toISO(),
+          timeZone: zone,
+          candidates: [],
+          records: [],
+          memories: [],
+          coreMemories: [],
+        }
+      : contextFor(rows, text, focusId, now, {
+          hasFiles: files.length > 0,
+          holidayCfg: holidays,
+          channel,
+        })
     input.extensions = extensions
     if (channel === 'voice') input.channel = 'voice'
-    selectOccurrence(input, rows)
-    if (files.length) input.attachments = attached ?? (await attachmentContext(pool, turn.id, files))
+    if (!noteWrite) selectOccurrence(input, rows)
+    if (files.length && !noteWrite?.copy)
+      input.attachments = attached ?? (await attachmentContext(pool, turn.id, files))
     const readOnly = readOnlyQuestion(input)
     if (readOnly) input.readOnly = true
     const discuss = !readOnly && /要不|要不要|是不是应该|考虑一下|假如|如果.*的话|能否考虑/.test(text)
-    const onlyLocal = files.length && !input.attachments.length
-    const skipModel = onlyLocal || (discuss && !files.length) || input.candidates.length
-    const workspaceDirs = skipModel ? [] : await resolveThreadWorkspaceDirs(pool, thread)
-    if (!skipModel && !readOnly && /项目|归类|分类/.test(text))
+    const onlyLocal = files.length && input.attachments?.length === 0
+    const localCopy = noteWrite?.copy && !discuss && !readOnly
+    const skipModel =
+      localCopy || onlyLocal || (discuss && (!files.length || noteWrite)) || input.candidates.length
+    const workspaceDirs =
+      skipModel && (!localCopy || files.length) ? [] : await resolveThreadWorkspaceDirs(pool, thread)
+    if (!noteWrite && !skipModel && !readOnly && /项目|归类|分类/.test(text))
       input.projectCategories = await projectCategoryContext(pool)
     if (selection && !skipModel) {
       await pool.query('UPDATE conversations SET selection=$2 WHERE id=$1', [turn.id, selection])
     }
-    const result = onlyLocal
-      ? { summary: '这些附件可能含有敏感信息，已保存在本机，没有发给模型。', actions: [] }
-      : discuss && !files.length
-        ? { summary: '这还是一个想法。需要我做出更改时，请明确告诉我要操作的对象和决定。', actions: [] }
-        : input.candidates.length
-          ? { summary: '找到了多个可能的对象。请选择要操作的记录，我会先生成提案。', actions: [] }
-          : await generateTurnProposals(model, input, selection, {
-              persistSession: true,
-              sessionId: existingSessionId,
-              ...(workspaceDirs.length ? { workspaceDirs } : {}),
-            })
+    if (localCopy && noteWrite.directory) {
+      const directory = await readNoteDirectory(
+        pool,
+        workspaceDirs,
+        noteWrite.directory,
+        thread,
+        text,
+        noteBatchFrom,
+      )
+      return await tx(
+        pool,
+        async (db) => {
+          const active = await one(db, 'SELECT * FROM conversations WHERE id=$1 FOR UPDATE', [turn.id])
+          if (active?.status !== 'generating') return active
+          const count = await publishDirectoryProposals(db, active, directory, thread)
+          const saved = await one(
+            db,
+            `UPDATE conversations SET summary=$2,status='ready' WHERE id=$1 RETURNING *`,
+            [turn.id, directorySummary(directory, count)],
+          )
+          await recordThreadTurn(db, thread.id, { text, hasFiles: false, provider: thread.provider })
+          return saved
+        },
+        true,
+        (db) => stageDirectoryProposals(db, directory),
+      )
+    }
+    const localResult = !localCopy
+      ? null
+      : files.length
+        ? await attachmentNoteCopy(pool, turn.id, files, text, noteWrite)
+        : await localNoteCopy(workspaceDirs, text, noteWrite)
+    const result =
+      localResult ||
+      (onlyLocal
+        ? { summary: '这些附件可能含有敏感信息，已保存在本机，没有发给模型。', actions: [] }
+        : discuss && (!files.length || noteWrite)
+          ? { summary: '这还是一个想法。需要我做出更改时，请明确告诉我要操作的对象和决定。', actions: [] }
+          : input.candidates.length
+            ? { summary: '找到了多个可能的对象。请选择要操作的记录，我会先生成提案。', actions: [] }
+            : await generateTurnProposals(model, input, selection, {
+                persistSession: true,
+                sessionId: existingSessionId,
+                ...(workspaceDirs.length ? { workspaceDirs } : {}),
+              }))
     await tx(pool, async (db) => {
       const blocked = !text || discuss || readOnly
       const issues = blocked ? [] : [...(result.proposalIssues || [])]
-      const proposals = blocked ? [] : await prepare(db, input, rows, result, now, files, holidays, issues)
+      const proposals = blocked
+        ? []
+        : noteWrite
+          ? await prepareNoteProposal(db, input, result, thread, localResult?.source)
+          : await prepare(db, input, rows, result, now, files, holidays, issues)
       issues.sort((a, b) => (a.batch || 1) - (b.batch || 1) || (a.index || 0) - (b.index || 0))
       const failure = issues.length && !proposals.length ? issues[0].reason : null
       let summary = proposalSummary(proposals, issues, result)
+      if (noteWrite && proposals.length) {
+        const [p] = proposals
+        summary =
+          p.op === 'create'
+            ? `已准备新建私密笔记「${p.changes.path}」，请核对并批准写入。`
+            : `已准备追加到笔记「${p.changes.path}」末尾，请核对并批准写入。`
+      } else if (noteWrite && !localResult && !blocked && !onlyLocal && !failure) {
+        summary = '没有生成笔记提案，尚未写入。请提供笔记标题或路径，以及要写入的内容。'
+      }
       if (input.truncated && !failure)
         summary += ' 本轮只参考了最相关的 12 条业务记录，请缩小范围或在列表中查看全部。'
       const resultWrite = await db.query(
@@ -719,7 +805,7 @@ export async function chat(
           ],
         )
       }
-      if (!issues.length && proposals.length && approvalPolicy?.enabled.length)
+      if (!noteWrite && !issues.length && proposals.length && approvalPolicy?.enabled.length)
         await approveNewProposals(db, proposals, approvalPolicy, now.toISODate())
     })
   } catch (e) {
@@ -764,7 +850,9 @@ async function approveNewProposals(db, proposals, policy, today) {
     // Inference and earlier approvals in the same batch can invalidate the initial snapshot.
     if (p.kind === 'memory' && ['create', 'update'].includes(p.op)) {
       const conflicts = detectConflictsForCandidate(
-        { ...p.before, ...p.changes, id: p.targetId }, await list(db, 'memory'), today,
+        { ...p.before, ...p.changes, id: p.targetId },
+        await list(db, 'memory'),
+        today,
       )
       check(!conflicts.length, '记忆内容出现新冲突，请核对后决定。', 409)
     }
@@ -893,13 +981,14 @@ async function runExtensionProposal(db, p) {
 async function run(db, p, parent, choice) {
   if (p.kind === 'extension') return runExtensionProposal(db, p)
   if (p.guards.meeting) await checkMeetingEvidence(db, p.guards.meeting)
+  if (p.kind === 'note') return runNoteProposal(db, p)
   if (p.guards.noteSources) await verifyNoteSources(db, p.guards.noteSources)
   const changes = { ...p.changes }
   if (changes.customFields) await guardFieldPatch(db, p, true)
   if (p.kind === 'person' && p.op === 'create') await checkPersonCreate(db, p)
   if (p.kind === 'relation') await resolvePeople(db, p, changes)
   if (p.guards.categoryPath) {
-    const category = (await projectCategoryContext(db)).find(c => c.id === changes.categoryId)
+    const category = (await projectCategoryContext(db)).find((c) => c.id === changes.categoryId)
     check(category?.path === p.guards.categoryPath, '项目分类路径已变化，请重新确认。', 409)
   }
   if (p.guards.project) {
@@ -954,7 +1043,8 @@ async function requireVoiceTarget(db, id) {
        AND c.channel='voice' AND c.status='ready' AND th."archivedAt" IS NULL
        AND c.id=(SELECT id FROM conversations WHERE "threadId"=th.id ORDER BY "createdAt" DESC,id DESC LIMIT 1)
        AND EXISTS(SELECT 1 FROM voice_config WHERE singleton AND "voiceApproveLowRisk")
-       AND NOT EXISTS(SELECT 1 FROM focus_sessions WHERE status IN ('running','paused','awaiting_next'))`,
+       AND NOT EXISTS(SELECT 1 FROM focus_sessions
+                      WHERE "focusMode"='strict' AND status IN ('running','paused','awaiting_next'))`,
     [id],
   )
   check(
@@ -964,12 +1054,19 @@ async function requireVoiceTarget(db, id) {
   )
 }
 
-export async function decide(pool, { id, decision, choice = null, parentId = null, voice = false }) {
+export async function decide(
+  pool,
+  { id, decision, choice = null, parentId = null, voice = false, noteDraft },
+) {
   check(z.uuid().safeParse(id).success && ['approve', 'reject', 'pair'].includes(decision), '审批请求无效')
   const res = await tx(pool, async (db) => {
     if (voice) {
       check(voice === true && decision !== 'pair' && !choice, '请在屏幕核对这组关联提案。', 409)
       await requireVoiceTarget(db, id)
+    }
+    if (noteDraft !== undefined) {
+      check(decision === 'approve' && !choice && !voice, '只能在手动批准时编辑笔记。')
+      await editNoteProposal(db, id, noteDraft)
     }
     if (decision !== 'pair') return recordDecision(db, id, decision, choice)
     const child = await one(db, 'SELECT * FROM proposals WHERE id=$1', [id])
@@ -1089,7 +1186,10 @@ async function applyDecision(db, id, decision, choice, batch, automatic = false)
     )
   }
   if (decision === 'reject') {
-    await db.query(`UPDATE proposals SET status='rejected' WHERE id=$1`, [id])
+    await db.query(
+      `UPDATE proposals SET status='rejected',changes=CASE WHEN kind='note' THEN changes-'markdown' ELSE changes END WHERE id=$1`,
+      [id],
+    )
     const depLabel = p.kind === 'learningPlan' ? '学习计划' : p.kind === 'learningStage' ? '学习阶段' : '项目'
     await block(`所依赖的新建${depLabel}已被拒绝，未执行。`)
     return read(id)
@@ -1133,8 +1233,11 @@ async function applyDecision(db, id, decision, choice, batch, automatic = false)
     // rolls back the provisional approval too. A failure while executing a
     // previously approved child still uses the ordinary all-or-nothing path.
     if (batch && current === p && e.status) throw e
-    const error = `「${current.before?.title || current.changes.title}」执行失败。${e.status ? e.message : '数据库写入未成功。'} 本次没有改动业务数据。`
-    await db.query(`UPDATE proposals SET status='failed',error=$2 WHERE id=$1`, [id, error])
+    const error = `「${current.before?.title || current.changes.title || current.changes.path}」执行失败。${e.status ? e.message : '数据库写入未成功。'} 本次没有改动业务数据。`
+    await db.query(
+      `UPDATE proposals SET status='failed',error=$2,changes=CASE WHEN kind='note' THEN changes-'markdown' ELSE changes END WHERE id=$1`,
+      [id, error],
+    )
     await block(error)
   }
   await db.query('RELEASE SAVEPOINT execute')

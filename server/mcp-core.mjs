@@ -65,7 +65,7 @@ export const mcpTools = [
     category: 'read',
     scope: 'tasks',
     description:
-      '获取今日概览：今日待办、逾期未完成、即将到来的提醒、进行中项目、待审批提案与待复习卡片统计。',
+      '获取今日待办、已延误待办、即将到来的提醒、进行中项目、待审批提案与待复习卡片统计。今日待办已包含所有延误项。',
     inputSchema: {
       type: 'object',
       properties: {},
@@ -84,7 +84,7 @@ export const mcpTools = [
           type: 'string',
           enum: ['active', ...TASK_STATE_ORDER, 'all'],
           description:
-            '默认 active 包含未开始、进行中和已延误。可选 notStarted、inProgress、delayed、completed、cancelled 或 all。',
+            '默认 active 包含未开始、进行中和已延误。delayed 表示计划日或截止日已过且未完成、未取消。可选 notStarted、inProgress、delayed、completed、cancelled 或 all。',
         },
         projectId: { type: 'string', description: '按项目 UUID 筛选' },
         dueBefore: { type: 'string', description: '筛选截止日期不晚于 YYYY-MM-DD 的待办' },
@@ -236,7 +236,7 @@ export const mcpTools = [
         repeatScope: { type: 'string', enum: ['once', 'series'], description: '重复待办默认只改本次' },
         inProgress: {
           type: 'boolean',
-          description: 'true 为进行中，false 为未开始。进度只影响当前待办，已延误由截止日自动判断。',
+          description: 'true 为进行中，false 为未开始。进度只影响当前待办，已延误按计划日和截止日中较早的一天自动判断。',
         },
         title: { type: 'string' },
         description: { type: 'string' },
@@ -338,7 +338,7 @@ export const mcpResources = [
   {
     uri: 'soulstack://today',
     name: '今日概览',
-    description: '今日待办、逾期事项、即将提醒与待审批汇总（JSON）',
+    description: '今日待办、已延误事项、即将提醒与待审批汇总（JSON）',
     mimeType: 'application/json',
     scope: 'tasks',
   },
@@ -368,7 +368,7 @@ export const mcpResources = [
 export const mcpPrompts = [
   {
     name: 'daily-briefing',
-    description: '基于 Soul Stack 今日待办、逾期事项、项目进展和个人偏好，生成一份优先级清晰的今日行动简报。',
+    description: '基于 Soul Stack 今日待办、已延误事项、项目进展和个人偏好，生成一份优先级清晰的今日行动简报。',
     arguments: [],
   },
   {
@@ -1511,7 +1511,7 @@ async function getPrompt(pool, config, name, args = {}, now) {
           role: 'user',
           content: {
             type: 'text',
-            text: `请根据以下 Soul Stack 今日数据与我的已确认偏好，用中文为我整理一份简洁、可执行、按优先级排序的今日行动简报，标出逾期风险和提醒时间点：\n\n今日概览：\n${JSON.stringify(overview, null, 2)}\n\n个人偏好：\n${JSON.stringify(memories.memories, null, 2)}`,
+            text: `请根据以下 Soul Stack 今日数据与我的已确认偏好，用中文为我整理一份简洁、可执行、按优先级排序的今日行动简报，标出延误和提醒时间点。overdueTasks 已包含在 todayTasks 中，请按 id 去重。计划日或截止日已过均可导致延误，只有 dueDate 早于今天才能说超过截止日。\n\n今日概览：\n${JSON.stringify(overview, null, 2)}\n\n个人偏好：\n${JSON.stringify(memories.memories, null, 2)}`,
           },
         },
       ],

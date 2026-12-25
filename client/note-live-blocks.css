@@ -1,0 +1,95 @@
+.nt-editor .cm-line.nt-live-heading {
+  line-height: 1.5;
+  font-weight: 650;
+}
+.nt-editor .cm-line.nt-live-h4 {
+  font-size: 1.1em;
+}
+.nt-editor .cm-line.nt-live-h5 {
+  font-size: 1em;
+}
+.nt-editor .cm-line.nt-live-h6 {
+  font-size: 0.95em;
+  color: var(--nt-muted);
+}
+.nt-editor .cm-line.nt-live-setext-rule {
+  line-height: 0.25;
+  font-size: 10px;
+}
+.nt-editor .nt-live-divider {
+  display: inline-block;
+  width: 100%;
+  vertical-align: middle;
+  height: 1em;
+  background: linear-gradient(#899bb751 0 0) center / 100% 1px no-repeat;
+}
+.nt-editor :is(.nt-live-bullet, .nt-live-list-number) {
+  color: var(--nt-blue);
+  display: inline-block;
+  text-align: center;
+  min-width: 0.65em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.nt-editor .nt-live-list-number {
+  font-size: 0.95em;
+}
+.nt-editor .cm-line.nt-live-quote {
+  padding-inline: 15px 8px;
+  box-shadow: inset 3px 0 #91a5c1;
+  color: var(--nt-muted);
+}
+.nt-editor .cm-line.nt-live-callout {
+  --callout: var(--nt-blue);
+  box-shadow: inset 3px 0 var(--callout);
+  background: color-mix(in srgb, var(--callout) 7%, transparent);
+  color: var(--nt-tone);
+}
+.nt-editor .cm-line.nt-live-green {
+  --callout: #14785b;
+}
+.nt-editor .cm-line.nt-live-amber {
+  --callout: #a2600a;
+}
+.nt-editor .cm-line.nt-live-red {
+  --callout: #b72d36;
+}
+.nt-editor .cm-line.nt-live-purple {
+  --callout: #784abb;
+}
+.nt-editor .cm-line.nt-live-callout-title {
+  padding-top: 6px;
+  border-start-end-radius: 8px;
+  color: var(--callout);
+  font-weight: 650;
+}
+.nt-editor .cm-line.nt-live-callout-end {
+  padding-bottom: 6px;
+  border-end-end-radius: 8px;
+}
+.nt-editor .nt-live-callout-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+  color: var(--callout);
+  background: color-mix(in srgb, var(--callout) 10%, transparent);
+  font-size: 11px;
+  line-height: 1.6;
+  vertical-align: 1px;
+  letter-spacing: 0.05em;
+}
+.nt-editor .cm-line.nt-live-fence-start {
+  border-radius: 8px 8px 0 0;
+  padding-top: 4px;
+}
+.nt-editor .nt-live-language {
+  color: var(--nt-muted);
+  font:
+    550 12px/1.4 'SF Mono',
+    Menlo,
+    monospace;
+}
+.nt-editor .cm-line.nt-live-fence-end {
+  line-height: 0.7;
+  border-radius: 0 0 8px 8px;
+}

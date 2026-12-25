@@ -11,8 +11,6 @@ import {
   ArchiveRestore,
   Archive,
   PlusCircle,
-  Maximize2,
-  Minimize2,
   BookCopy,
   Tags,
   Printer,
@@ -32,6 +30,11 @@ import {
   FileClock,
   Heading2,
   Italic,
+  Highlighter,
+  Strikethrough,
+  List,
+  ListOrdered,
+  Table2,
   Link2,
   ListChecks,
   LockKeyhole,
@@ -52,6 +55,7 @@ import { folderOf, titleOf } from '../shared/note-links.mjs'
 import { NoteDiaryButton } from './note-diary'
 import { useNoteLinks, NoteLinkButton } from './note-relationships'
 import { readNoteSetting, storeNoteSetting } from './note-workbench.mjs'
+import { inlineMarks } from './note-formatting.mjs'
 import { NoteEditor } from './notes-editor'
 import { NotePreview } from './notes-preview'
 import { Inspector } from './notes-inspector'
@@ -61,11 +65,16 @@ import { noteStamp } from './notes-dialogs'
 const commands = [
   ['bold', '加粗', Bold],
   ['italic', '斜体', Italic],
+  ['strike', '删除线', Strikethrough],
+  ['highlight', '高亮', Highlighter],
   ['heading', '二级标题', Heading2],
+  ['bullet', '无序列表', List],
+  ['number', '有序列表', ListOrdered],
   ['check', '清单', ListChecks],
   ['quote', '引用', Quote],
   ['code', '行内代码', Code],
   ['link', '插入双链', Link2],
+  ['table', '表格', Table2],
   ['find', '文内查找', Search],
 ]
 
@@ -93,6 +102,10 @@ export const NotesDesk = forwardRef(function NotesDesk(
   const [pref, setMode] = useState(() => (note.pending ? 'edit' : readNoteSetting('mode.' + note.id, 'edit')))
   const mode = zen ? 'edit' : pref
   const [live, setLive] = useState(() => readNoteSetting('live', true))
+  const [bodyFormats, setFormats] = useState(() => new Set())
+  const [cellFormats, setCellFormats] = useState(null)
+  const formats = cellFormats ?? bodyFormats
+  const currentMode = mode === 'edit' && !live ? 'source' : mode
   const posKey = 'position.' + note.id
   const [tab, updateTab] = useState(() => readNoteSetting(posKey, {}).tab || '')
   useEffect(() => {
@@ -142,8 +155,25 @@ export const NotesDesk = forwardRef(function NotesDesk(
         ?.length || 0,
     [text],
   )
+  function changeMode(next) {
+    if (next === 'edit' || next === 'source') setLive(next === 'edit')
+    setMode(next === 'source' ? 'edit' : next)
+    if (next !== 'preview')
+      requestAnimationFrame(() => {
+        editor.current?.measure()
+        editor.current?.focus()
+      })
+  }
   const showEditor = mode !== 'preview' && !deleted
   const showPreview = mode !== 'edit' || deleted
+  const previousZen = useRef(zen)
+  useLayoutEffect(() => {
+    if (zen === previousZen.current) return
+    previousZen.current = zen
+    editor.current?.measure()
+    if (showEditor) editor.current?.focus()
+    else preview.current?.focus({ preventScroll: true })
+  }, [zen, showEditor])
   function jump(line, keep = false) {
     if (!line) return
     if (!keep && window.innerWidth < 1030) setTab('')
@@ -185,10 +215,12 @@ export const NotesDesk = forwardRef(function NotesDesk(
       )
         return
       if (e.key === 'Escape' && zen) {
+        e.preventDefault()
         action('zen')
         return
       }
       if (e.key === 'Escape' && tab) {
+        e.preventDefault()
         setTab('')
         return
       }
@@ -197,14 +229,20 @@ export const NotesDesk = forwardRef(function NotesDesk(
         e.preventDefault()
         action('save')
       }
-      if (e.key.toLowerCase() === 'e') {
+      if (
+        e.key.toLowerCase() === 'e' &&
+        !e.altKey &&
+        (!e.target.closest?.('input, textarea, select') || e.target.closest?.('.nt-live-row'))
+      ) {
         e.preventDefault()
-        setMode((v) => (v === 'preview' ? 'edit' : 'preview'))
+        if (e.shiftKey) changeMode(live ? 'source' : 'edit')
+        else if (!zen && !note.pending)
+          changeMode(mode === 'preview' ? (live ? 'edit' : 'source') : 'preview')
       }
     }
     window.addEventListener('keydown', shortcut)
     return () => window.removeEventListener('keydown', shortcut)
-  }, [tab, deleted, action, zen])
+  }, [tab, deleted, action, zen, mode, live, note.pending])
   function toggle(task) {
     if (!task || session.snapshot().text !== text) return
     if (toggleLinked(task)) return
@@ -260,27 +298,32 @@ export const NotesDesk = forwardRef(function NotesDesk(
           <span className="nt-grow" />
           {!deleted && (
             <>
+              <div className="nt-modes nt-row" role="group" aria-label="笔记模式">
+                {[
+                  ['edit', '编辑', PenLine, '即时编辑'],
+                  ['source', '源码', CodeXml, 'Markdown 源码'],
+                  ['split', '分栏', Columns2, '分栏'],
+                  ['preview', '预览', Eye, '预览'],
+                ]
+                  .filter(([key]) => !note.pending || key === 'edit' || key === 'source')
+                  .map(([value, label, Icon, title]) => (
+                    <Tool
+                      key={value}
+                      label={label}
+                      title={title + (value === 'preview' ? ' ⌘E' : value === 'source' ? ' ⌘⇧E' : '')}
+                      icon={Icon}
+                      size={15}
+                      aria-pressed={currentMode === value}
+                      active={currentMode === value}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => changeMode(value)}
+                    >
+                      <span>{value === 'edit' ? '即时编辑' : label}</span>
+                    </Tool>
+                  ))}
+              </div>
               {!note.pending && (
                 <>
-                  <div className="nt-modes nt-row" aria-label="阅读模式">
-                    {[
-                      ['edit', '编辑', PenLine],
-                      ['split', '分栏', Columns2],
-                      ['preview', '预览', Eye],
-                    ].map(([value, label, Icon]) => (
-                      <Tool
-                        key={value}
-                        label={label}
-                        icon={Icon}
-                        size={15}
-                        aria-pressed={mode === value}
-                        active={mode === value}
-                        onClick={() => setMode(value)}
-                      >
-                        <span>{label}</span>
-                      </Tool>
-                    ))}
-                  </div>
                   <Tool
                     icon={note.pinned ? PinOff : Pin}
                     label={note.pinned ? '取消置顶' : '置顶笔记'}
@@ -355,11 +398,6 @@ export const NotesDesk = forwardRef(function NotesDesk(
                   </Menu>
                 </>
               )}
-              <Tool
-                icon={zen ? Minimize2 : Maximize2}
-                label={zen ? '退出专注写作' : '专注写作'}
-                onClick={() => action('zen')}
-              />
             </>
           )}
           {deleted && (
@@ -455,27 +493,41 @@ export const NotesDesk = forwardRef(function NotesDesk(
           {showEditor && (
             <>
               <Tool
+                disabled={!!cellFormats}
                 label="插入内容"
                 icon={PlusCircle}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => editor.current?.format('commands')}
               />
-              <Tool label="插入模板" icon={FileInput} onClick={() => action('insertTemplate')} />
+              <Tool
+                disabled={!!cellFormats}
+                label="插入模板"
+                icon={FileInput}
+                onClick={() => action('insertTemplate')}
+              />
               {commands.map(([key, label, Icon]) => (
                 <Tool
                   key={key}
                   icon={Icon}
                   label={label}
+                  disabled={!!cellFormats && !inlineMarks.has(key) && key !== 'table' && key !== 'find'}
+                  active={formats.has(key)}
+                  aria-pressed={inlineMarks.has(key) ? formats.has(key) : undefined}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => editor.current?.format(key)}
                 />
               ))}
-              <Tool icon={Paperclip} label="插入附件" onClick={() => file.current?.click()} />
+              <Tool
+                disabled={!!cellFormats}
+                icon={Paperclip}
+                label="插入附件"
+                onClick={() => file.current?.click()}
+              />
               <input ref={file} type="file" multiple hidden aria-label="上传笔记附件" onChange={transfer} />
             </>
           )}
           <span className="nt-grow" />
-          {showEditor && (
+          {mode === 'split' && showEditor && (
             <Tool
               icon={CodeXml}
               active={!live}
@@ -502,6 +554,9 @@ export const NotesDesk = forwardRef(function NotesDesk(
               <NoteEditor
                 ref={editor}
                 live={live}
+                onFormats={setFormats}
+                onCellFormats={setCellFormats}
+                onTag={setTag}
                 onExtract={
                   note.pending
                     ? undefined
@@ -526,8 +581,14 @@ export const NotesDesk = forwardRef(function NotesDesk(
               />
             </div>
           )}
-          {showPreview && (
-            <div ref={preview} className="nt-preview" aria-label="Markdown 预览" tabIndex={0}>
+          {(pref !== 'edit' || deleted) && (
+            <div
+              ref={preview}
+              hidden={!showPreview}
+              className="nt-preview"
+              aria-label="Markdown 预览"
+              tabIndex={0}
+            >
               <NotePreview source={text} index={index} path={note.path} parsed={parsed} {...handlers} />
             </div>
           )}
@@ -553,7 +614,7 @@ export const NotesDesk = forwardRef(function NotesDesk(
         </footer>
       </article>
       {panel}
-      {tab && !deleted && !zen && (
+      {tab && !deleted && (
         <>
           <button className="nt-dismiss" aria-label="关闭信息栏" onClick={() => setTab('')} />
           <Inspector

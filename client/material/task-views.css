@@ -910,7 +910,7 @@ html[data-tone='dark'] .task-layout .task-panel .data-table time.is-late {
       .time-track
     ) {
     scrollbar-width: auto;
-    scrollbar-color: auto;
+    scrollbar-color: var(--scroll-thumb) transparent;
     &::-webkit-scrollbar {
       width: 9px;
       height: 9px;
@@ -938,6 +938,7 @@ html[data-tone='dark'] .task-layout .task-panel .data-table time.is-late {
   .shell .task-viewport .mini-cal-grid {
     overflow-y: auto;
     scrollbar-width: auto;
+    scrollbar-color: var(--scroll-thumb) transparent;
     scrollbar-gutter: stable;
   }
   .shell .task-viewport .mini-cal-weekdays::-webkit-scrollbar {

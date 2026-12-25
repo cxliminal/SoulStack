@@ -114,6 +114,52 @@ test('确定性真实数据快照按实际完成时间归期，统计学习与�
   }
 })
 
+test('自动化部分更新模板标识时保留已有调度配置', async () => {
+  const { pool, close } = await fixture()
+  try {
+    const now = DateTime.fromISO('2026-12-18T10:00:00', { zone: 'Asia/Shanghai' })
+    const created = await tx(pool, (db) =>
+      manageAutomation(
+        db,
+        {
+          op: 'create',
+          changes: {
+            name: '动态报告',
+            prompt: '按日期生成报告',
+            rrule: 'RRULE:FREQ=DAILY;BYHOUR=19;BYMINUTE=0',
+            actionMode: 'readonly',
+            dataScopes: ['tasks', 'projects', 'learning', 'people', 'memory', 'receipts'],
+            timeWindow: 'this_month',
+            notificationPolicy: 'on_findings',
+            autoArchive: true,
+            templateId: null,
+          },
+        },
+        now,
+      ),
+    )
+    const updated = await tx(pool, (db) =>
+      manageAutomation(
+        db,
+        {
+          op: 'update',
+          id: created.automation.id,
+          version: created.automation.version,
+          changes: { templateId: 'dynamic_daily_reports' },
+        },
+        now,
+      ),
+    )
+    assert.equal(updated.automation.templateId, 'dynamic_daily_reports')
+    assert.deepEqual(updated.automation.dataScopes, ['tasks', 'projects', 'learning', 'people', 'memory', 'receipts'])
+    assert.equal(updated.automation.timeWindow, 'this_month')
+    assert.equal(updated.automation.autoArchive, true)
+    assert.equal(updated.automation.rrule, 'RRULE:FREQ=DAILY;BYHOUR=19;BYMINUTE=0')
+  } finally {
+    await close()
+  }
+})
+
 test('Cron 独立线程 vs Heartbeat 复用线程、无发现自动静默归档、以及提案联动批量审批', async () => {
   const { pool, close } = await fixture()
   try {
@@ -443,7 +489,14 @@ test('日报按真实状态变更归期，跨年生日从人脉读取，新计�
   await tx(pool, (db) =>
     controlFocus(db, { id: session.id, version: session.version, action: 'finish' }, later),
   )
+  const work = await tx(pool, (db) =>
+    startFocus(db, { mode: 'stopwatch', label: 'PPT 美化' }, later.minus({ minutes: 15 })),
+  )
+  await tx(pool, (db) =>
+    controlFocus(db, { id: work.id, version: work.version, action: 'finish' }, later),
+  )
   const snap = await buildAutomationSnapshot(pool, { dataScopes: ['learning'] }, later)
+  assert.equal(snap.metrics.learning.focusSessionsInWindow, 1)
   assert.equal(snap.metrics.learning.stalledPlans, 0)
   assert.equal(snap.metrics.learning.studyMinutesInWindow, 25)
 })
@@ -599,6 +652,29 @@ test('持续跟进只复用归档线程和同版规则的历史指标，普通�
   assert.ok(!JSON.stringify(seen[2].input).includes('公开任务'))
 })
 
+test('定时报告中延误待办按较早日期展示来源，只过计划日的记录计入延误且不重复', async (t) => {
+  const { pool, close } = await fixture()
+  t.after(close)
+  const now = DateTime.fromISO('2026-12-22T10:00', { zone: 'Asia/Shanghai' })
+  await pool.query(`INSERT INTO tasks(title,"planDate","dueDate","inProgress") VALUES
+    ('学习','2026-12-21',NULL,true),
+    ('复盘','2026-12-20','2026-12-22',false),
+    ('交付','2026-12-21','2026-12-18',false)`)
+  const snap = await buildAutomationSnapshot(pool, { dataScopes: ['tasks'] }, now)
+  assert.equal(snap.metrics.tasks.overdueOpen, 3)
+  assert.equal(snap.metrics.tasks.pastPlanOpen, 2)
+  assert.equal(snap.metrics.tasks.totalOpen, 3)
+  assert.equal(snap.records.length, 3)
+  assert.equal(snap.records.find((r) => r.title === '学习').inProgress, true)
+  assert.equal(snap.sourceLinks.length, 3)
+  assert.ok(snap.sourceLinks.every((s) => s.badge === '已延误'))
+  assert.deepEqual(Object.fromEntries(snap.sourceLinks.map((s) => [s.title, s.date])), {
+    学习: '2026-12-21',
+    复盘: '2026-12-20',
+    交付: '2026-12-18',
+  })
+})
+
 test('多领域报告保留各领域来源，控制样本数量，同时准确展示全部数据的统计和实际停滞对象', async (t) => {
   const { pool, close } = await fixture()
   t.after(close)
@@ -620,7 +696,7 @@ test('多领域报告保留各领域来源，控制样本数量，同时准确�
     { dataScopes: ['people', 'learning', 'projects', 'tasks'] },
     now,
   )
-  assert.equal(snap.metrics.tasks.overdueOpen, 40)
+  assert.equal(snap.metrics.tasks.overdueOpen, 41)
   assert.equal(snap.metrics.tasks.pastPlanOpen, 1)
   assert.equal(snap.metrics.tasks.completedInWindow, 12)
   assert.ok(snap.records.length <= 24)

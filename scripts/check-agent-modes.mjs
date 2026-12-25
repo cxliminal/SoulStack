@@ -13,7 +13,6 @@ const root = await realpath(await mkdtemp(join(tmpdir(), 'agent-ui-')))
 const cwd = join(root, '测试目录')
 await mkdir(join(cwd, '资料', '开发', '命令'), { recursive: true })
 const file = join(cwd, '整理.md')
-const input = join(root, 'entered.txt')
 await writeFile(file, '待整理的笔记')
 await writeFile(join(cwd, '资料', '开发', '命令', '手册.md'), '检索标记 ABC-335')
 process.env.SOULSTACK_DEFAULT_WORKSPACE_DIR = cwd
@@ -21,11 +20,26 @@ process.env.CODEX_BIN = join(root, 'test-cli')
 await writeFile(
   process.env.CODEX_BIN,
   `#!/usr/bin/env node
-console.log('Test CLI • interactive mode')
-if (!process.stdin.isTTY) process.exit(3)
-require('readline').createInterface({input:process.stdin}).on('line',line => {
-  console.log('Confirmed: '+line)
-  require('fs').writeFileSync(${JSON.stringify(input)},line)
+const readline = require('readline')
+const rl = readline.createInterface({ input: process.stdin })
+const out = (value) => process.stdout.write(JSON.stringify(value) + '\\n')
+const thread = 'thread-agent-ui', turn = 'turn-agent-ui'
+rl.on('line', (line) => {
+  let message
+  try { message = JSON.parse(line) } catch { return }
+  if (message.method === 'initialize') return out({ jsonrpc: '2.0', id: message.id, result: { userAgent: 'test', codexHome: '/tmp' } })
+  if (message.method === 'initialized') return
+  if (message.method === 'thread/start') return out({ jsonrpc: '2.0', id: message.id, result: { thread: { id: thread }, model: 'fake', reasoningEffort: 'low', cwd: process.cwd(), approvalPolicy: 'on-request', sandbox: { type: 'workspace-write' } } })
+  if (message.method === 'turn/start') {
+    out({ jsonrpc: '2.0', id: message.id, result: { turn: { id: turn, status: 'inProgress' } } })
+    return setTimeout(() => out({ jsonrpc: '2.0', id: 7, method: 'item/commandExecution/requestApproval', params: { kind: 'command', threadId: thread, turnId: turn, itemId: 'cmd', startedAtMs: Date.now(), command: 'echo graphical', cwd: process.cwd(), availableDecisions: ['decline', 'accept'] } }), 15)
+  }
+  if (message.id === 7) {
+    out({ method: 'item/started', params: { threadId: thread, turnId: turn, item: { type: 'agentMessage', id: 'msg', text: '', phase: 'final_answer' } } })
+    out({ method: 'item/agentMessage/delta', params: { threadId: thread, turnId: turn, itemId: 'msg', delta: '图形回复' } })
+    out({ method: 'item/completed', params: { threadId: thread, turnId: turn, item: { type: 'agentMessage', id: 'msg', text: '图形回复', phase: 'final_answer', status: 'completed' } } })
+    out({ method: 'turn/completed', params: { threadId: thread, turn: { id: turn, status: 'completed', items: [] } } })
+  }
 })
 `,
   { mode: 0o700 },
@@ -131,23 +145,17 @@ try {
   await shot('modes-mobile')
   await checkFit()
   await page.getByRole('radio', { name: /原生 Agent/ }).click()
-  await page.locator('.native-intro').waitFor()
+  await page.locator('.native-chat').waitFor()
+  assert.equal(await page.locator('.xterm, .native-tty').count(), 0)
   await shot('native-mobile')
   await checkFit()
+  await page.getByLabel('对话输入').fill('运行图形测试')
+  await page.getByLabel('对话输入').press('Enter')
+  await page.locator('.native-approval').waitFor()
+  await page.getByRole('button', { name: '允许这一次' }).click()
+  await page.getByText('图形回复').waitFor()
+  await shot('native-graphical')
   await page.setViewportSize({ width: 1366, height: 850 })
-  await page.getByRole('button', { name: '启动 Codex' }).click()
-  await page.locator('.xterm-screen').waitFor()
-  await page.waitForFunction(() => document.querySelector('.xterm-rows')?.textContent.includes('Test CLI'))
-  await page.locator('.xterm-helper-textarea').focus()
-  await page.keyboard.type('approved')
-  await page.keyboard.press('Enter')
-  await page.waitForFunction(() =>
-    document.querySelector('.xterm-rows')?.textContent.includes('Confirmed: approved'),
-  )
-  assert.equal(await readFile(input, 'utf8'), 'approved')
-  await shot('terminal')
-  await page.getByRole('button', { name: '结束会话' }).click()
-  await page.locator('.native-intro').waitFor()
   await pick('只读助手')
   await send('/搜索 ABC-335')
   await page.getByText(/1\/资料\/开发\/命令\/手册.md/).waitFor()
@@ -169,7 +177,7 @@ try {
   assert.ok(Math.max(...toolRows) - Math.min(...toolRows) < 8, '首页按钮没有排在同一行')
   await shot('today-mobile')
   assert.deepEqual(errors, [])
-  console.log('三种助手模式、草稿迁移、跨刷新审批、业务提案隔离、原生终端及移动布局通过')
+  console.log('三种助手模式、草稿迁移、跨刷新审批、业务提案隔离、原生图形对话及移动布局通过')
 } catch (error) {
   if (page) await shot('failed').catch(() => {})
   console.error(errors)

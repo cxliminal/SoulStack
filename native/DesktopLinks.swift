@@ -8,6 +8,7 @@ enum DesktopLinks {
         "today", "tasks", "projects", "calendar", "chat", "learning", "people", "notes",
         "voice", "meetings", "automations", "notifications", "memory", "modules", "history",
         "models", "tools", "workspaces", "trash", "birthdays", "review", "focus", "media-downloads",
+        "video-encoder",
     ]
 
     static func valid(_ route: String) -> Bool {

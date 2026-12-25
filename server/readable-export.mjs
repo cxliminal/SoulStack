@@ -1,5 +1,5 @@
 import { csvCell } from '../shared/dbstudio.mjs'
-import { taskStatusInfo, taskStatus, taskStatusLabels, delayDays } from '../shared/task-status.mjs'
+import { taskStatusText, taskStatus, taskStatusLabels, delayDays } from '../shared/task-status.mjs'
 import { check, local, tx } from './db.mjs'
 import { list, records } from './store.mjs'
 import { withRecordAttachments } from './attachments.mjs'
@@ -166,6 +166,22 @@ async function snapshot(db) {
       for (const f of n.attachments || []) files.add(f.id)
     }
   }
+  const focusSessions = await rows(
+    db,
+    `SELECT f.*, CASE WHEN r."sessionId" IS NOT NULL THEN to_jsonb(r) || jsonb_build_object(
+        'attachments',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',a.id,'path',a.path,'size',a.size)
+          ORDER BY u."linkedAt",u.ordinal)
+          FROM focus_review_uploads u JOIN attachments a ON a.id=u."attachmentId"
+          WHERE u."sessionId"=f.id),'[]')) END AS review
+    FROM focus_sessions f LEFT JOIN focus_reviews r ON r."sessionId"=f.id
+    LEFT JOIN tasks t ON t.id=f."taskId" LEFT JOIN learning_plans p ON p.id=f."planId"
+    LEFT JOIN projects j ON j.id=f."projectId"
+    WHERE t."deletedAt" IS NULL AND p."deletedAt" IS NULL AND j."deletedAt" IS NULL
+    ORDER BY f."startedAt",f.id`,
+  )
+  for (const session of focusSessions) {
+    for (const file of session.review?.attachments || []) files.add(file.id)
+  }
   const attachmentsMeta = await rows(
     db,
     'SELECT id,path,size,"createdAt" FROM attachments WHERE id=ANY($1::uuid[]) ORDER BY "createdAt" DESC,id',
@@ -177,12 +193,6 @@ async function snapshot(db) {
     JOIN learning_cards c ON c.id=r."cardId" JOIN learning_plans p ON p.id=c."planId"
     WHERE c."deletedAt" IS NULL AND p."deletedAt" IS NULL ORDER BY r."reviewedAt",r.id`,
   )
-  const focusSessions = await rows(
-    db,
-    `SELECT f.* FROM focus_sessions f
-    LEFT JOIN tasks t ON t.id=f."taskId" LEFT JOIN learning_plans p ON p.id=f."planId"
-    WHERE t."deletedAt" IS NULL AND p."deletedAt" IS NULL ORDER BY f."startedAt",f.id`,
-  )
   const automations = await rows(
     db,
     `SELECT id,name,kind,status,rrule,"actionMode","dataScopes","timeWindow","respectHolidays",
@@ -190,7 +200,7 @@ async function snapshot(db) {
   )
   const meetings = await rows(
     db,
-    `SELECT id,title,status,language,"taskId","startedAt","endedAt","durationSeconds",notes,summary
+    `SELECT id,title,status,language,"taskId","projectId","startedAt","endedAt","durationSeconds",notes,summary
     FROM meetings WHERE "deletedAt" IS NULL ORDER BY "startedAt" DESC,id`,
   )
   const taskSeries = await rows(
@@ -212,6 +222,7 @@ async function snapshot(db) {
     personFields: await rows(db, 'SELECT id,name,type,options,archived FROM person_fields ORDER BY name,id'),
     relations: grouped.relation || [],
     relationTypes: await rows(db, 'SELECT id,name,archived FROM relation_types ORDER BY name,id'),
+    focusSessions,
     learning: {
       plans: grouped.learningPlan || [],
       stages: grouped.learningStage || [],
@@ -220,7 +231,7 @@ async function snapshot(db) {
       resources: grouped.learningResource || [],
       blockers: grouped.learningBlocker || [],
       reviews,
-      focusSessions,
+      focusSessions: focusSessions.filter((s) => s.planId || s.loggedEntryId),
     },
     automations,
     meetings,
@@ -317,9 +328,7 @@ function markdown(data, today) {
   for (const t of tasks) {
     const mark = t.status === 'cancelled' ? '已取消 ·' : box(t.status === 'completed')
     md.push(`- ${mark} ${t.title}${tags(t)}${t.planDate ? ' · 计划 ' + t.planDate : ''}${due(t)}`)
-    const summary = taskStatusInfo(t, today)
-    if (t.status !== 'cancelled')
-      detail('状态', summary.taskStatusLabel + (summary.delayDays ? ` · 延误 ${summary.delayDays} 天` : ''))
+    if (t.status !== 'cancelled') detail('状态', taskStatusText(t, today))
     detail('所属项目', projectNames.get(t.projectId))
     detail('说明', t.description)
     detail('计划时间', t.planTime)
@@ -334,6 +343,23 @@ function markdown(data, today) {
     for (const l of t.links) detail(l.title, [l.url, l.note].filter(Boolean).join(' · '))
     for (const p of t.people) detail(p.role || '关联人', p.name)
     for (const f of t.attachments || []) detail('附件', f.path)
+  }
+  const completed = data.focusSessions.filter((s) => s.status === 'completed')
+  if (completed.length) {
+    section('专注记录', completed)
+    const taskNames = new Map(tasks.map((t) => [t.id, t.title]))
+    for (const s of completed) {
+      const r = s.review
+      md.push(`- **${r?.title || s.label || taskNames.get(s.taskId) || '专注时段'}** · ${s.startedAt} · ${s.elapsedSeconds} 秒`)
+      detail('待办', taskNames.get(s.taskId))
+      detail('项目', projectNames.get(s.projectId))
+      detail('学习计划', plans.get(s.planId))
+      detail('成果', r?.evidenceText)
+      detail('参考链接', r?.evidenceUrl)
+      detail('复盘', r?.reflection)
+      detail('下一步', r?.nextStep)
+      for (const file of r?.attachments || []) detail('附件', file.path)
+    }
   }
   section('学习计划', learning.plans)
   for (const p of learning.plans) {
@@ -403,6 +429,7 @@ function markdown(data, today) {
     detail('摘要', m.summary?.overview)
     for (const [label, key] of [
       ['决定', 'decisions'],
+      ['信息同步', 'information'],
       ['拟议行动', 'actionItems'],
       ['讨论', 'discussions'],
       ['待确认', 'openQuestions'],

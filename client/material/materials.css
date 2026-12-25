@@ -56,7 +56,7 @@
   --glass: blur(var(--frost-blur)) saturate(133%);
 }
 html:root {
-  background: #94aace;
+  background: transparent;
   scroll-padding-block: calc(var(--bar) + 12px) 28px;
 }
 html[data-tone='dark'] {

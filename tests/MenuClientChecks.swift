@@ -46,10 +46,12 @@ struct MenuClientChecks {
         }
         precondition(model.localizedDescription == "模型暂时不可用", model.localizedDescription)
         try await client.startQuickPomodoro().get()
-        guard case .failure(let focus) = await client.startQuickPomodoro() else { fatalError("重复启动") }
+        guard case .failure(let focus) = await client.startQuickPomodoro(focusMode: .strict) else { fatalError("重复启动") }
         precondition(focus.localizedDescription.contains("已有"), focus.localizedDescription)
         let after = await client.fetchSummary()
         precondition(after?.focus?.status == "running" && after?.todayCount == 0)
+        precondition(after?.focus?.focusMode == .relaxed && after?.focus?.mode == "pomodoro")
+        precondition(after?.focus?.focusMinutes == 25 && after?.focus?.label == "快速专注")
         print("PASS")
     }
 }

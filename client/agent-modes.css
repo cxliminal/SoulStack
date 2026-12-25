@@ -328,27 +328,6 @@
   margin-left: auto;
   flex: none;
 }
-.native-tty {
-  flex: 1;
-  min-height: 140px;
-  background: #112329;
-  border-radius: 18px;
-  overflow: hidden;
-  padding: 10px;
-  line-height: normal;
-  user-select: text;
-}
-.native-tty .xterm {
-  height: 100%;
-  text-align: left;
-  padding: 0;
-}
-.native-tty .xterm textarea {
-  resize: none;
-  min-height: 0;
-  padding: 0;
-  white-space: pre;
-}
 .native-web {
   display: grid;
   margin: auto;
@@ -398,10 +377,6 @@
   }
   .native-agent.connected {
     padding: 9px;
-  }
-  .native-tty {
-    padding: 6px;
-    border-radius: 12px;
   }
   .native-toolbar span {
     display: none;

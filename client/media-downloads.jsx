@@ -653,7 +653,15 @@ export function MediaDownloadsPage() {
           onClose={() => setPanel('')}
         />
       ) : (
-        panel && <JobDetails id={panel} act={act} busy={busy} close={() => setPanel('')} />
+        panel && (
+          <JobDetails
+            id={panel}
+            act={act}
+            busy={busy}
+            close={() => setPanel('')}
+            directory={tools?.directory}
+          />
+        )
       )}
     </div>
   )

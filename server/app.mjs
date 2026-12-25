@@ -1,7 +1,9 @@
 import { approvalSettings, saveApprovalSettings } from './approval-settings.mjs'
+import { mountVideoEncoder } from './video-encoder.mjs'
 import { mountMedia } from './media/queue.mjs'
 import { findRecordRequest, writeRecordRequest } from './record-requests.mjs'
 import { navigationState, saveNavigation } from './navigation-settings.mjs'
+import { homeLayoutState, saveHomeLayout } from './home-layout.mjs'
 import { mountNoteAssist } from './note-assist.mjs'
 import { mountNoteRelationships } from './note-relationships.mjs'
 import {mountNoteMedia} from './note-media.mjs'
@@ -15,9 +17,11 @@ import { fieldDirectory, manageField } from './person-fields.mjs'
 import { birthdayState, setBirthdayDefaults } from './birthdays.mjs'
 import { relationTypes, createRelations, manageRelationType } from './relation-types.mjs'
 import { projectCategories, manageProjectCategory } from './project-categories.mjs'
+import { projectOrder, saveProjectOrder } from './project-order.mjs'
 import { chat, decide, decideBatch } from './chat.mjs'
 import { localLookup } from './workspace-search.mjs'
-import { nativeSessions } from './native-agent.mjs'
+import { mountNativeChat } from './native-agent.mjs'
+import { nativeSessions } from './native-tty.mjs'
 import { createWorkAgent } from './work-agent.mjs'
 import {
   suggestTags,
@@ -70,6 +74,7 @@ import { taskDetails, manageSubtask, manageNote, manageLink, manageTaskPerson } 
 import { reorderStages, createPlanWithTemplate } from './learning.mjs'
 import { reviewState, reviewCard, updateReviewConfig, convertBlockerToCard } from './learning-review.mjs'
 import { focusState, startFocus, controlFocus } from './focus.mjs'
+import { getFocusReview, saveFocusReview } from './focus-review.mjs'
 import { automationsState, manageAutomation, manageAutomationRun, executeAutomation } from './automations.mjs'
 import {
   mcpState,
@@ -79,7 +84,16 @@ import {
   handleMcpRequest,
 } from './mcp-core.mjs'
 import { probeExternalMcpServer } from './mcp-client.mjs'
-import { receiveMeetingAudio, removeAudioFile, streamMeetingAudio } from './meeting-audio.mjs'
+import { askMeeting, searchMeetings, speechAssist } from './speech-assist.mjs'
+import { mediaTools } from './media/tools.mjs'
+import { speechStatus, setupSpeech, setupPrecision, configurePrecision } from './speech-models.mjs'
+import { createPrecisionService } from './speech-precision.mjs'
+import { transcribeLocal, createSpeechWorker } from './speech-runtime.mjs'
+import { changeTranscript } from './meeting-controls.mjs'
+import { meetingTranscriber } from './meeting-transcript.mjs'
+import { inspectSentence } from './meeting-clip.mjs'
+import { probeAudio, preparePreview, closePreviews } from './speech-media.mjs'
+import { receiveMeetingAudio, removeAudioFile, streamMeetingAudio, audioPathFor } from './meeting-audio.mjs'
 import {
   meetingsList,
   meetingDetail,
@@ -89,8 +103,12 @@ import {
   manageMeetingSpeaker,
   manageMeetingSegment,
   generateMeetingSummary,
+  createMeetingSummaryConversation,
   enqueueMeetingProposals,
+  syncMeetingActions,
 } from './meetings.mjs'
+import { syncMeetingTranscriptNote } from './meeting-integrations.mjs'
+import { noteWriteIntent, noteProposalBody } from './chat-notes.mjs'
 import { noteIntent } from './note-agent.mjs'
 import { holidayConfig, manageHolidays } from './holidays.mjs'
 import { inspectReceipt, undoReceipt } from './undo.mjs'
@@ -156,6 +174,7 @@ import {
   aiClassifyGithubRepos,
   exportGithubStars,
 } from './github-stars.mjs'
+import { MOBILE_HEADER, mobilePathAllowed, mobileRequestAllowed, mobileStateView } from './mobile-access.mjs'
 
 export function appFor(
   pool,
@@ -165,6 +184,8 @@ export function appFor(
     skillRoots,
     automationModel = runAutomation,
     meetingModel = summarizeMeeting,
+    speechTestingOptions,
+    speechAgent,
     planningModel,
     clock,
     permissions = notificationStatus,
@@ -177,8 +198,10 @@ export function appFor(
     voiceList = listMacVoices,
     sqlAssistModel = assistSql,
     mediaOptions,
+    encoderOptions,
     githubFetch = fetch,
     githubClassifyModel = classifyGithubStars,
+    mobileToken = process.env.SOULSTACK_MOBILE_TOKEN || '',
   } = {},
 ) {
   const app = express()
@@ -186,6 +209,24 @@ export function appFor(
   const workAgent = createWorkAgent(pool, { agentModel, skillRoots })
   let maintenanceMode = false
   const activeWrites = new Set()
+  const precision = createPrecisionService()
+  const voiceWorker = createSpeechWorker(precision)
+  let precisionWarm = false
+  const summarize = (id) =>
+    generateMeetingSummary(pool, id, {
+      model: meetingModel,
+      resolveSelection: () => settings.resolve(),
+      now: clock?.() || local(),
+    })
+  const transcripts = meetingTranscriber(pool, { activeWrites, precision, summary: summarize, ...speechTestingOptions })
+  async function speechInfo() {
+    const [speech, tools] = await Promise.all([speechStatus(), mediaTools()])
+    if (speech.precision && !precisionWarm) {
+      precisionWarm = true
+      void precision.read({ warm: true }, { interactive: true })
+    }
+    return { ...speech, decoder: !!tools.ffmpegDir }
+  }
   app.disable('x-powered-by')
   app.use((req, res, next) => {
     const port = req.socket.localPort
@@ -193,15 +234,20 @@ export function appFor(
     res.set({
       'Cache-Control': 'no-store',
       'Content-Security-Policy':
-        "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; frame-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+        "default-src 'self'; connect-src 'self' https://api.open-meteo.com https://api.bigdatacloud.net https://ipwho.is; img-src 'self' data: blob:; media-src 'self' blob:; frame-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       'X-Content-Type-Options': 'nosniff',
     })
-    check(
+    const localRequest =
       allowed.includes(req.headers.host) &&
-        (!req.headers.origin || req.headers.origin === 'http://' + req.headers.host),
-      '仅限本机同源访问',
-      403,
-    )
+      (!req.headers.origin || req.headers.origin === 'http://' + req.headers.host)
+    const staticRequest = !req.path.startsWith('/api/') && !req.path.startsWith('/mcp')
+    const mobileRequest = !localRequest && (staticRequest || mobileRequestAllowed(req, mobileToken))
+    check(localRequest || mobileRequest, '仅限本机或已配对的移动设备访问', 403)
+    if (mobileRequest && !staticRequest) {
+      check(req.get(MOBILE_HEADER) === mobileToken, '移动设备未配对或授权已失效', 403)
+      check(mobilePathAllowed(req.path), '此功能暂不开放到移动设备', 403)
+      req.soulstackMobile = true
+    }
     if (maintenanceMode) {
       return res.status(503).json({ error: '系统正在执行备份恢复，请稍候几秒后自动刷新。' })
     }
@@ -213,7 +259,9 @@ export function appFor(
           '/api/notes/import',
           '/api/notes/assets',
           '/api/chat',
+          '/api/agent/native/send',
           '/api/records',
+          '/api/focus/review',
           '/api/attachments/preview',
           '/api/voice/transcribe',
         ].includes(req.path) ||
@@ -233,8 +281,12 @@ export function appFor(
     next()
   })
   app.use('/api/notes', express.json({ limit: '8mb' }))
+  app.use('/api/agent/native', express.json({ limit: '1mb' }))
   app.use('/api/records', express.json({ limit: '8mb' }))
+  app.use('/api/focus/review', express.json({ limit: '256kb' }))
   app.use('/api/thread-sidebar', express.json({ limit: '2mb' }))
+  app.use('/api/project-order', express.json({ limit: '2mb' }))
+  app.use('/api/decide', express.json({ limit: '8mb' }))
   app.use('/api/decide-batch', express.json({ limit: '2mb' }))
   app.use('/api/meetings', express.json({ limit: '2mb' }))
   app.use('/api/db/connections', express.json({ limit: '16mb' }))
@@ -252,9 +304,58 @@ export function appFor(
   app.post('/api/navigation', async (req, res) => {
     res.json({ navigation: await saveNavigation(pool, req.body) })
   })
+  app.post('/api/home-layout', async (req, res) => {
+    res.json({ homeLayout: await saveHomeLayout(pool, req.body) })
+  })
   // Identify this loopback service before loading it in the desktop window.
   // This probe never returns workspace content or triggers recovery work.
   app.get('/api/desktop/health', (_req, res) => res.json({ service: 'soulstack', desktop: 1 }))
+  // Browser geolocation can be unavailable in a loopback window or when the
+  // user has declined the native permission. Keep the fallback same-origin so
+  // CORS policy does not turn an otherwise usable network estimate into an
+  // empty weather card.
+  app.get('/api/weather/location', async (_req, res) => {
+    const providers = [
+      async () => {
+        const response = await fetch('https://ipwho.is/')
+        const payload = await response.json()
+        if (!response.ok || payload.success === false) throw new Error('ipwho failed')
+        return {
+          latitude: payload.latitude,
+          longitude: payload.longitude,
+          city: payload.city || payload.region || payload.country_name,
+          timezone: payload.timezone,
+        }
+      },
+      async () => {
+        const response = await fetch('https://ipapi.co/json/')
+        const payload = await response.json()
+        if (!response.ok || payload.error) throw new Error('ipapi failed')
+        return {
+          latitude: payload.latitude,
+          longitude: payload.longitude,
+          city: payload.city || payload.region || payload.country_name,
+          timezone: payload.timezone,
+        }
+      },
+    ]
+    for (const provider of providers) {
+      try {
+        const location = await provider()
+        if (Number.isFinite(Number(location.latitude)) && Number.isFinite(Number(location.longitude))) {
+          return res.json({
+            ...location,
+            label: location.city ? `${location.city} · 网络推测` : '当前位置 · 网络推测',
+            source: 'ip',
+            approximate: true,
+          })
+        }
+      } catch {
+        /* Try the next provider before returning a clear error. */
+      }
+    }
+    return res.status(503).json({ error: '网络定位暂时不可用' })
+  })
   app.get('/api/state', async (req, res) => {
     const now = clock?.() || local()
     await ensureDefaultWorkspaceDirs(pool)
@@ -287,6 +388,7 @@ export function appFor(
           customExtensions,
           approvalSettings: await approvalSettings(db),
           navigation: await navigationState(db,modules,customExtensions),
+          homeLayout: await homeLayoutState(db),
           holidays: await holidayConfig(db),
           timeBlocks: await timeBlocks(db),
           planning: await planningPreferences(db),
@@ -301,18 +403,25 @@ export function appFor(
           records: allRecords,
           relationTypes: await relationTypes(db),
           projectCategories: await projectCategories(db),
+          projectOrder: await projectOrder(db, allRecords),
           ...(await birthdayState(db, allRecords, now)),
           focus: await focusState(db, now, { localClock }),
           learningReview: await reviewState(db, now),
           automations: await automationsState(db),
           notifications: await notificationHubState(db),
-          meetings: await meetingsList(db),
+          meetings: await meetingsList(db, transcripts.sessionId),
           mcp: mcp ? { revision: mcp.revision } : null,
           workspaceDirs: await workspaceDirList(db),
           threads: await threadList(db),
           threadSidebar: { ...(await threadSidebar(db)), archived: await archivedThreadList(db) },
           conversations: await conversationList(db),
-          proposals: (await db.query(`SELECT p.*,COALESCE(a.automatic,false) AS automatic
+          proposals: (await db.query(`SELECT p.id,p."conversationId",p.kind,p.op,p."targetId",p.before,
+              CASE WHEN p.status='pending' AND p.kind='note' AND p.guards->'noteSource'->>'directory'='true'
+                THEN jsonb_build_object('path',p.changes->'path','markdown',left(p.changes->>'markdown',280),
+                  'truncated',length(p.changes->>'markdown')>280)
+                ELSE p.changes END AS changes,
+              p.evidence,p."dependsOn",p.guards,p.status,p.error,p.receipt,p.ordinal,p."createdAt",
+              COALESCE(a.automatic,false) AS automatic
             FROM proposals p LEFT JOIN approvals a ON a."proposalId"=p.id ORDER BY p."createdAt",p.ordinal`)).rows,
           receipts: (
             await db.query(`SELECT r.id,r.actor,r.kind,r.op,r."targetId",r.title,r."proposalId",r."revertedBy",r."revertedReceiptId",r."createdAt",a.id AS "approvalId",a.automatic
@@ -323,7 +432,7 @@ export function appFor(
       false,
     )
     if (result === null) return res.status(304).end()
-    res.json(result)
+    res.json(req.soulstackMobile ? mobileStateView(result) : result)
   })
   app.post('/api/search/details', async (req, res) => {
     res.json(await tx(pool, (db) => searchDetails(db, req.body), false))
@@ -375,6 +484,10 @@ export function appFor(
     res.json(await tx(pool, (db) => dismissMemoryConflict(db, req.body)))
   })
   app.post('/api/records', async (req, res) => {
+    if (req.soulstackMobile) {
+      check(['task', 'project', 'milestone'].includes(req.body?.kind), '移动端只能修改待办和项目。', 403)
+      check(['create', 'update', 'complete', 'cancel'].includes(req.body?.op), '移动端不支持此项操作。', 403)
+    }
     const { requestId, ...record } = await readRecord(req)
     res.json(await writeRecordRequest(pool, record, requestId))
   })
@@ -392,6 +505,9 @@ export function appFor(
   })
   app.post('/api/project-categories', async (req, res) => {
     res.json(await tx(pool, (db) => manageProjectCategory(db, req.body)))
+  })
+  app.post('/api/project-order', async (req, res) => {
+    res.json(await tx(pool, (db) => saveProjectOrder(db, req.body)))
   })
   app.post('/api/relations', async (req, res) => {
     res.json(await tx(pool, (db) => createRelations(db, req.body, mutate)))
@@ -417,6 +533,14 @@ export function appFor(
   app.post('/api/focus/control', async (req, res) => {
     res.json(await tx(pool, (db) => controlFocus(db, req.body, clock?.() || local())))
   })
+  app.get('/api/focus/review/:id', async (req, res) => {
+    res.set('Cache-Control', 'no-store').json(await tx(pool, (db) => getFocusReview(db, req.params.id), false))
+  })
+  app.post('/api/focus/review', async (req, res) => {
+    const { payload, files } = req.is('multipart/form-data') ? await multipart(req) : { payload: req.body, files: [] }
+    if (files.length) delete payload.paths
+    res.json(await tx(pool, (db) => saveFocusReview(db, payload, files)))
+  })
   app.post('/api/automations', async (req, res) => {
     res.json(await tx(pool, (db) => manageAutomation(db, req.body, clock?.() || local())))
   })
@@ -435,21 +559,67 @@ export function appFor(
   app.post('/api/automations/runs/:id', async (req, res) => {
     res.json(await tx(pool, (db) => manageAutomationRun(db, req.params.id, req.body)))
   })
+  function assistOptions(res) {
+    const ac = new AbortController()
+    res.on('close', () => {
+      if (!res.writableEnded) ac.abort()
+    })
+    return { selection: (value) => settings.resolve(value), agent: speechAgent, signal: ac.signal }
+  }
+  app.post('/api/meetings/search', async (req, res) => res.json(await searchMeetings(pool, req.body?.query)))
+  app.post('/api/meetings/:id/ask', async (req, res) =>
+    res.json(await askMeeting(pool, req.params.id, req.body, assistOptions(res))),
+  )
+  app.post('/api/voice/assist', async (req, res) =>
+    res.json(await speechAssist(req.body, assistOptions(res))),
+  )
   app.get('/api/meetings/:id', async (req, res) => {
-    res.json(await tx(pool, (db) => meetingDetail(db, req.params.id), false))
+    res.json(transcripts.decorate(await tx(pool, (db) => meetingDetail(db, req.params.id), false)))
   })
   app.post('/api/meetings', async (req, res) => {
     res.json(await tx(pool, (db) => manageMeeting(db, req.body, clock?.() || local())))
   })
   app.post('/api/meetings/:id/audio', async (req, res) => {
     const meta = await receiveMeetingAudio(req)
+    if ((!meta.durationSeconds && !req.query.captureId) || req.query.separateInputs === '1') {
+      const info = await probeAudio(audioPathFor(meta.storageKey))
+      meta.durationSeconds ||= info.duration || 0
+      meta.channels = info.channels
+    }
     const saved = await tx(pool, (db) => attachMeetingAudio(db, req.params.id, meta, req.query)).catch(
       async (err) => {
         await removeAudioFile(meta.storageKey)
         throw err
       },
     )
+    if (!saved.transcription) {
+      const meeting = await one(pool, 'SELECT "speechOptions",status FROM meetings WHERE id=$1', [
+        req.params.id,
+      ])
+      if (
+        meeting &&
+        meeting.status !== 'cancelled' &&
+        (meeting.speechOptions?.autoTranscribe ?? (await speechStatus()).ready)
+      ) {
+        try {
+          saved.transcription = await transcripts.change(req.params.id, saved.id, { op: 'start' })
+        } catch (error) {
+          saved.transcriptionError = error.status ? error.message : '录音已保存，转写启动失败，可稍后重试。'
+        }
+      }
+    }
     res.json(saved)
+  })
+  app.post('/api/meetings/:id/audio/:audioId/transcribe', async (req, res) => {
+    res.json(await transcripts.change(req.params.id, req.params.audioId, req.body))
+  })
+  app.post('/api/meetings/:id/transcript', async (req, res) => {
+    res.json(await tx(pool, (db) => changeTranscript(db, req.params.id, req.body)))
+  })
+  app.post('/api/meetings/:id/audio/:audioId/preview', async (req, res) => {
+    const row = await tx(pool, (db) => getMeetingAudio(db, req.params.id, req.params.audioId), false)
+    await preparePreview(row.storageKey, audioPathFor(row.storageKey))
+    res.json({ ready: true })
   })
   app.get('/api/meetings/:id/audio/:audioId', async (req, res) => {
     const row = await tx(pool, (db) => getMeetingAudio(db, req.params.id, req.params.audioId), false)
@@ -458,20 +628,36 @@ export function appFor(
   app.post('/api/meetings/:id/speakers', async (req, res) => {
     res.json(await tx(pool, (db) => manageMeetingSpeaker(db, req.params.id, req.body)))
   })
+  app.post('/api/meetings/:id/segments/:segmentId/check', async (req, res) => {
+    const result = await inspectSentence(pool, voiceWorker, req.params, req.body, assistOptions(res).signal)
+    res.set('Cache-Control', 'no-store')
+    if (Buffer.isBuffer(result)) return res.type('audio/wav').send(result)
+    res.json(result)
+  })
   app.post('/api/meetings/:id/segments', async (req, res) => {
-    res.json(await tx(pool, (db) => manageMeetingSegment(db, req.params.id, req.body)))
+    const result = await tx(pool, (db) => manageMeetingSegment(db, req.params.id, req.body))
+    const shouldSync =
+      ['import', 'update', 'delete'].includes(req.body?.op) ||
+      (req.body?.op === 'append' && req.body?.source === 'manual')
+    if (shouldSync) {
+      try {
+        await syncMeetingTranscriptNote(pool, req.params.id)
+      } catch {
+        // A note conflict or library issue must not discard the transcript edit.
+      }
+    }
+    res.json(result)
   })
   app.post('/api/meetings/:id/summarize', async (req, res) => {
-    res.json(
-      await generateMeetingSummary(pool, req.params.id, {
-        model: meetingModel,
-        resolveSelection: () => settings.resolve(),
-        now: clock?.() || local(),
-      }),
-    )
+    const meeting = await summarize(req.params.id)
+    const conversation = await createMeetingSummaryConversation(pool, req.params.id)
+    res.json({ meeting, ...conversation })
   })
   app.post('/api/meetings/:id/proposals', async (req, res) => {
     res.json(await tx(pool, (db) => enqueueMeetingProposals(db, req.params.id, req.body)))
+  })
+  app.post('/api/meetings/:id/action-sync', async (req, res) => {
+    res.json(await tx(pool, (db) => syncMeetingActions(db, req.params.id, req.body)))
   })
   app.get('/api/receipts/:id', async (req, res) => {
     res.json(await tx(pool, (db) => inspectReceipt(db, req.params.id), false))
@@ -528,7 +714,7 @@ export function appFor(
       async (db) => ({
         records: await records(db),
         timeBlocks: await timeBlocks(db),
-        meetings: await meetingsList(db),
+        meetings: await meetingsList(db, transcripts.sessionId),
         automations: (
           await db.query(`SELECT id,name,status,"nextRunAt" FROM automations
           WHERE "deletedAt" IS NULL AND status='active'`)
@@ -550,13 +736,40 @@ export function appFor(
   app.get('/api/menubar/status', async (req, res) => {
     res.json(await menubarStatus())
   })
+  app.get('/api/speech', async (req, res) => res.json(await speechInfo()))
+  app.post('/api/speech', async (req, res) => {
+    if (req.body?.op === 'precision') {
+      await setupPrecision()
+      return res.json(await speechInfo())
+    }
+    if (req.body?.op === 'precision-mode') {
+      await configurePrecision(req.body.enabled)
+      return res.json(await speechInfo())
+    }
+    if (['install', 'review'].includes(req.body?.op)) {
+      await setupSpeech(undefined, req.body.op === 'review')
+      return res.json(await speechInfo())
+    }
+    check(req.body?.op === 'warm', '语音操作无效。')
+    const status = await speechStatus()
+    check(status.ready, '本机语音模型未就绪。', 503)
+    if (status.precision) void precision.read({ warm:true }, {interactive:true})
+    res.json(
+      await voiceWorker.run({
+        review: status.review,
+        language: typeof req.body.language === 'string' ? req.body.language : 'zh-en',
+      }),
+    )
+  })
   app.get('/api/voice/config', async (req, res) => {
     const config = await tx(pool, (db) => voiceConfig(db), false)
-    const [voices, permission] = await Promise.all([
+    const [voices, permission, speech] = await Promise.all([
       voiceList(req.query.refresh === '1'),
       voicePermissions('status', config.language),
+      speechInfo(),
     ])
-    res.json({ config, voices, permission })
+    if (config.version === 1 && speech.ready) config.sttEngine = 'local'
+    res.json({ config, voices, permission, speech })
   })
   app.post('/api/voice/config', async (req, res) => {
     const config = await tx(pool, (db) => updateVoiceConfig(db, req.body))
@@ -583,7 +796,17 @@ export function appFor(
   })
   app.post('/api/voice/transcribe', async (req, res) => {
     const upload = await readVoiceUpload(req)
-    res.json(await voiceTranscribe(upload))
+    if (req.query.engine !== 'local') return res.json(await voiceTranscribe(upload))
+    const controller = new AbortController()
+    res.on('close', () => {
+      if (!res.writableEnded) controller.abort()
+    })
+    const result = await transcribeLocal(voiceWorker, upload, {
+      signal: controller.signal,
+      language: req.query.language,
+      partial: req.query.partial === '1',
+    })
+    if (!controller.signal.aborted) res.json(result)
   })
   // ===== Industry Extension Modules (/api/modules & /api/extensions) =====
   app.get('/api/modules', async (req, res) => {
@@ -635,6 +858,8 @@ export function appFor(
   })
   app.use('/api/media-downloads', requireInstalledModule(pool, 'media-downloads'))
   const mediaQueue = mountMedia(app, pool, mediaOptions)
+  app.use('/api/video-encoder', requireInstalledModule(pool, 'video-encoder'))
+  const encoder = mountVideoEncoder(app, pool, encoderOptions)
 
   // ===== GitHub Star Classification Extension (/api/github-stars/*) =====
   app.use('/api/github-stars', requireInstalledModule(pool, 'github-stars'))
@@ -838,10 +1063,22 @@ export function appFor(
   app.post('/api/threads/:id', async (req, res) => {
     res.json(await tx(pool, (db) => manageThread(db, req.params.id, req.body)))
   })
-  const native = nativeSessions(pool, settings)
+  // Kept as a private compatibility surface for existing automation clients.
+  // The renderer never opens this PTY API. New graphical native conversations
+  // use the structured routes mounted below.
+  const nativeTTY = nativeSessions(pool, settings)
   app.locals.closeAgents = () => {
     workAgent.close()
-    return Promise.all([native.close(), mediaQueue.close()])
+    voiceWorker.close()
+    precision.close()
+    return Promise.all([
+      native.close(),
+      nativeTTY.close(),
+      mediaQueue.close(),
+      encoder.close(),
+      transcripts.close(),
+      closePreviews(),
+    ])
   }
   app.use('/api/agent', (req, res, next) => {
     check(
@@ -852,25 +1089,31 @@ export function appFor(
     )
     next()
   })
-  app.post('/api/agent/native/start', async (req, res) => res.json(await native.start(req.body)))
-  app.post('/api/agent/native/:action', async (req, res) =>
-    res.json(await native.perform(req.params.action, req.body)),
-  )
+  app.post('/api/agent/native/start', async (req, res) => res.json(await nativeTTY.start(req.body)))
+  for (const action of ['read', 'input', 'resize', 'close'])
+    app.post('/api/agent/native/' + action, async (req, res) =>
+      res.json(await nativeTTY.perform(action, req.body)),
+    )
+  const native = mountNativeChat(app, pool, settings)
   app.post('/api/agent/status', (req, res) => res.json(workAgent.status(req.body)))
   app.post('/api/agent/decision', (req, res) => res.json(workAgent.decide(req.body)))
   app.post('/api/agent/cancel', (req, res) => res.json(workAgent.cancel(req.body)))
   app.post('/api/chat', async (req, res) => {
     const payload = await readChat(req)
+    const text = typeof payload.text === 'string' ? payload.text.trim() : ''
+    const hasFiles = !!(payload.files.length || payload.reuseFrom)
     const localOnly =
       payload.channel === 'text' &&
       !payload.focusId &&
-      !payload.files.length &&
-      !payload.reuseFrom &&
-      typeof payload.text === 'string' &&
-      ((!payload.noteId && localLookup(payload.text.trim())) ||
-        ['find', 'read'].includes(noteIntent(payload.text.trim(), payload.noteId, payload.agentMode)?.kind))
+      ((!payload.noteId && noteWriteIntent(text, hasFiles)?.copy) ||
+        (!hasFiles &&
+          ((!payload.noteId && localLookup(text)) ||
+            ['find', 'read'].includes(noteIntent(text, payload.noteId, payload.agentMode)?.kind))))
     const selection = localOnly ? await defaults(pool) : await settings.resolve(payload.selection)
     res.json(await chat(pool, { ...payload, selection }, model, clock?.(), workAgent))
+  })
+  app.post('/api/note-proposal', async (req, res) => {
+    res.set('Cache-Control', 'no-store').json(await noteProposalBody(pool, req.body?.id))
   })
   app.post('/api/decide', async (req, res) => res.json(await decide(pool, req.body)))
   app.post('/api/decide-batch', async (req, res) => res.json(await decideBatch(pool, req.body)))

@@ -64,7 +64,7 @@ export async function taskDetails(db, taskId) {
     [taskId],
   )
   const focusSessions = await db.query(
-    `SELECT id, mode, status, label, "focusMinutes", "completedRounds", "elapsedSeconds", "startedAt", "endedAt"
+    `SELECT id, mode, "focusMode", status, label, "focusMinutes", "completedRounds", "elapsedSeconds", "startedAt", "endedAt"
      FROM focus_sessions
      WHERE "taskId" = $1
      ORDER BY "startedAt" DESC LIMIT 20`,

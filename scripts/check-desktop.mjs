@@ -15,7 +15,10 @@ await mkdir(home, { recursive: true, mode: 0o700 })
 const { pool, close } = await fixture()
 const app = appFor(pool, {
   permissions: async () => ({ status: 'granted' }),
-  model: async () => {
+  model: async ({text}) => {
+    if (process.env.DESKTOP_TEST_AUDIO && text.includes('会议')) {
+      return {summary:'已收到会议问题。',actions:[]}
+    }
     throw Error('未配置测试模型')
   },
 })
@@ -30,7 +33,7 @@ try {
       DESKTOP_TEST_COLD: '0',
     },
     stdio: 'inherit',
-    timeout: 110000,
+    timeout: process.env.SOULSTACK_DESKTOP_TURNS ? 260000 : 110000,
     killSignal: 'SIGKILL',
   })
   const [code, signal] = await once(task, 'exit')

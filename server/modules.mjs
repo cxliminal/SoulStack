@@ -380,6 +380,11 @@ export async function manageModule(pool, body, { db: existingDb = null } = {}) {
       const removed = await db.query('DELETE FROM installed_modules WHERE "moduleId" = $1', [moduleId])
       check(removed.rowCount, '该模块已卸载，不能重复清空数据。', 409)
       if (moduleId === 'media-downloads') await uninstallMedia(db, purgeData)
+      if (moduleId === 'video-encoder') {
+        const busy = await one(db, "SELECT 1 FROM video_encodings WHERE status IN ('queued','running') LIMIT 1")
+        check(!busy, '请等视频编码完成或取消任务后再卸载。', 409)
+        if (purgeData) await db.query('DELETE FROM video_encodings')
+      }
       if (purgeData) {
         if (moduleId === 'db-studio') {
           await db.query('DELETE FROM db_query_history')

@@ -24,13 +24,14 @@ import { computeLearningAnalytics } from '../shared/spaced-repetition.mjs'
 import './learning-extras.css'
 
 export function LearningHeatmapCard({ planId = null, collapsible = false }) {
-  const { data, live, open } = useStack()
+  const { data, live, open, edit } = useStack()
   const [collapsed, setCollapsed] = useState(false)
   const [selectedDate, setSelectedDate] = useState(null)
   const [focusedDate, setFocusedDate] = useState(null)
 
   const entries = live.filter((r) => r.kind === 'learningEntry')
-  const focusRecent = focusHistory(data.focus)
+  const planIds = new Set(live.filter(r => r.kind === 'learningPlan').map(r => r.id))
+  const focusRecent = focusHistory(data.focus).filter(s => planIds.has(s.planId))
   const reviewLogs = useMemo(() => [
     ...(data.learningReview?.recentLogs || []), ...(data.learningReview?.olderLogs || []),
   ], [data.learningReview])
@@ -163,9 +164,9 @@ export function LearningHeatmapCard({ planId = null, collapsible = false }) {
                 </button>
               ))}
               {detail?.sessions.map((s) => (
-                <span key={s.id} className="meta">
-                  专注计时：{s.label || '专注学习'}（{Math.max(1, Math.round(s.elapsedSeconds / 60))} 分钟）
-                </span>
+                <button type="button" key={s.id} className="link" onClick={() => edit({special:'focusSettle', session:s})}>
+                  {s.reviewTitle || s.label || '学习专注'}（{Math.max(1, Math.round(s.elapsedSeconds / 60))} 分钟）
+                </button>
               ))}
             </div>
           )}

@@ -112,11 +112,28 @@ try {
   if (gpu) await el('.optical-edges[data-ready]').waitFor({ state: 'attached' })
   await btn('外观').click()
   const panel = el('.appearance-panel')
-  assert.equal(await panel.locator('.scene-options button').count(), 10)
+  assert.equal(await panel.locator('.scene-options button').count(), Object.keys(scenes).length)
   for (const [key, { name, clock }] of Object.entries(scenes)) {
     await btn(name, panel).click()
     await el('html[data-scene="' + key + '"] .clock-' + clock).waitFor()
-    if (gpu) await page.waitForFunction((id) => window.painted[id]?.changed, key)
+    if (scenes[key].pet) {
+      const layer = el('.living-scene[data-scene="' + key + '"]')
+      await layer.waitFor()
+      const snapshot = () => layer.evaluate((canvas) => {
+        const sample = document.createElement('canvas')
+        sample.width = 220
+        sample.height = 140
+        sample.getContext('2d').drawImage(canvas, 0, 0, 220, 140)
+        return sample.toDataURL()
+      })
+      const first = await snapshot()
+      await page.waitForTimeout(280)
+      assert.notEqual(await snapshot(), first, key + ' must animate')
+      await btn('预览壁纸', panel).click()
+      await el('.scene-preview[open]').waitFor()
+      await page.keyboard.press('Escape')
+      await panel.waitFor()
+    } else if (gpu) await page.waitForFunction((id) => window.painted[id]?.changed, key)
     else await el('html[data-background="drift"]').waitFor({ state: 'attached' })
     if (sampled) {
       // A successful image load can still yield an empty canvas in WebKit.
@@ -139,6 +156,8 @@ try {
     }
     await fits(key)
   }
+  await btn(scenes.prism.name, panel).click()
+  await el('html[data-scene=prism]').waitFor()
   for (const [key, name] of Object.entries(faces)) {
     await btn(name, panel).click()
     await el('.clock-' + (key === 'auto' ? 'glass' : key)).waitFor()
@@ -177,7 +196,7 @@ try {
   await btn('恢复默认', panel).click()
   await btn('完成', panel).click()
   console.log(
-    'Ten themes, four clocks, persistence, pause and reduced motion passed.',
+    Object.keys(scenes).length + ' themes, four clocks, persistence, pause and reduced motion passed.',
     gpu ? 'WebGL frames verified.' : 'CSS fallback verified.',
   )
 

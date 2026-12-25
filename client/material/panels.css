@@ -255,7 +255,7 @@
 
 .shell
   main
-  .soul-page-shell:has(.model-form, .field-manager-list, .birthday-settings, .review-modal, .focus-preview) {
+  .soul-page-shell:has(.field-manager-list, .birthday-settings, .review-modal, .focus-preview) {
   max-width: 1120px;
   margin-inline: auto;
 }

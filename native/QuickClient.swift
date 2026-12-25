@@ -2,6 +2,10 @@ import Foundation
 
 // MARK: - Models
 
+enum QuickFocusMode: String, Decodable {
+    case relaxed, strict
+}
+
 struct QuickSummary: Decodable {
     struct DayInfo: Decodable {
         let date: String
@@ -22,6 +26,7 @@ struct QuickSummary: Decodable {
     struct FocusItem: Decodable {
         let id: String
         let mode: String
+        let focusMode: QuickFocusMode?
         let phase: String
         let status: String
         let label: String
@@ -219,10 +224,10 @@ final class LocalClient {
         } catch { return .failure(error) }
     }
 
-    func startQuickPomodoro() async -> Result<Void, Error> {
+    func startQuickPomodoro(focusMode: QuickFocusMode = .relaxed) async -> Result<Void, Error> {
         do {
             _ = try await request("/api/focus/start", body: [
-                "mode": "pomodoro", "focusMinutes": 25, "label": "快速专注",
+                "mode": "pomodoro", "focusMode": focusMode.rawValue, "focusMinutes": 25, "label": "快速专注",
             ])
             return .success(())
         } catch { return .failure(error) }

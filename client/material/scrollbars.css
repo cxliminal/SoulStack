@@ -1,0 +1,52 @@
+/* Keep every native scrollbar on the shared wallpaper.  Chromium/WebKit
+   paints the track from the root background when no track rule is present,
+   which leaves a solid grey strip beside the glass surfaces. */
+html,
+body,
+#root {
+  background-color: transparent;
+  scrollbar-color: color-mix(in srgb, var(--lens-ink, #112944) 34%, transparent) transparent;
+  scrollbar-width: thin;
+}
+
+@supports selector(::-webkit-scrollbar) {
+  html::-webkit-scrollbar,
+  body::-webkit-scrollbar,
+  #root::-webkit-scrollbar,
+  body *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+    background: transparent;
+  }
+
+  html::-webkit-scrollbar-track,
+  body::-webkit-scrollbar-track,
+  #root::-webkit-scrollbar-track,
+  body *::-webkit-scrollbar-track,
+  html::-webkit-scrollbar-corner,
+  body::-webkit-scrollbar-corner,
+  #root::-webkit-scrollbar-corner,
+  body *::-webkit-scrollbar-corner {
+    background: transparent !important;
+  }
+
+  html::-webkit-scrollbar-thumb,
+  body::-webkit-scrollbar-thumb,
+  #root::-webkit-scrollbar-thumb,
+  body *::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--lens-ink, #112944) 34%, transparent);
+    border: 3px solid transparent;
+    background-clip: padding-box;
+    border-radius: 999px;
+    min-height: 28px;
+    min-width: 28px;
+  }
+
+  html::-webkit-scrollbar-thumb:hover,
+  body::-webkit-scrollbar-thumb:hover,
+  #root::-webkit-scrollbar-thumb:hover,
+  body *::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in srgb, var(--lens-ink, #112944) 50%, transparent);
+    border-width: 2px;
+  }
+}

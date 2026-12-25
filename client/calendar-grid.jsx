@@ -2,7 +2,7 @@ import React, { useMemo } from 'react'
 import { DateTime } from 'luxon'
 import { Plus } from 'lucide-react'
 import { dayMeta, monthGridDates, weekDates } from '../shared/calendar.mjs'
-import { delayDays, taskStatusLabels } from '../shared/task-status.mjs'
+import { taskStatusText } from './task-status'
 import { LiquidSelection } from './liquid'
 
 const weekLabels = [...'一二三四五六日']
@@ -10,11 +10,7 @@ export const eventTime = (ev) => (ev.endTime ? ev.time + '–' + ev.endTime : ev
 export const taskPriority = { high: '高优先级', medium: '中优先级', low: '低优先级' }
 
 export function eventStatus(ev, today) {
-  if (ev.kind !== 'task') return ''
-  const days = delayDays(ev.record, today)
-  return [taskStatusLabels[ev.state], days && (ev.state === 'completed' ? '延误 ' : '') + days + ' 天']
-    .filter(Boolean)
-    .join(' ')
+  return ev.kind === 'task' ? taskStatusText(ev.record, today) : ''
 }
 
 export function eventTitle(ev, today) {

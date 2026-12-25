@@ -1,0 +1,593 @@
+.sentence-review audio:not([hidden]) {
+  width: min(100%, 260px);
+  height: 32px;
+}
+.sentence-review audio[hidden] {
+  display: none;
+}
+.sentence-review .meeting-alternative {
+  margin-top: 8px;
+}
+.sentence-review label.row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.sentence-review input[type='checkbox'] {
+  width: auto;
+}
+.meeting-options,
+.meeting-advanced-body,
+.meeting-questions,
+.meeting-chapters,
+.meeting-summary-start,
+.meeting-job,
+.meeting-marks {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.meeting-options p,
+.meeting-questions p,
+.meeting-summary-start p,
+.meeting-job p,
+.recording-workspace p.meta {
+  margin: 0;
+  line-height: 1.65;
+}
+.meeting-options .split > * {
+  min-width: 0;
+}
+.meeting-advanced summary,
+.meeting-add-line summary {
+  cursor: pointer;
+  color: var(--deep);
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.meeting-advanced-body {
+  padding: 14px 0 0;
+}
+.soul-subpage form.form .meeting-options label.meeting-toggle {
+  display: flex;
+  align-items: center;
+  flex-direction: row;
+  justify-content: start;
+  gap: 10px;
+  text-align: left;
+}
+.form .meeting-options label.meeting-toggle input[type='checkbox'] {
+  flex: none;
+  width: 17px;
+  min-height: 0;
+  height: 17px;
+  accent-color: var(--accent);
+}
+.soul-subpage .record-fields:has(> .meeting-drop) {
+  grid-auto-rows: max-content;
+  align-content: start;
+}
+.meeting-drop {
+  min-height: max-content;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  border: 1px dashed var(--accent);
+  border-radius: 18px;
+  background: var(--milk);
+  overflow: hidden;
+  padding: 10px;
+}
+.soul-subpage form.form .meeting-drop label {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  padding: 10px;
+  gap: 6px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.meeting-drop input[type='file'] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  width: 100%;
+  height: 100%;
+}
+.meeting-drop:focus-within {
+  outline: 2px solid var(--accent);
+}
+.meeting-list-tools,
+.meeting-filter-tools,
+.meeting-playback-tools,
+.meeting-assist-tabs,
+.meeting-metrics {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.meeting-list-tools .searchbox {
+  flex: 1;
+  min-width: 200px;
+}
+.meeting-list-tools select,
+.recording-workspace .meeting-filter-tools select,
+.meeting-playback-tools select,
+.meeting-questions select,
+.meeting-live-helper .speech-language {
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background-color: var(--milk);
+  font-size: 13px;
+  padding: 6px 28px 6px 13px;
+}
+.recording-workspace .meeting-filter-tools select {
+  max-width: 220px;
+}
+.meeting-match {
+  font-size: 13px;
+  color: var(--deep);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  margin: 7px 0;
+}
+.meeting-match time,
+.recording-workspace time {
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+  font-weight: 650;
+}
+.meeting-match mark,
+.recording-workspace mark {
+  background: #f5cf7196;
+  color: inherit;
+  border-radius: 3px;
+}
+.shell .recording-workspace .meeting-title-row h1 {
+  font-size: clamp(19px, 1.7vw, 26px);
+  overflow-wrap: anywhere;
+}
+.shell .page-meetings .recording-workspace .studio-actions {
+  padding: 7px 16px;
+}
+.shell .recording-workspace .studio-actions .row {
+  flex-wrap: wrap;
+}
+.shell .recording-workspace .meeting-studio-head {
+  padding: 13px 21px;
+}
+.shell .recording-workspace .meeting-studio-head > div {
+  width: 100%;
+  min-width: 0;
+}
+.shell .recording-workspace .meeting-studio-head .meta {
+  overflow-wrap: anywhere;
+}
+.shell .recording-workspace .meeting-studio-head .meeting-task-link-bar select {
+  max-width: 100%;
+}
+.shell .recording-workspace .meeting-panel {
+  gap: 11px;
+  padding: 18px 20px;
+}
+.shell .recording-workspace .meeting-col,
+.shell main .recording-workspace {
+  gap: 12px;
+}
+.recording-workspace .meeting-review-grid {
+  grid-template-columns: minmax(0, 1.32fr) minmax(315px, 1fr);
+}
+.recording-workspace .meeting-job {
+  font-size: 13px;
+  padding-top: 9px;
+  border-top: 1px solid var(--line);
+}
+.recording-workspace .meeting-job-progress {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.recording-workspace .meeting-job-progress progress {
+  height: 6px;
+  border: none;
+  flex: 1;
+  accent-color: var(--accent);
+}
+.meeting-compare {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 15px;
+  max-height: 48vh;
+  overflow: auto;
+}
+.meeting-compare > div,
+.meeting-example {
+  padding: 15px;
+  background: var(--milk);
+  border-radius: 16px;
+  overflow-wrap: anywhere;
+}
+.meeting-compare p,
+.meeting-example p {
+  font-size: 14px;
+  line-height: 1.6;
+}
+.meeting-compare small {
+  display: block;
+  color: var(--muted);
+}
+.meeting-playback-tools {
+  justify-content: space-between;
+}
+.meeting-playback-tools .link,
+.meeting-filter-tools .link {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+  font-size: 13px;
+}
+.shell .recording-workspace .meeting-pill[aria-pressed='true'],
+.recording-workspace .meeting-speaker-chip [aria-pressed='true'] {
+  background: var(--accent);
+  color: white;
+  border-radius: 15px;
+  padding: 6px 12px;
+}
+.recording-workspace .meeting-pill[aria-pressed='false'] {
+  background: var(--milk);
+  padding: 6px 12px;
+}
+.recording-workspace .meeting-panel .line {
+  flex-wrap: wrap;
+}
+.recording-workspace .audio-panel .meta {
+  overflow-wrap: anywhere;
+}
+.recording-workspace .meeting-filter-tools {
+  gap: 7px;
+}
+.recording-workspace .meeting-speaker-chip {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  flex-wrap: wrap;
+}
+.recording-workspace .meeting-speaker-list {
+  max-height: 140px;
+  overflow: auto;
+}
+.meeting-flag {
+  font-size: 11px;
+  background: color-mix(in srgb, #edab3c 22%, var(--surface));
+  color: var(--deep);
+  border-radius: 8px;
+  padding: 4px 7px;
+}
+.recording-workspace .transcript-list {
+  max-height: min(64vh, 730px);
+  overscroll-behavior: contain;
+  scroll-padding-block: 10px;
+}
+.recording-workspace .segment-row {
+  flex: none;
+  overflow-wrap: anywhere;
+}
+.shell .recording-workspace .transcript-list .segment-row.is-playing {
+  box-shadow: inset 3px 0 var(--accent);
+  background: var(--white-drop);
+}
+.recording-workspace .segment-text {
+  font-size: 15px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
+.meeting-add-line[open] summary {
+  margin-bottom: 10px;
+}
+.meeting-assist-tabs {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+  gap: 6px;
+}
+.meeting-metrics span {
+  font-size: 12px;
+  background: var(--milk);
+  border-radius: 12px;
+  padding: 5px 10px;
+}
+.meeting-chapters,
+.meeting-questions {
+  gap: 10px;
+}
+.meeting-chapters h3 {
+  margin-top: 10px;
+}
+.meeting-chapter,
+.meeting-chapter-speaker,
+.meeting-questions .meeting-ref,
+.meeting-mark button.link {
+  display: flex;
+  align-items: baseline;
+  width: 100%;
+  text-align: left;
+  gap: 12px;
+  color: inherit;
+  background: none;
+  border: 0;
+  font-size: 13px;
+  padding: 9px 6px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.meeting-chapter:hover,
+.meeting-chapter-speaker:hover,
+.meeting-ref:hover,
+.meeting-mark:hover {
+  background: var(--milk);
+  border-radius: 12px;
+}
+.meeting-chapter time,
+.meeting-ref time,
+.meeting-mark time {
+  flex: none;
+}
+.meeting-chapter strong {
+  line-height: 1.55;
+  font-size: 14px;
+}
+.meeting-chapter small {
+  display: block;
+  line-height: 1.5;
+  font-size: 13px;
+  color: var(--muted);
+  margin: 4px 0;
+}
+.meeting-chapter-speaker {
+  align-items: center;
+  padding: 4px 2px;
+}
+.meeting-chapter-speaker span {
+  min-width: 68px;
+  max-width: 44%;
+}
+.meeting-chapter-speaker small {
+  color: var(--muted);
+}
+.meeting-chapter-speaker i {
+  flex: 1;
+  height: 7px;
+  background: var(--line);
+  border-radius: 99px;
+  overflow: hidden;
+}
+.meeting-chapter-speaker b {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 99px;
+}
+.meeting-questions article {
+  padding: 14px;
+  background: var(--milk);
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+  display: flex;
+  gap: 6px;
+  flex-direction: column;
+}
+.meeting-questions article p,
+.meeting-recap {
+  font-size: 14px;
+  white-space: pre-wrap;
+  line-height: 1.65;
+}
+.meeting-questions .meeting-ref {
+  font-size: 13px;
+  border-left: 2px solid var(--accent);
+  padding: 6px 10px;
+}
+.meeting-ask-box,
+.meeting-mark-input,
+.meeting-mark {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.meeting-ask-box input,
+.meeting-mark-input input {
+  flex: 1;
+  min-width: 70px;
+}
+.meeting-ask-box button,
+.meeting-mark-input button {
+  flex: none;
+}
+.meeting-mark-list {
+  max-height: 200px;
+  overflow: auto;
+}
+.meeting-mark button.link {
+  flex: 1;
+  min-width: 0;
+}
+.meeting-live-list {
+  max-height: 46vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  line-height: 1.7;
+}
+.meeting-live-list > div {
+  display: flex;
+  align-items: baseline;
+  gap: 15px;
+  padding: 9px 4px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+  font-size: 15px;
+}
+.meeting-live-list time {
+  flex: none;
+  font-size: 13px;
+}
+.meeting-provisional {
+  color: var(--muted);
+}
+.meeting-review-grid .meeting-side > section {
+  max-height: min(78dvh, 1080px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.meeting-review-grid .meeting-side {
+  position: sticky;
+  top: 12px;
+}
+@media (max-width: 980px) {
+  .recording-workspace .meeting-review-grid,
+  .recording-workspace .live-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .meeting-review-grid .meeting-side {
+    position: static;
+  }
+  .meeting-review-grid .meeting-side > section {
+    max-height: none;
+    overflow: visible;
+  }
+  .meeting-list-tools .searchbox {
+    flex-basis: 100%;
+  }
+  .recording-workspace .meeting-panel .row,
+  .recording-workspace .segment-head,
+  .recording-workspace .segment-meta {
+    flex-wrap: wrap;
+  }
+  .shell .recording-workspace .meeting-panel {
+    padding: 14px;
+  }
+  .recording-workspace .meeting-playback-tools {
+    justify-content: flex-start;
+  }
+  .meeting-compare {
+    grid-template-columns: 1fr;
+  }
+  .meeting-mark-input {
+    flex-wrap: wrap;
+  }
+}
+.shell .recording-workspace .meeting-studio-head > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+}
+.shell .recording-workspace .meeting-studio-head .meeting-title-row,
+.shell .recording-workspace .meeting-studio-head .meta {
+  grid-column: 1;
+}
+.shell .recording-workspace .meeting-studio-head .meeting-task-link-bar {
+  grid-row: 1/3;
+  grid-column: 2;
+  justify-content: end;
+  margin-top: 0 !important;
+}
+.recording-workspace .audio-panel {
+  order: -3;
+}
+.recording-workspace .transcript-panel {
+  order: -2;
+}
+.recording-workspace .meeting-compare small {
+  font-size: 12px;
+}
+.shell .recording-workspace .meeting-job {
+  gap: 6px;
+}
+.shell .recording-workspace .meeting-speaker-chip .link {
+  font-weight: 650;
+}
+.shell .recording-workspace .meeting-panel .meeting-playback-tools .link,
+.shell .recording-workspace .meeting-mark button.link {
+  justify-content: flex-start;
+}
+.shell .recording-workspace .live-grid {
+  align-items: stretch;
+}
+.shell .recording-workspace .live-grid .meeting-live-lines {
+  min-height: min(390px, 48vh);
+}
+.shell .recording-workspace .live-grid .meeting-live-helper:only-child {
+  grid-column: 1/-1;
+}
+.shell .recording-workspace .live-grid .meeting-live-lines .meeting-live-list {
+  max-height: min(44vh, 620px);
+}
+@media (min-width: 981px) {
+  .shell .recording-workspace .audio-panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 5px 15px;
+    align-items: center;
+  }
+  .shell .recording-workspace .audio-panel > * {
+    grid-column: 1/-1;
+    min-width: 0;
+  }
+  .shell .recording-workspace .audio-panel .meeting-audio-player {
+    height: 36px;
+  }
+  .shell .recording-workspace .audio-panel .meeting-playback-tools {
+    grid-column: 1;
+  }
+  .shell .recording-workspace .audio-panel .meeting-playback-tools + .line {
+    grid-column: 2;
+  }
+  .shell .recording-workspace .audio-panel .meeting-playback-tools + .line > .meta {
+    display: none;
+  }
+  .shell .recording-workspace .meeting-add-line {
+    order: 3;
+  }
+  .shell .recording-workspace .audio-panel .outline {
+    min-height: 30px;
+    padding: 5px 12px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 980px) {
+  .shell .recording-workspace .meeting-studio-head > div {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .shell .recording-workspace .meeting-studio-head .meeting-task-link-bar {
+    max-width: 100%;
+  }
+}
+
+.meeting-lanes {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.meeting-lanes select {
+  font-size: 13px;
+  min-height: 32px;
+  width: auto;
+  max-width: 100%;
+  padding-block: 4px;
+}

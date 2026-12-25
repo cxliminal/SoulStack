@@ -9,9 +9,16 @@ import { useWallpaper } from './scenes/wallpaper'
 import { LiquidSelection } from './liquid'
 import { SoundSettings } from './sound-settings'
 import { defaultSounds, updateSounds } from './sounds.mjs'
+import { WeatherAtmosphere } from './weather'
 
 const speeds = { still: ['静止', Pause], gentle: ['轻柔', Wind], live: ['流动', Play] }
-const defaults = { scene: inMacApp ? 'lake' : 'tide', transparency: 56, blur: 14, motion: 'live', face: 'auto' }
+const defaults = {
+  scene: inMacApp ? 'lake' : 'tide',
+  transparency: 56,
+  blur: 14,
+  motion: 'live',
+  face: 'auto',
+}
 const ranges = {
   transparency: { min: 25, max: 64, label: '玻璃通透度', unit: '%' },
   blur: { min: 8, max: 40, label: '磨砂强度', unit: ' px' },
@@ -220,7 +227,16 @@ export function Appearance({ locked }) {
   const [outgoing, setOutgoing] = useState(null)
   const panel = useRef(null)
   const { scene, transparency, blur, motion, face } = settings
-  const wall = useWallpaper(scene, motion)
+  const [preview, setPreview] = useState(false)
+  const previewDialog = useRef(null)
+  const illustrated = scenes[scene].pet
+  const wall = useWallpaper(scene, motion, preview)
+  useLayoutEffect(() => {
+    if (preview && !previewDialog.current?.open) previewDialog.current?.showModal()
+  }, [preview])
+  useEffect(() => {
+    if (preview && (locked || !illustrated)) previewDialog.current?.close()
+  }, [locked, illustrated, preview])
   useKeyboardInset()
   const glass = useOptics()
   useFrostSample(scene, blur)
@@ -255,7 +271,29 @@ export function Appearance({ locked }) {
   }
   return (
     <>
-      <canvas ref={wall} className="living-scene" aria-hidden="true" />
+      <canvas
+        key={illustrated ? 'pets' : 'gl'}
+        ref={wall}
+        className="living-scene"
+        data-pet={illustrated}
+        aria-hidden="true"
+      />
+      <WeatherAtmosphere />
+      {preview && <dialog
+        className="scene-preview"
+        ref={previewDialog}
+        aria-label="壁纸预览"
+        onClick={() => previewDialog.current.close()}
+        onClose={() => {
+          setPreview(false)
+          if (!locked) panel.current?.showPopover()
+        }}
+      >
+        <button type="button" className="subtle" autoFocus>
+          <X size={16} />
+          退出预览
+        </button>
+      </dialog>}
       <canvas ref={glass} className="optical-edges" aria-hidden="true" />
       {outgoing && (
         <div
@@ -355,6 +393,18 @@ export function Appearance({ locked }) {
             <RotateCcw size={14} />
             恢复默认
           </button>
+          {illustrated && !soundPage && (
+            <button
+              type="button"
+              className="subtle pet-preview-action"
+              onClick={() => {
+                panel.current.hidePopover()
+                setPreview(true)
+              }}
+            >
+              预览壁纸
+            </button>
+          )}
           <button type="button" className="primary" popoverTarget={panelId} popoverTargetAction="hide">
             完成
           </button>

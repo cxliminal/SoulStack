@@ -2,6 +2,11 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { DateTime } from 'luxon'
 import {
   ArrowUpRight,
+  ArrowUp,
+  ArrowDown,
+  Pin,
+  PinOff,
+  Link2,
   Archive,
   ArchiveRestore,
   CalendarDays,
@@ -49,12 +54,26 @@ async function copyText(text, toast, label = '已复制到剪贴板') {
   }
 }
 
-export function buildProjectMenu(p, ctx) {
-  const { data, open, edit, act, startDraft, toast } = ctx
+export function buildProjectMenu(p, ctx, moves) {
+  const { data, open, edit, act, startDraft, toast, toggleProjectPin, savingOrder } = ctx
+  const pinned = ctx.projectOrder?.pinned.includes(p.id)
   const categories = buildCategoryTree(data.projectCategories || []).flat.filter((c) => !c.archived)
   return {
     title: '项目 · ' + p.title,
     items: [
+      {
+        label: pinned ? '取消置顶' : '置顶项目',
+        icon: pinned ? PinOff : Pin,
+        disabled: savingOrder,
+        run: () => toggleProjectPin(p.id),
+      },
+      ...(moves
+        ? [
+            { label: '上移', icon: ArrowUp, disabled: !moves.up || savingOrder, run: moves.up },
+            { label: '下移', icon: ArrowDown, disabled: !moves.down || savingOrder, run: moves.down },
+          ]
+        : []),
+      { sep: true },
       { label: '打开项目详情', icon: ArrowUpRight, run: () => open(p.id) },
       { label: '编辑项目信息', icon: Pencil, run: () => edit(p) },
       { sep: true },
@@ -126,6 +145,26 @@ export function buildProjectMenu(p, ctx) {
         label: '复制项目名称',
         icon: Copy,
         run: () => copyText(p.title, toast, '已复制项目名称'),
+      },
+      {
+        label: '复制项目链接',
+        icon: Link2,
+        run: () => copyText(new URL('#project/' + p.id, location.href).href, toast, '已复制项目链接'),
+      },
+      {
+        label: '用此项目信息新建',
+        icon: CopyPlus,
+        run: () =>
+          edit({
+            kind: 'project',
+            title: p.title.slice(0, 496).replace(/[\uD800-\uDBFF]$/, '') + '（副本）',
+            description: p.description,
+            goal: p.goal,
+            categoryId: p.categoryArchived ? null : p.categoryId,
+            startDate: p.startDate,
+            dueDate: p.dueDate,
+            autoRemind: p.autoRemind,
+          }),
       },
       { sep: true },
       {
@@ -459,7 +498,7 @@ export function ContextMenuHost({ menu, onClose }) {
 
   const spec = menu
     ? menu.type === 'project'
-      ? buildProjectMenu(menu.record, ctx)
+      ? buildProjectMenu(menu.record, ctx, menu.moves)
       : menu.type === 'task'
         ? buildTaskMenu(menu.record, ctx)
         : menu.type === 'projectCategory'

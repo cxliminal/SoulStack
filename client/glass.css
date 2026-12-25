@@ -45,7 +45,7 @@
   --edge: 18px;
 }
 html {
-  background: #b4c6f6;
+  background: transparent;
 }
 body {
   background: transparent;
@@ -564,7 +564,7 @@ body:has(.soul-subpage) .shell main,
   background: #ffffffbf;
 }
 :is(.shell, .soul-subpage)
-  :is(.editor, .inspector-block, .filters, .model-form, .soul-page-card)
+  :is(.editor, .inspector-block, .filters, .soul-page-card)
   :is(input:not([type='checkbox'], [type='radio'], [type='range']), select, textarea):not(:focus) {
   background-color: #ffffff73;
   border-color: #ffffffb5;
@@ -572,7 +572,7 @@ body:has(.soul-subpage) .shell main,
 .shell .filters .searchbox input:not([type='checkbox'], [type='radio'], [type='range']):not(:focus) {
   background: transparent;
 }
-:is(.editor, .inspector-block, .filters, .model-form, .soul-page-card) :is(input, select, textarea):focus {
+:is(.editor, .inspector-block, .filters, .soul-page-card) :is(input, select, textarea):focus {
   background-color: #ffffffcf;
 }
 select option {

@@ -19,7 +19,11 @@
   <key>NSAppTransportSecurity</key><dict>
     <key>NSAllowsLocalNetworking</key><true/>
   </dict>
+  <key>NSAudioCaptureUsageDescription</key><string>仅在你选择系统声音作为会议音源时，用于录制其他应用播放的声音和生成逐字稿。</string>
+  <key>NSCameraUsageDescription</key><string>用于语音通话拍照或预览。仅在你确认后，随下一轮或共享期间的每轮发言发送一张照片。</string>
   <key>NSMicrophoneUsageDescription</key><string>仅在您启动会议录音或实时语音时使用麦克风。</string>
+  <key>NSLocationUsageDescription</key><string>用于显示你所在城市的实时天气和预报，仅在你授权后获取大致位置。</string>
+  <key>NSLocationWhenInUseUsageDescription</key><string>用于显示你所在城市的实时天气和预报，仅在你授权后获取大致位置。</string>
   <key>NSSpeechRecognitionUsageDescription</key><string>按您的要求将会议或语音输入转为文字。</string>
   <key>NSServices</key><array><dict>
     <key>NSMenuItem</key><dict><key>default</key><string>摘录到 SoulStack 笔记</string></dict>

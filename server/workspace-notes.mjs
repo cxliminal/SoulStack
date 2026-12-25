@@ -40,7 +40,7 @@ export async function findWorkspaceNote(dirs, title) {
   return readNote(file)
 }
 
-export async function readNote(file, limit = maxBytes, { allowEmpty = false } = {}) {
+export async function readNote(file, limit = maxBytes, { allowEmpty = false, preserveBOM = false } = {}) {
   const unavailable = { notice: '无法安全读取这份笔记，请核对文件位置和内容，或附上需要解读的部分。' }
   let handle
   try {
@@ -54,7 +54,9 @@ export async function readNote(file, limit = maxBytes, { allowEmpty = false } = 
     const buffer = Buffer.alloc(info.size + 1)
     const { bytesRead } = await handle.read(buffer)
     if (bytesRead !== info.size) return unavailable
-    const text = new TextDecoder('utf-8', { fatal: true }).decode(buffer.subarray(0, bytesRead))
+    const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: preserveBOM }).decode(
+      buffer.subarray(0, bytesRead),
+    )
     if (text.includes('\0') || (!allowEmpty && !text.trim())) return unavailable
     if (containsCredential(text))
       return { notice: '这份笔记可能含有凭据，正文未发送给模型。请先移除敏感信息。' }

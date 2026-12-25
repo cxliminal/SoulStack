@@ -498,6 +498,73 @@
   border-left: 3px solid var(--purple);
 }
 
+.summary-item.information {
+  border-left: 3px solid #2563eb;
+}
+
+.meeting-action-sync-form {
+  min-width: min(560px, 78vw);
+}
+
+.meeting-action-sync-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.meeting-action-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--surface);
+  text-align: left;
+  cursor: pointer;
+}
+
+.meeting-action-choice:has(input:checked) {
+  border-color: var(--accent-line);
+  background: var(--fill);
+}
+
+.meeting-action-choice input {
+  width: auto;
+  min-height: 0;
+  margin-top: 3px;
+  accent-color: var(--accent);
+}
+
+.meeting-action-choice span {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.meeting-action-choice small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.meeting-action-sync-preview {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--pale);
+  color: var(--deep);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.meeting-action-linked {
+  color: var(--accent);
+}
+
+.meeting-note-link {
+  margin-left: 8px;
+}
+
 .summary-item.discussion {
   border-left: 3px solid #94a3b8;
 }

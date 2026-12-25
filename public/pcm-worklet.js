@@ -1,45 +1,49 @@
-// Static AudioWorkletProcessor served from /pcm-worklet.js (100% CSP default-src 'self' compliant).
-// Resamples hardware mic input (44.1kHz / 48kHz / 16kHz) into 16kHz mono Int16 PCM + RMS volume.
+// Downmix to 16 kHz in the audio thread. Average each resampling interval,
+// carrying fractional samples across render quanta (including 44.1 kHz).
+// Transfer 20 ms at a time so responsiveness is independent of display FPS.
 class SoulStackPcmProcessor extends AudioWorkletProcessor {
   constructor() {
     super()
-    this.targetRate = 16000
-    this.ratio = sampleRate / this.targetRate
-    this.carry = 0
+    this.step = sampleRate / 16000
+    this.remaining = this.step
+    this.accumulator = 0
+    this.packet = new Int16Array(320)
+    this.index = 0
+    this.energy = 0
+    this.peak = 0
   }
 
   process(inputs) {
-    const channel = inputs[0]?.[0]
-    if (!channel || channel.length === 0) return true
-
-    let sumSq = 0
-    for (let i = 0; i < channel.length; i++) {
-      const s = channel[i]
-      sumSq += s * s
-    }
-    const rms = Math.sqrt(sumSq / channel.length)
-
-    const out = []
-    let pos = this.carry
-    while (pos < channel.length) {
-      const idx = Math.floor(pos)
-      const frac = pos - idx
-      const s0 = channel[idx]
-      const s1 = idx + 1 < channel.length ? channel[idx + 1] : s0
-      const sample = Math.max(-1, Math.min(1, s0 + (s1 - s0) * frac))
-      out.push(sample < 0 ? Math.round(sample * 0x8000) : Math.round(sample * 0x7fff))
-      pos += this.ratio
-    }
-    this.carry = pos - channel.length
-
-    if (out.length > 0) {
-      const pcm = new Int16Array(out)
-      this.port.postMessage({ rms, pcm }, [pcm.buffer])
-    } else {
-      this.port.postMessage({ rms })
+    const channels = inputs[0]
+    if (!channels?.length) return true
+    for (let i = 0; i < channels[0].length; i++) {
+      let value = 0
+      for (let c = 0; c < channels.length; c++) value += channels[c][i]
+      value /= channels.length
+      let available = 1
+      while (available > 1e-8) {
+        const part = Math.min(available, this.remaining)
+        this.accumulator += value * part
+        this.remaining -= part
+        available -= part
+        if (this.remaining > 1e-8) continue
+        const s = Math.min(1, Math.max(-1, this.accumulator / this.step))
+        this.energy += s * s
+        this.peak = Math.max(this.peak, Math.abs(s))
+        this.packet[this.index++] = Math.round(s < 0 ? s * 32768 : s * 32767)
+        this.remaining = this.step
+        this.accumulator = 0
+        if (this.index === this.packet.length) {
+          const pcm = this.packet
+          this.port.postMessage({ pcm, rms: Math.sqrt(this.energy / pcm.length), peak: this.peak }, [
+            pcm.buffer,
+          ])
+          this.packet = new Int16Array(320)
+          this.index = this.energy = this.peak = 0
+        }
+      }
     }
     return true
   }
 }
-
 registerProcessor('soulstack-pcm', SoulStackPcmProcessor)

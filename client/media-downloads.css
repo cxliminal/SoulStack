@@ -703,6 +703,21 @@ html[data-tone='dark'] .md-tools svg {
   gap: 14px;
   flex-wrap: wrap;
 }
+.md-output {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.md-output .md-result {
+  flex: 1 1 260px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.md-output .outline {
+  margin-left: auto;
+  font-size: 13px;
+}
 .md-result,
 .md-version {
   padding: 11px 4px;

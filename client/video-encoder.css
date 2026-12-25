@@ -1,0 +1,424 @@
+.ve-page,
+.ve-report {
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+:is(.ve-page, .ve-report) h2 {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  font-size: 18px;
+  letter-spacing: -0.02em;
+  min-width: 0;
+}
+.ve-row,
+.ve-actions,
+.ve-status,
+.ve-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.ve-row {
+  justify-content: space-between;
+}
+.ve-row strong {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 15px;
+  font-weight: 600;
+}
+.ve-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+.ve-source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 14px;
+}
+.ve-source label,
+.ve-fields label {
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 570;
+}
+.ve-source .ve-actions {
+  margin-left: auto;
+}
+.ve-source input {
+  flex: 1 1 100%;
+}
+.ve-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 13px;
+}
+.ve-fields label {
+  display: grid;
+  gap: 7px;
+}
+.ve-form :is(input, select) {
+  font-size: 14px;
+  font-weight: 430;
+  text-overflow: ellipsis;
+  min-height: 41px;
+}
+.ve-presets {
+  padding: 4px;
+  display: flex;
+  gap: 4px;
+  background: var(--line);
+  border-radius: 18px;
+  box-shadow: inset 0 1px 2px #132d4810;
+}
+.ve-presets button {
+  flex: 1;
+  color: var(--muted);
+  min-height: 36px;
+  padding: 5px;
+  border-radius: 15px;
+  font-weight: 580;
+}
+.ve-presets button:not([aria-pressed='true']):hover {
+  background: var(--white-drop);
+}
+.ve-caption,
+.ve-job p,
+.ve-empty p,
+.ve-tools,
+.ve-submit span {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.65;
+}
+:is(.ve-page, .ve-report) .ve-caption {
+  margin-top: 8px;
+}
+.ve-form > .ve-caption {
+  margin-top: -9px;
+}
+.ve-more {
+  border-block: 1px solid var(--line);
+}
+:is(.ve-more, .ve-params) summary {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  color: var(--ink);
+  min-height: 44px;
+  padding: 10px 0;
+  font-size: 14px;
+  font-weight: 540;
+}
+:is(.ve-more, .ve-params) summary:hover {
+  color: var(--deep);
+}
+:is(.ve-more, .ve-params) summary svg {
+  transform: none;
+}
+:is(.ve-more, .ve-params)[open] summary svg:last-child,
+.ve-result button[aria-expanded='true'] > svg {
+  transform: rotate(180deg);
+}
+:is(.ve-more, .ve-params) summary span {
+  margin-left: auto;
+  max-width: 65%;
+  text-align: right;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 450;
+}
+.ve-more .ve-fields {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 4px;
+}
+.ve-more .ve-caption {
+  margin-bottom: 14px;
+}
+.ve-submit {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.ve-submit span {
+  margin-right: auto;
+}
+.ve-submit button {
+  min-height: 41px;
+}
+.ve-submit .primary {
+  padding-inline: 21px;
+}
+.ve-queue {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.ve-empty {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  text-align: center;
+  padding: 34px 14px;
+  min-height: 293px;
+}
+.ve-empty h3 {
+  font-size: 16px;
+  margin-bottom: 5px;
+}
+.ve-empty p {
+  max-width: 225px;
+}
+.ve-film {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: 82px;
+  height: 60px;
+  margin: 0 0 22px;
+  border-radius: 13px;
+  color: var(--deep);
+  background: var(--milk);
+  border: var(--rim);
+  box-shadow: var(--float);
+  transform: rotate(-5deg);
+}
+.ve-film::before,
+.ve-film::after {
+  content: '';
+  position: absolute;
+  inset: 6px 9px auto;
+  height: 4px;
+  background: repeating-linear-gradient(to right, currentColor 0 5px, transparent 5px 10px);
+  opacity: 0.33;
+  border-radius: 2px;
+}
+.ve-film::after {
+  inset: auto 9px 6px;
+}
+.ve-jobs {
+  min-width: 0;
+  overflow-y: auto;
+  max-height: max(365px, 100dvh - 400px);
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+.ve-jobs:empty {
+  display: none;
+}
+.ve-job {
+  border-top: 1px solid var(--line);
+  padding: 15px 1px 10px;
+}
+.ve-job p {
+  margin-top: 5px;
+}
+.ve-job progress {
+  display: block;
+  margin-top: 9px;
+  height: 6px;
+  width: 100%;
+  accent-color: var(--accent);
+  border: none;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.ve-job progress::-webkit-progress-bar {
+  background: var(--line);
+}
+.ve-job progress::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: 8px;
+}
+.ve-actions,
+.ve-status {
+  font-size: 13px;
+  font-weight: 550;
+}
+.ve-status {
+  color: var(--muted);
+  flex: none;
+  gap: 5px;
+}
+.ve-running,
+.ve-done {
+  color: var(--deep);
+}
+.ve-job p.ve-error,
+.ve-page .ve-error,
+.ve-report .ve-error,
+.ve-partial,
+.ve-failed {
+  color: var(--st-overdue-ink);
+}
+.ve-actions {
+  gap: 6px 16px;
+  flex-wrap: wrap;
+}
+.ve-job .ve-actions {
+  margin-top: 7px;
+}
+.ve-actions button {
+  gap: 5px;
+  color: var(--deep);
+  min-height: 30px;
+}
+.ve-actions button:hover:not(:disabled) {
+  text-decoration: underline;
+}
+.ve-actions .ve-remove {
+  padding-inline: 5px;
+  margin-left: auto;
+  color: var(--muted);
+}
+.ve-job .ve-confirm {
+  padding: 10px;
+  background: var(--fill);
+  border-radius: 12px;
+}
+.ve-confirm span {
+  flex-basis: 100%;
+}
+.ve-tools {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+  gap: 5px 14px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.ve-report :is(input, .warning) {
+  margin-block: 12px;
+}
+.ve-result {
+  border-top: 1px solid var(--line);
+  margin-top: 10px;
+}
+.ve-result > button {
+  width: 100%;
+  padding-block: 12px;
+  font-size: 13px;
+}
+.ve-result > button > span {
+  flex: none;
+}
+.ve-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+  padding-bottom: 10px;
+}
+.ve-body p:not(.warning) {
+  color: var(--muted);
+  font-size: 13px;
+}
+.ve-body table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+.ve-body :is(td, th) {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.ve-body tr th:first-child {
+  width: 96px;
+}
+.ve-body thead {
+  background: var(--fill);
+}
+.ve-body tbody th {
+  color: var(--muted);
+  font-weight: 500;
+}
+.ve-body tbody tr:last-child td {
+  font-family: ui-monospace, monospace;
+}
+.ve-body pre {
+  margin: 0;
+  background: var(--fill);
+  border-radius: 13px;
+  white-space: pre-wrap;
+  overflow: auto;
+  max-height: 310px;
+  padding: 14px;
+  font:
+    12px/1.65 ui-monospace,
+    monospace;
+  user-select: text;
+  -webkit-user-select: text;
+}
+html[data-tone='dark'] :is(.ve-page, .ve-report) :is(.ve-failed, .ve-partial, .ve-error) {
+  color: #ffbbaa;
+}
+@media (min-width: 941px) and (max-height: 850px) {
+  .ve-form {
+    gap: 13px;
+  }
+  .ve-empty {
+    min-height: 262px;
+  }
+}
+@media (max-width: 940px) {
+  .ve-empty {
+    min-height: 175px;
+    padding: 12px;
+  }
+  .ve-jobs {
+    max-height: none;
+  }
+}
+@media (max-width: 600px) {
+  .ve-submit span {
+    flex-basis: 100%;
+  }
+  .ve-submit button {
+    flex: 1;
+    padding-inline: 6px;
+  }
+  .ve-fields,
+  .ve-more .ve-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ve-source .ve-actions {
+    margin-left: 0;
+  }
+  .ve-source {
+    justify-content: space-between;
+  }
+  .ve-source label,
+  .ve-actions button,
+  .ve-presets button {
+    font-size: 13px;
+  }
+  .ve-actions {
+    gap: 4px 12px;
+  }
+  .ve-body :is(td, th) {
+    padding: 7px 4px;
+    font-size: 12px;
+  }
+  .ve-body tr th:first-child {
+    width: 65px;
+  }
+  .ve-report .ve-row:has(h2) {
+    flex-wrap: wrap;
+  }
+  .ve-result > button {
+    gap: 6px;
+  }
+}

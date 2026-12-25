@@ -7,7 +7,10 @@ import { DatePager } from './date-pager'
 
 const days = Array.from('一二三四五六日')
 export function Week({ today, selected, onSelect, scheduled }) {
-  const [expanded, setExpanded] = useState(false)
+  // The Today dashboard has enough room for the full month. Keeping it open
+  // makes the calendar useful at a glance while the control still lets users
+  // switch back to the compact week view when they need it.
+  const [expanded, setExpanded] = useState(true)
   const still = useReducedMotion()
   const date = DateTime.fromISO(selected, { zone: 'Asia/Shanghai' })
   const unit = expanded ? 'month' : 'week'

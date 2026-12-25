@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import childProcess from 'node:child_process'
 import { syncBuiltinESMExports } from 'node:module'
+import { fileURLToPath } from 'node:url'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { appUrl, notificationStatus, notify } from '../server/notify.mjs'
 
@@ -27,6 +28,23 @@ test('无唯一编号的提醒不能发送，且跳转地址仅允许本机 Soul
 const built =
   process.platform === 'darwin' &&
   existsSync(new URL('../native/build/Soul Stack.app/Contents/MacOS/Reminders', import.meta.url))
+
+test('本机提醒助手声明并携带与桌面版同名的有效图标', { skip: !built }, () => {
+  const contents = new URL('../native/build/Soul Stack.app/Contents/', import.meta.url)
+  const iconName = (url) =>
+    childProcess
+      .execFileSync(
+        '/usr/bin/plutil',
+        ['-extract', 'CFBundleIconFile', 'raw', '-o', '-', fileURLToPath(url)],
+        { encoding: 'utf8' },
+      )
+      .trim()
+  const name = iconName(new URL('Info.plist', contents))
+  assert.equal(name, iconName(new URL('../native/desktop/Info.plist', import.meta.url)))
+  const icon = readFileSync(new URL('Resources/' + name, contents))
+  assert.equal(icon.toString('ascii', 0, 4), 'icns')
+  assert.equal(icon.readUInt32BE(4), icon.length)
+})
 
 test('模拟拒绝通知权限和送达未确认，不能误报为成功', { skip: !built }, async (t) => {
   const task = { ...example, scenario: 'task' }

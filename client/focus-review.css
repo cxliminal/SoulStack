@@ -1,0 +1,120 @@
+.focus-review .focus-review-form {
+  gap: 16px;
+  min-width: 0;
+}
+.focus-review .focus-review-source {
+  gap: 9px;
+  padding: 15px 18px;
+  border-radius: 20px;
+}
+.focus-review-source .line,
+.focus-review-form .field-block .line {
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.focus-review-source .meta {
+  line-height: 1.6;
+}
+.review-origins,
+.review-origins :is(span, .review-source-link),
+.focus-review-form .review-copy label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.review-origins {
+  flex-wrap: wrap;
+}
+.review-origins :is(span, .review-source-link) {
+  min-width: 0;
+  text-align: left;
+  padding: 5px 10px;
+  background: var(--white-drop);
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  font-size: 14px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.review-source-link:disabled {
+  opacity: 1;
+}
+.focus-review-form .review-next {
+  align-items: start;
+}
+.review-origins svg,
+.review-copy svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.focus-review-form .field-block .line {
+  margin-bottom: 6px;
+}
+.focus-review-form .field-block .line label {
+  margin: 0;
+}
+.focus-review-form .review-copy {
+  padding: 13px 15px;
+  background: var(--pale);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  overflow-wrap: anywhere;
+}
+.focus-review-form .review-copy input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+  min-height: 0;
+  accent-color: var(--deep);
+  flex: none;
+}
+.review-copy .meta {
+  line-height: 1.6;
+  margin: 6px 0 0;
+}
+.focus-review-form .actions {
+  flex-wrap: wrap;
+}
+.focus-review-form .actions .warning {
+  flex: 1 0 100%;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 860px) {
+  .shell main.page-focus-settle .focus-review-form.editor > footer.actions {
+    bottom: var(--bottom);
+    margin: 0;
+    gap: 6px;
+    padding: 6px;
+    border-radius: 20px;
+    background: var(--surface);
+    -webkit-backdrop-filter: blur(22px);
+    backdrop-filter: blur(22px);
+    z-index: 4;
+  }
+}
+@media (max-height: 520px) {
+  .focus-review .focus-review-form.editor > footer.actions {
+    position: static;
+  }
+}
+@media (max-width: 540px) {
+  .focus-review-form .review-later {
+    display: none;
+  }
+  .focus-review-form .field-grid {
+    grid-template-columns: 1fr;
+  }
+  .focus-review-form .actions .primary,
+  .focus-review-form .actions .outline {
+    padding: 9px;
+    font-size: 13px;
+    flex: 1 1 auto;
+    min-height: 40px;
+  }
+  .focus-review-form .actions > .meta {
+    width: 100%;
+  }
+  .focus-review-form .focus-review-source {
+    padding: 12px;
+  }
+}

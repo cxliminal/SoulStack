@@ -100,7 +100,11 @@ function mergeBatch(result, response, batch, number, text) {
 
 export async function generateTurnProposals(model, input, selection, options) {
   const batches =
-    !input.readOnly && !input.focusId && !input.attachments?.length && input.channel !== 'voice'
+    !input.readOnly &&
+    !input.noteWrite &&
+    !input.focusId &&
+    !input.attachments?.length &&
+    input.channel !== 'voice'
       ? planProposalBatches(input.text, input.now)
       : null
   if (!batches) return model(input, selection, options)

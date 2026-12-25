@@ -1,10 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Check, CircleCheck, CircleAlert, X } from 'lucide-react'
-import { Busy, Modal, labels, useStack } from './common'
+import { Busy, Modal, go, labels, proposalTitle as title, useStack } from './common'
 import { removesExtensionData } from '../shared/modules.mjs'
 import './batch-approvals.css'
 
-const title = (p) => p.before?.title || p.changes.title
 const action = (p) =>
   p.kind === 'extension' && p.op === 'create' && p.changes?.autoInstall !== false
     ? '创建并安装行业扩展'
@@ -15,6 +14,7 @@ export function useApprovals(conversations) {
   const { pending, deciding } = useStack()
   const [checked, setChecked] = useState(new Set())
   const [report, setReport] = useState(null)
+  const [draft, setDraft] = useState(null)
   // Keep explicit IDs, never a "select future items" flag. Waiting approvals
   // already have a decision; they stay visible but cannot be decided again.
   const visible = new Set(conversations.map((turn) => turn.id))
@@ -30,7 +30,7 @@ export function useApprovals(conversations) {
     setChecked(next)
     setReport(null)
   }
-  return { ids, available, selected, toggle, report, setReport, locked: !!deciding }
+  return { ids, available, selected, toggle, report, setReport, draft, setDraft, locked: !!deciding }
 }
 
 function Checkbox({ group, selection, name, children }) {
@@ -72,7 +72,47 @@ export function TurnSelection({ items, selection }) {
         全选本轮
       </Checkbox>
       <small>{group.length} 项</small>
+      {group.every((p) => p.guards?.noteSource?.directory) && (
+        <button
+          type="button"
+          disabled={selection.locked}
+          className="outline"
+          onClick={() => selection.setDraft({ decision: 'approve', items: group, wholeDirectory: true })}
+        >
+          全部导入
+        </button>
+      )}
     </div>
+  )
+}
+
+// Delay mounting offscreen cards only. Selection and approval always use the
+// entire immutable set of IDs, even if the user never scrolls down.
+export function DirectoryRows({ items, focusId, children }) {
+  const marker = useRef(null)
+  const [size, setSize] = useState(24)
+  const end =
+    items.length <= size ||
+    typeof IntersectionObserver === 'undefined' ||
+    !items.some((p) => p.guards?.noteSource?.directory)
+      ? items.length
+      : Math.max(size, focusId ? 1 + items.findIndex((p) => p.id === focusId) : 0)
+  useEffect(() => {
+    if (!marker.current) return
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) setSize(end + 24)
+      },
+      { rootMargin: '800px' },
+    )
+    observer.observe(marker.current)
+    return () => observer.disconnect()
+  }, [end, items.length])
+  return (
+    <>
+      {items.slice(0, end).map(children)}
+      {end < items.length && <div ref={marker} aria-hidden="true" style={{ height: 1 }} />}
+    </>
   )
 }
 
@@ -154,18 +194,22 @@ function Review({ draft, selection, targetChanged, Changes, close }) {
   const { data, lookup, decideBatch } = useStack()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [processed, setProcessed] = useState(0)
   const { items, decision } = draft
   const approve = decision === 'approve'
   const { skip, notes, affected } = preview(items, data, decision, lookup, targetChanged)
-  const changed = items.some((p) => !selection.ids.has(p.id))
+  const availableIds = draft.wholeDirectory ? new Set(selection.available.map((p) => p.id)) : selection.ids
+  const changed = items.some((p) => !availableIds.has(p.id))
   const count = items.length - skip.size
   async function confirm() {
     if (busy || changed || !count) return
     setBusy(true)
+    setProcessed(0)
     try {
       const result = await decideBatch(
         items.filter((p) => !skip.has(p.id)).map((p) => p.id),
         decision,
+        setProcessed,
       )
       for (const [id, error] of skip) result.results.push({ id, status: 'pending', skipped: true, error })
       selection.toggle(items, false)
@@ -187,33 +231,35 @@ function Review({ draft, selection, targetChanged, Changes, close }) {
         {skip.size > 0 && '，跳过 ' + skip.size + ' 项'}。
       </p>
       <div className="batch-entries">
-        {items.map((p) => (
-          <div key={p.id} className="batch-entry">
-            <span className="action-name">{action(p)}</span>
-            <div>
-              <strong>{title(p)}</strong>
-              {p.kind === 'relation' && (
-                <small>
-                  {p.before?.fromName || p.guards.people?.find((e) => e.key === 'fromId')?.title || '我'} 与{' '}
-                  {p.before?.toName || p.guards.people?.find((e) => e.key === 'toId')?.title}
-                </small>
-              )}
-              {p.changes.remindAt && <small>提醒 {p.changes.remindAt.replace('T', ' ')}</small>}
-              {p.before && p.changes.title && <small>更名为「{p.changes.title}」</small>}
-              {p.changes.repeatScope === 'series' && <small>影响本次及后续待办</small>}
-              <details>
-                <summary>查看原话与改动</summary>
-                <p>{p.evidence}</p>
-                <Changes p={p} />
-              </details>
-              {skip.has(p.id) ? (
-                <span className="batch-skip">跳过 · {skip.get(p.id)}</span>
-              ) : (
-                notes.has(p.id) && <small>{notes.get(p.id)}</small>
-              )}
+        <DirectoryRows items={items}>
+          {(p) => (
+            <div key={p.id} className="batch-entry">
+              <span className="action-name">{action(p)}</span>
+              <div>
+                <strong>{title(p)}</strong>
+                {p.kind === 'relation' && (
+                  <small>
+                    {p.before?.fromName || p.guards.people?.find((e) => e.key === 'fromId')?.title || '我'} 与{' '}
+                    {p.before?.toName || p.guards.people?.find((e) => e.key === 'toId')?.title}
+                  </small>
+                )}
+                {p.changes.remindAt && <small>提醒 {p.changes.remindAt.replace('T', ' ')}</small>}
+                {p.before && p.changes.title && <small>更名为「{p.changes.title}」</small>}
+                {p.changes.repeatScope === 'series' && <small>影响本次及后续待办</small>}
+                <details open={p.kind === 'note' && approve}>
+                  <summary>查看原话与改动</summary>
+                  <p>{p.evidence}</p>
+                  <Changes p={p} showPath={false} />
+                </details>
+                {skip.has(p.id) ? (
+                  <span className="batch-skip">跳过 · {skip.get(p.id)}</span>
+                ) : (
+                  notes.has(p.id) && <small>{notes.get(p.id)}</small>
+                )}
+              </div>
             </div>
-          </div>
-        ))}
+          )}
+        </DirectoryRows>
         {affected.length > 0 && (
           <p className="batch-impact">
             {approve ? '以下已获批的关联项也将执行' : '以下关联项将因依赖被拒绝而无法执行'}（{affected.length}{' '}
@@ -243,7 +289,7 @@ function Review({ draft, selection, targetChanged, Changes, close }) {
           {busy ? (
             <>
               <Busy />
-              处理中
+              {processed ? '已处理 ' + processed + ' / ' + count : '处理中'}
             </>
           ) : approve ? (
             '确认批准'
@@ -270,7 +316,11 @@ function Result({ report, clear }) {
     .join(' · ')
   const problems = results.filter((r) => r.skipped || r.status === 'failed')
   const Icon = problems.length ? CircleAlert : CircleCheck
-  const details = [...problems, ...affected]
+  const proposals = new Map(data.proposals.map((p) => [p.id, p]))
+  const notes = results.filter(
+    (r) => !r.skipped && r.status === 'executed' && proposals.get(r.id)?.kind === 'note',
+  )
+  const details = [...problems, ...affected, ...notes]
   return (
     <div className="batch-result">
       <div className="batch-status">
@@ -291,11 +341,16 @@ function Result({ report, clear }) {
       {expanded && (
         <div className="batch-errors">
           {details.map((item) => {
-            const p = data.proposals.find((p) => p.id === item.id)
+            const p = proposals.get(item.id)
             return (
               <p key={item.id}>
                 {p ? action(p) + '「' + title(p) + '」' : '提案'} ·{' '}
                 {item.error || p?.error || labels[item.status] || '请重新核对'}
+                {p?.kind === 'note' && p.receipt?.targetId && (
+                  <button className="link" onClick={() => go('notes/' + p.receipt.targetId)}>
+                    打开笔记
+                  </button>
+                )}
               </p>
             )
           })}
@@ -306,8 +361,7 @@ function Result({ report, clear }) {
 }
 
 export function ApprovalBar({ selection, only, targetChanged, Changes }) {
-  const [draft, setDraft] = useState(null)
-  const { ids, available, selected, toggle, locked, report, setReport } = selection
+  const { draft, setDraft, ids, available, selected, toggle, locked, report, setReport } = selection
   const start = (decision) => setDraft({ decision, items: selected })
   return (
     <>

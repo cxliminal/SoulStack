@@ -81,8 +81,12 @@ test('日记预览不生成记录，按上海日期列活动，写入快照并�
   await pool.query(
     "INSERT INTO meetings(title,\"startedAt\") VALUES('跨午夜演示','2026-10-01T16:05:00Z'),('前一天','2026-10-01T15:55:00Z')",
   )
+  const { rows: [focus] } = await pool.query(
+    "INSERT INTO focus_sessions(mode,status,\"elapsedSeconds\",\"endedAt\") VALUES('stopwatch','completed',120,'2026-10-01T17:05:00Z') RETURNING id",
+  )
   await pool.query(
-    "INSERT INTO focus_sessions(mode,status,\"elapsedSeconds\",\"endedAt\") VALUES('stopwatch','completed',120,'2026-10-01T17:05:00Z')",
+    `INSERT INTO focus_reviews("sessionId", title, reflection) VALUES ($1, '整理演示', '私人复盘')`,
+    [focus.id],
   )
   const start = await diaryEntries(pool, date)
   assert.equal(start.entries.length, 2)
@@ -97,8 +101,8 @@ test('日记预览不生成记录，按上海日期列活动，写入快照并�
   const { note } = await tx(pool, (db) => writeReview(db, review))
   assert.equal(note.dailyDate, date)
   assert.match(note.markdown, /00:05 · 会议/)
-  assert.match(note.markdown, /2.0 分钟/)
-  assert.doesNotMatch(note.markdown, /前一天/)
+  assert.ok(note.markdown.includes('[整理演示 · 2.0 分钟](#focus-settle/' + focus.id + ')'))
+  assert.doesNotMatch(note.markdown, /前一天|私人复盘/)
   await assert.rejects(
     tx(pool, (db) => writeReview(db, review)),
     /日记已变化/,

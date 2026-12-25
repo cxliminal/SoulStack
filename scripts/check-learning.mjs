@@ -121,6 +121,7 @@ try {
   // 4. Launch Pomodoro timer & verify fullscreen FocusOverlay blocks ALL pages until manual Stop/Cancel
   await btn('开启专注').click()
   const focusDialog = page.locator('main.page-focus')
+  await btn('严格', focusDialog).click()
   await btn('开始专注', focusDialog).click()
   await focusDialog.waitFor({ state: 'detached' })
 
@@ -142,29 +143,40 @@ try {
 
   await btn('暂停', focusOverlay).click()
   await focusOverlay.getByText(/已暂停/).waitFor()
+  // Seed real elapsed time in this isolated session so the plan can count it.
+  await pool.query(
+    `UPDATE focus_sessions SET "elapsedSeconds"=120,"phaseElapsedSeconds"=120 WHERE status='paused'`,
+  )
   await btn('继续', focusOverlay).click()
   await btn('结束并结算', focusOverlay).click()
 
   // Settlement modal appears and fullscreen lock is lifted
   const settleDialog = page.locator('main.page-focus-settle')
-  await settleDialog.getByText(/系统不会自动将关联待办标为已完成/).waitFor()
+  await settleDialog.locator('.focus-review-source').filter({ hasText: plan.title }).waitFor()
   const settlementURL = page.url()
   assert.match(settlementURL, /#focus-settle\/[0-9a-f-]{36}$/)
   await page.reload()
-  await settleDialog.getByText(/系统不会自动将关联待办标为已完成/).waitFor()
-  await btn('保存为学习记录', settleDialog).click()
+  await settleDialog.locator('.focus-review-source').filter({ hasText: plan.title }).waitFor()
+  await settleDialog.locator('[name="evidenceText"]').fill('完成第二组所有权练习')
+  await settleDialog.getByRole('checkbox', { name: /另存一份学习记录/ }).check()
+  await btn('保存为专注记录', settleDialog).click()
   await settleDialog.waitFor({ state: 'detached' })
   assert.equal(await focusOverlay.count(), 0)
+  const settled = (await state()).focus.recent.find((s) => settlementURL.endsWith(s.id))
+  assert.ok(settled.reviewTitle && settled.loggedEntryId)
+  assert.equal(settled.planId, plan.id)
 
   await page.goto(settlementURL)
-  await settleDialog.getByText('这次专注已登记学习记录。',{exact:true}).waitFor()
-  assert.equal(await btn('保存为学习记录',settleDialog).count(),0)
+  await btn('保存修改', settleDialog).waitFor()
+  assert.equal(await settleDialog.locator('[name="evidenceText"]').inputValue(), '完成第二组所有权练习')
+  assert.equal(await btn('保存为专注记录', settleDialog).count(), 0)
   await page.goto(url+'/#focus-settle/00000000-0000-0000-0000-000000000000')
   await settleDialog.getByText('找不到这次已结束的专注。',{exact:true}).waitFor()
-  assert.equal(await btn('保存为学习记录',settleDialog).count(),0)
+  assert.equal(await btn('保存为专注记录', settleDialog).count(), 0)
   // Also test manual cancel flow (取消专注 -> 确认取消 unlocks cleanly)
   await page.goto(url + '/#learning/' + plan.id)
   await btn('开启专注').click()
+  await btn('严格', page.locator('main.page-focus')).click()
   await btn('开始专注', page.locator('main.page-focus')).click()
   await focusOverlay.waitFor()
   await btn('取消专注', focusOverlay).click()

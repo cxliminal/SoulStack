@@ -321,7 +321,7 @@ html[data-scene='orbit'] .clock-orbit {
   font-weight: 370;
 }
 html[data-scene='coast'] .shell .day-clock,
-html:is([data-scene='ink'], [data-scene='lake']) .shell .wordmark {
+html:is([data-scene='ink'], [data-scene='lake'], [data-scene='lamb'], [data-scene='puppy']) .shell .wordmark {
   background: linear-gradient(138deg, #fff9, #fff4), rgb(var(--opal) / 0.34);
   -webkit-backdrop-filter: var(--glass);
   backdrop-filter: var(--glass);
@@ -329,7 +329,7 @@ html:is([data-scene='ink'], [data-scene='lake']) .shell .wordmark {
   border: 1px solid #ffffff80;
   border-radius: var(--pane);
 }
-html:is([data-scene='ink'], [data-scene='lake']) .shell .wordmark {
+html:is([data-scene='ink'], [data-scene='lake'], [data-scene='lamb'], [data-scene='puppy']) .shell .wordmark {
   padding: 4px 15px 4px 6px;
   border-radius: 22px;
 }

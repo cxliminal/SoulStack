@@ -6,6 +6,10 @@ import { parseNote, wikiParts, localLink } from '../shared/note-document.mjs'
 import { resolveLink } from '../shared/note-links.mjs'
 import { isEmbeddable, parseTable, paragraphMove, webURL } from './note-writing-data.mjs'
 
+import { TableRow } from './note-live-table.mjs'
+import { createLiveBlocks } from './note-live-blocks.mjs'
+import { frontmatterEnd } from './note-formatting.mjs'
+
 export const refreshPreview = StateEffect.define()
 export const targetLine = StateEffect.define()
 export const jumpHighlight = StateField.define({
@@ -101,37 +105,6 @@ class TaskMarker extends WidgetType {
           changes: { from: pos, to: pos + 1, insert: task.checked ? ' ' : 'x' },
           userEvent: 'input',
         })
-    }
-    return el
-  }
-}
-
-class TableRow extends WidgetType {
-  constructor(table, row, from, to, panel) {
-    super()
-    Object.assign(this, { table, row, from, to, panel })
-  }
-  eq(item) {
-    return (
-      this.from === item.from && this.to === item.to && this.table === item.table && this.row === item.row
-    )
-  }
-  toDOM(view) {
-    const { table, row, from, to } = this
-    const el = document.createElement('span')
-    el.className = 'nt-live-row' + (row === 0 ? ' nt-live-hd' : '')
-    for (const [column, cell] of table.rows[row].entries()) {
-      const b = button(
-        '编辑表格 ' + (row === 0 ? '表头' : '第 ' + row + ' 行') + ' 第 ' + (column + 1) + ' 列',
-        cell || '\u00a0',
-        () => {
-          this.panel({ kind: 'table', doc: view.state.doc, from, to, ...table, row, column })
-        },
-      )
-      b.title = cell ? cell + ' · 点击编辑表格' : '点击编辑表格'
-      const alignment = table.rules[column] || ''
-      if (alignment.endsWith(':')) b.style.textAlign = alignment.startsWith(':') ? 'center' : 'right'
-      el.append(b)
     }
     return el
   }
@@ -233,6 +206,18 @@ function decorate(view, get, drag, panel) {
   const seen = new Set(),
     protectedRanges = []
   const skip = (from, to) => protectedRanges.push({ from, to })
+  // Typing or selecting the visible text should not expand its delimiters.
+  // Arrowing into the actual marker still allows editing a link destination.
+  function conceal(from, start, end, to) {
+    if (start >= end) return
+    const inMarker = (pos) => (from < pos && pos < start) || (end < pos && pos < to)
+    if (view.hasFocus && selection.ranges.some((r) => inMarker(r.anchor) || inMarker(r.head))) return
+    replace(from, start)
+    replace(end, to)
+  }
+  const metadataEnd = frontmatterEnd(doc)
+  if (metadataEnd) skip(0, metadataEnd)
+  const block = createLiveBlocks({ view, line, replace, skip, frontmatterEnd: metadataEnd })
   const blocks = new Set()
   for (const visible of view.visibleRanges) {
     tree.iterate({
@@ -244,16 +229,8 @@ function decorate(view, get, drag, panel) {
         const key = name + from
         if (seen.has(key)) return false
         seen.add(key)
-        if (name === 'FencedCode' || name === 'CodeBlock' || name === 'HTMLBlock') {
-          skip(from, to)
-          for (
-            let i = doc.lineAt(Math.max(from, visible.from)).number;
-            i <= doc.lineAt(Math.min(to, visible.to)).number;
-            i++
-          )
-            line(doc.line(i).from, 'pre')
-          return false
-        }
+        const handled = block(node, visible)
+        if (handled !== undefined) return handled ? undefined : false
         if (name === 'Table') {
           skip(from, to)
           if (to - from > 64000 || active(from, to)) return false
@@ -265,18 +242,12 @@ function decorate(view, get, drag, panel) {
           const start = doc.lineAt(from).number
           table.rows.forEach((cells, row) => {
             const at = doc.line(start + row + (row ? 1 : 0))
-            replace(at.from, at.to, new TableRow(table, row, from, to, panel))
+            replace(at.from, at.to, new TableRow(table, row, from, to, panel, info.onCellFormats))
           })
           const rule = doc.line(start + 1)
           line(rule.from, 'table-rule')
           replace(rule.from, rule.to)
           return false
-        }
-        if (name.startsWith('ATXHeading')) line(from, 'heading nt-live-h' + name.at(-1))
-        if (name === 'HeaderMark') {
-          const row = doc.lineAt(from)
-          if (!view.hasFocus || !selection.ranges.some((r) => r.from <= to && r.to >= from))
-            replace(from, Math.min(row.to, to + 1))
         }
         if (name === 'TaskMarker') {
           const row = doc.lineAt(from)
@@ -290,10 +261,7 @@ function decorate(view, get, drag, panel) {
           if (checked) mark(to, row.to, 'done')
           return false
         }
-        if (name === 'QuoteMark') {
-          line(from, 'quote')
-          if (!view.hasFocus || selection.main.head !== from) replace(from, to)
-        }
+        if (name === 'Escape' || name === 'HTMLTag' || name === 'URL') skip(from, to)
         const type = {
           StrongEmphasis: 'bold',
           Emphasis: 'italic',
@@ -303,13 +271,8 @@ function decorate(view, get, drag, panel) {
         if (type) {
           mark(from, to, type)
           if (name === 'InlineCode') skip(from, to)
-          if (!active(from, to)) {
-            const { firstChild, lastChild } = node.node
-            if (firstChild && lastChild && firstChild !== lastChild) {
-              replace(firstChild.from, firstChild.to)
-              replace(lastChild.from, lastChild.to)
-            }
-          }
+          const { firstChild, lastChild } = node.node
+          if (firstChild && lastChild) conceal(from, firstChild.to, lastChild.from, to)
         }
         if (name === 'Image' || name === 'Link') {
           const row = doc.lineAt(from)
@@ -327,8 +290,11 @@ function decorate(view, get, drag, panel) {
           }
           const raw = state.sliceDoc(left, right)
           const wiki = /^!?\[\[/.test(raw) && raw.endsWith(']]')
-          const normal = wiki ? null : raw.match(/^!?\[([^\]]*)\]\((<[^>]+>|[^\s)]+)\)$/)
+          const normal = wiki
+            ? null
+            : raw.match(/^!?\[([^\]]*)\]\((<[^>]+>|[^\s)]+)(?:[ \t]+["'][^"']*["'])?\)$/)
           if (!wiki && !normal) return
+          skip(left, right)
           const href = normal?.[2].replace(/^<|>$/g, '')
           const link = wiki
             ? { ...wikiParts(raw), syntax: 'wiki' }
@@ -384,28 +350,21 @@ function decorate(view, get, drag, panel) {
           if (
             !local &&
             !webURL(href) &&
-            !/^#(?:task|project|meetings|chat|notes|learning|people)\//.test(href)
+            !/^#(?:focus-settle|task|project|meetings|chat|notes|learning|people)\//.test(href)
           )
             return false
           mark(left, right, 'link', {
             'data-note-link': String(left),
+            'data-note-end': String(right),
+            ...(href ? { 'data-note-href': href } : {}),
             title:
               (item?.path || link.target || href || '本篇') +
               (item?.snippet ? '\n' + item.snippet : '') +
               '\n⌘ 或 Ctrl 点击打开',
           })
-          if (!active(left, right)) {
-            const a = wiki
-              ? link.alias
-                ? raw.indexOf('|') + 1
-                : raw.indexOf('[[') + 2
-              : raw.indexOf('[') + 1
-            const b = wiki ? raw.length - 2 : raw.indexOf(']')
-            if (a < b) {
-              replace(left, left + a)
-              replace(left + b, right)
-            }
-          }
+          const a = wiki ? (link.alias ? raw.indexOf('|') + 1 : raw.indexOf('[[') + 2) : raw.indexOf('[') + 1
+          const b = wiki ? raw.length - 2 : raw.indexOf(']')
+          conceal(left, left + a, left + b, right)
           return false
         }
       },
@@ -417,16 +376,27 @@ function decorate(view, get, drag, panel) {
       blocks.add(n)
       const row = doc.line(n)
       ranges.push(Decoration.widget({ widget: new QuickAdd(n, drag), side: -1 }).range(row.from))
+      if (row.text.includes('#')) {
+        for (const match of row.text.matchAll(/(?:^|[\s，。、【（(>])#([\p{L}\p{M}\p{N}_/-]{1,120})/gu)) {
+          const tag = match[1]
+          const to = row.from + match.index + match[0].length
+          const from = to - tag.length - 1
+          if (!/[^\p{N}]/u.test(tag) || protectedRanges.some((r) => r.from < to && r.to > from)) continue
+          mark(
+            from,
+            to,
+            'tag',
+            info.onTag ? { 'data-note-tag': tag, title: '⌘ 或 Ctrl 点击查看同标签笔记' } : undefined,
+          )
+        }
+      }
       if (!row.text.includes('==')) continue
       for (const match of row.text.matchAll(/==([^=\n]+)==/g)) {
         const a = row.from + match.index,
           b = a + match[0].length
         if (protectedRanges.some((r) => r.from < b && r.to > a)) continue
         mark(a, b, 'highlight')
-        if (!active(a, b)) {
-          replace(a, a + 2)
-          replace(b - 2, b)
-        }
+        conceal(a, a + 2, b - 2, b)
       }
     }
   }

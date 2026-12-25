@@ -27,7 +27,7 @@ test('taskVisualState covers all 5 canonical visual states and precedence', () =
   assert.equal(taskVisualState({ status: 'completed', dueDate: '2026-05-01' }, TODAY), 'completed')
   assert.equal(taskVisualState({ status: 'cancelled', dueDate: '2026-05-01' }, TODAY), 'cancelled')
 
-  // Only a past deadline overrides the manual progress.
+  // A missed deadline still applies after rescheduling the plan.
   assert.equal(
     taskVisualState({ status: 'active', planDate: TODAY, dueDate: '2026-05-09' }, TODAY),
     'delayed',
@@ -37,7 +37,7 @@ test('taskVisualState covers all 5 canonical visual states and precedence', () =
     { planDate: TODAY },
     { dueDate: TODAY },
     { remindAt: `${TODAY}T15:00` },
-    { planDate: '2026-05-01' },
+    { remindAt: '2026-05-01T15:00' },
     { planDate: '2026-05-15' },
     {},
   ]) {
@@ -52,6 +52,22 @@ test('taskVisualState covers all 5 canonical visual states and precedence', () =
   // Meta helper resolves full palette object
   assert.equal(taskStateMeta({ status: 'active', dueDate: '2026-05-01' }, TODAY).label, '已延误')
   assert.equal(taskStateMeta({ status: 'completed' }, TODAY).label, '已完成')
+})
+
+test('计划或截止任一跨日即延误，按较早日期计算，保留实际进度', () => {
+  const plan = { status: 'active', planDate: '2026-05-09', inProgress: true }
+  assert.equal(taskStatus(plan, plan.planDate), 'inProgress')
+  assert.equal(taskStatus(plan, TODAY), 'delayed')
+  assert.equal(taskStatus(plan), 'inProgress')
+  assert.equal(delayDays(plan, TODAY), 1)
+  for (const dueDate of ['2026-05-09', TODAY, '2026-05-15']) {
+    assert.equal(taskStatus({ ...plan, dueDate }, TODAY), 'delayed')
+    assert.equal(delayDays({ ...plan, dueDate }, TODAY), 1)
+  }
+  assert.equal(delayDays({ ...plan, dueDate: '2026-05-06' }, TODAY), 4)
+  assert.equal(taskStatus({ ...plan, planDate: null }, TODAY), 'inProgress')
+  assert.equal(taskStatus({ ...plan, status: 'completed' }, TODAY), 'completed')
+  assert.equal(delayDays({ ...plan, status: 'cancelled' }, TODAY), 0)
 })
 
 test('按北京时间跨日计算延误，完成后以当时记录为准，取消不累计延误', () => {

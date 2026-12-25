@@ -74,6 +74,7 @@ ALTER TABLE conversations ADD COLUMN IF NOT EXISTS "focusId" uuid;
 ALTER TABLE conversations ADD COLUMN IF NOT EXISTS selection jsonb;
 ALTER TABLE conversations ADD COLUMN IF NOT EXISTS "proposalIssues" jsonb NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE conversations ADD COLUMN IF NOT EXISTS "proposalBatchCount" integer NOT NULL DEFAULT 1;
+ALTER TABLE conversations ADD COLUMN IF NOT EXISTS "noteBatch" jsonb;
 
 -- Multi-turn chat threads bind each topic to its own CLI session/conversation ID.
 CREATE TABLE IF NOT EXISTS chat_threads (
@@ -114,7 +115,30 @@ CREATE INDEX IF NOT EXISTS chat_threads_by_project ON chat_threads ("projectId")
 CREATE INDEX IF NOT EXISTS chat_threads_by_section ON chat_threads ("sectionId") WHERE "sectionId" IS NOT NULL;
 
 ALTER TABLE conversations ADD COLUMN IF NOT EXISTS "agentMode" text NOT NULL DEFAULT 'readonly'
-  CHECK ("agentMode" IN ('readonly','work'));
+  CHECK ("agentMode" IN ('readonly','work','native'));
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='conversations'::regclass AND
+      conname='conversations_agentMode_check' AND pg_get_constraintdef(oid) NOT LIKE '%native%') THEN
+    ALTER TABLE conversations DROP CONSTRAINT "conversations_agentMode_check";
+    ALTER TABLE conversations ADD CONSTRAINT "conversations_agentMode_check"
+      CHECK ("agentMode" IN ('readonly','work','native'));
+  END IF;
+END $$;
+-- The global state only needs message text and short metadata. Keep native
+-- session bindings, rich activity and binary results out of /state, and
+-- separate from the constrained sessions used for proposals and voice.
+ALTER TABLE conversations ADD COLUMN IF NOT EXISTS "nativeInfo" jsonb;
+CREATE TABLE IF NOT EXISTS native_chat (
+  "conversationId" uuid PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE,
+  "sessionId" text, "remoteTurn" text, cwd text NOT NULL,
+  content jsonb NOT NULL DEFAULT '{}'
+);
+CREATE TABLE IF NOT EXISTS native_chat_assets (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  "conversationId" uuid NOT NULL REFERENCES native_chat("conversationId") ON DELETE CASCADE,
+  mime text NOT NULL, content bytea NOT NULL
+);
+CREATE INDEX IF NOT EXISTS native_assets_by_turn ON native_chat_assets ("conversationId");
 ALTER TABLE conversations ADD COLUMN IF NOT EXISTS "agentEpoch" uuid;
 ALTER TABLE conversations ADD COLUMN IF NOT EXISTS "agentSteps" jsonb NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE conversations ADD COLUMN IF NOT EXISTS "threadId" uuid REFERENCES chat_threads(id) ON DELETE SET NULL;
@@ -539,6 +563,39 @@ CREATE TABLE IF NOT EXISTS focus_sessions (
   version integer NOT NULL DEFAULT 1,
   "createdAt" timestamptz NOT NULL DEFAULT now(),
   "updatedAt" timestamptz NOT NULL DEFAULT now()
+);
+-- Upgrades and restored backups retain the original lock for sessions that
+-- already existed. Only new sessions default to the floating timer.
+ALTER TABLE focus_sessions ADD COLUMN IF NOT EXISTS "focusMode" text NOT NULL DEFAULT 'strict'
+  CHECK ("focusMode" IN ('relaxed','strict'));
+ALTER TABLE focus_sessions ALTER COLUMN "focusMode" SET DEFAULT 'relaxed';
+-- Snapshot project ownership at launch. Backfill only when adding the column,
+-- so moving a task later does not move its old sessions on the next startup.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='focus_sessions'::regclass
+    AND attname='projectId' AND NOT attisdropped) THEN
+    ALTER TABLE focus_sessions ADD COLUMN "projectId" uuid REFERENCES projects(id) ON DELETE SET NULL;
+    UPDATE focus_sessions f SET "projectId"=t."projectId" FROM tasks t
+      WHERE t.id=f."taskId" AND t."projectId" IS NOT NULL;
+  END IF;
+END $$;
+CREATE TABLE IF NOT EXISTS focus_reviews (
+  "sessionId" uuid PRIMARY KEY REFERENCES focus_sessions(id) ON DELETE CASCADE,
+  title text NOT NULL CHECK (length(btrim(title)) BETWEEN 1 AND 500),
+  "evidenceText" text NOT NULL DEFAULT '',
+  "evidenceUrl" text NOT NULL DEFAULT '',
+  reflection text NOT NULL DEFAULT '',
+  "nextStep" text NOT NULL DEFAULT '',
+  version integer NOT NULL DEFAULT 1,
+  "createdAt" timestamptz NOT NULL DEFAULT now(),
+  "updatedAt" timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS focus_review_uploads (
+  "sessionId" uuid NOT NULL REFERENCES focus_reviews("sessionId") ON DELETE CASCADE,
+  "attachmentId" uuid NOT NULL REFERENCES attachments(id),
+  "linkedAt" timestamptz NOT NULL DEFAULT now(),
+  ordinal integer NOT NULL,
+  PRIMARY KEY ("sessionId","attachmentId")
 );
 CREATE INDEX IF NOT EXISTS focus_sessions_active ON focus_sessions(status) WHERE status IN ('running','paused','awaiting_next');
 CREATE INDEX IF NOT EXISTS focus_sessions_recent ON focus_sessions("createdAt" DESC);
@@ -995,9 +1052,38 @@ CREATE TABLE IF NOT EXISTS voice_config (
 );
 INSERT INTO voice_config (singleton) VALUES (true) ON CONFLICT (singleton) DO NOTHING;
 
+-- Machine drafts live with the recording. Keep the edited transcript, its
+-- source audio and markings distinct so that reprocessing is reversible.
+ALTER TABLE meetings ADD COLUMN IF NOT EXISTS venue text NOT NULL DEFAULT '';
+ALTER TABLE meetings ADD COLUMN IF NOT EXISTS markers jsonb NOT NULL DEFAULT '[]';
+ALTER TABLE meetings ADD COLUMN IF NOT EXISTS "speechOptions" jsonb NOT NULL DEFAULT '{}';
+ALTER TABLE meeting_segments ADD COLUMN IF NOT EXISTS "audioId" uuid REFERENCES meeting_audios(id) ON DELETE SET NULL;
+ALTER TABLE meeting_segments ADD COLUMN IF NOT EXISTS "alternativeText" text NOT NULL DEFAULT '';
+ALTER TABLE meeting_segments ADD COLUMN IF NOT EXISTS "inputChannel" text CHECK ("inputChannel" IN ('mic','system'));
+ALTER TABLE meeting_audios ADD COLUMN IF NOT EXISTS "separateInputs" boolean NOT NULL DEFAULT false;
+ALTER TABLE meeting_segments ADD COLUMN IF NOT EXISTS "reviewReason" text NOT NULL DEFAULT '';
+ALTER TABLE meeting_audios ADD COLUMN IF NOT EXISTS transcription jsonb;
+ALTER TABLE meeting_audios ADD COLUMN IF NOT EXISTS "removedSpans" jsonb NOT NULL DEFAULT '[]';
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='meetings'::regclass AND conname='meetings_spoken_language') THEN
+    ALTER TABLE meetings DROP CONSTRAINT IF EXISTS meetings_language_check;
+    ALTER TABLE meetings ADD CONSTRAINT meetings_spoken_language CHECK(language IN ('zh-en','zh','en','yue','ja','ko'));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='voice_config'::regclass AND conname='voice_config_recognizer') THEN
+    ALTER TABLE voice_config DROP CONSTRAINT IF EXISTS "voice_config_sttEngine_check";
+    ALTER TABLE voice_config ADD CONSTRAINT voice_config_recognizer CHECK("sttEngine" IN ('browser','macos','local'));
+  END IF;
+END $$;
+
 -- Link meetings initiated from or related to a specific task.
 ALTER TABLE meetings ADD COLUMN IF NOT EXISTS "taskId" uuid REFERENCES tasks(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS meetings_by_task ON meetings("taskId", "startedAt" DESC) WHERE "deletedAt" IS NULL;
+
+-- Meetings may also be initiated directly from a project.  A task link and a
+-- project link can coexist when the meeting belongs to a task inside a project.
+ALTER TABLE meetings ADD COLUMN IF NOT EXISTS "projectId" uuid REFERENCES projects(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS meetings_by_project ON meetings("projectId", "startedAt" DESC) WHERE "deletedAt" IS NULL;
 
 -- Project categories (user-managed hierarchical taxonomy) & optional project startDate for Gantt/timeline views.
 CREATE TABLE IF NOT EXISTS project_categories (
@@ -1164,6 +1250,29 @@ CREATE TABLE IF NOT EXISTS media_downloads (
   "finishedAt" timestamptz
 );
 CREATE INDEX IF NOT EXISTS media_queue ON media_downloads(status, ordinal);
+
+-- The encoder stores local paths, options and verification reports only.
+-- Originals and MP4 outputs remain in the user's filesystem.
+CREATE TABLE IF NOT EXISTS video_encodings (
+  id uuid PRIMARY KEY,
+  ordinal bigint GENERATED ALWAYS AS IDENTITY UNIQUE,
+  input text NOT NULL, "outputRoot" text NOT NULL, output text NOT NULL,
+  options jsonb NOT NULL,
+  status text NOT NULL DEFAULT 'queued' CHECK (status IN
+    ('queued','running','done','partial','failed','cancelled','interrupted')),
+  total integer NOT NULL DEFAULT 0,
+  processed integer NOT NULL DEFAULT 0,
+  succeeded integer NOT NULL DEFAULT 0,
+  failed integer NOT NULL DEFAULT 0,
+  error text NOT NULL DEFAULT '',
+  "createdAt" timestamptz NOT NULL DEFAULT now(),
+  "finishedAt" timestamptz
+);
+CREATE TABLE IF NOT EXISTS video_encoding_reports (
+  "jobId" uuid NOT NULL REFERENCES video_encodings(id) ON DELETE CASCADE,
+  ordinal integer NOT NULL, report jsonb NOT NULL,
+  PRIMARY KEY ("jobId",ordinal)
+);
 
 -- GitHub Star Classification & Knowledge Management extension tables.
 CREATE TABLE IF NOT EXISTS github_stars_config (
@@ -1358,6 +1467,8 @@ BEGIN
   END LOOP;
 END $$;
 
+CREATE INDEX IF NOT EXISTS proposals_pending_deps ON proposals ("dependsOn")
+  WHERE "dependsOn" IS NOT NULL AND status IN ('pending','waiting');
 CREATE INDEX IF NOT EXISTS proposals_by_conversation ON proposals ("conversationId", status);
 CREATE INDEX IF NOT EXISTS runs_needing_review ON automation_runs ("conversationId") WHERE status='needs_review';
 UPDATE automation_runs r
@@ -1382,15 +1493,39 @@ BEGIN
     );
   END IF;
 END $$;
+-- Earlier versions only inferred progress on the initial inProgress upgrade.
+-- Reconcile sessions logged since then once. Never undo a later manual reset.
+CREATE TABLE IF NOT EXISTS task_progress_migrations (version integer PRIMARY KEY);
+DO $$
+BEGIN
+  INSERT INTO task_progress_migrations VALUES (1) ON CONFLICT DO NOTHING;
+  IF FOUND THEN
+    WITH focused AS (
+      SELECT "taskId", max("createdAt") AS started
+      FROM focus_sessions
+      WHERE "taskId" IS NOT NULL AND status='completed' AND "elapsedSeconds">0
+      GROUP BY "taskId"
+    )
+    UPDATE tasks t SET "inProgress"=true,version=t.version+1,"updatedAt"=now()
+    FROM focused f
+    WHERE t.id=f."taskId" AND t.status='active' AND t."deletedAt" IS NULL AND NOT t."inProgress"
+      AND NOT EXISTS (
+        SELECT FROM receipts r WHERE r.kind='task' AND r."targetId"=t.id AND r."createdAt">=f.started
+          AND r.after->>'inProgress'='false'
+          AND (r.before->>'inProgress'='true' OR r.before->>'status' IN ('completed','cancelled'))
+      );
+  END IF;
+END $$;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS "delayAtCompletion" integer CHECK ("delayAtCompletion" >= 0);
--- Deadlines can be edited after completion. Prefer the deadline in the completion
--- receipt (including an explicit null), then fall back to the surviving task.
+-- Dates can be edited after completion. Recover missing snapshots from the
+-- completion receipt and leave already recorded completion history untouched.
 UPDATE tasks t SET "delayAtCompletion"=COALESCE((
-  SELECT GREATEST(0, (t."completedAt" AT TIME ZONE 'Asia/Shanghai')::date - (r.after->>'dueDate')::date)
-  FROM receipts r WHERE r.kind='task' AND r."targetId"=t.id AND r.after ? 'dueDate'
+  SELECT GREATEST(0, (t."completedAt" AT TIME ZONE 'Asia/Shanghai')::date -
+    LEAST((r.after->>'planDate')::date, (r.after->>'dueDate')::date))
+  FROM receipts r WHERE r.kind='task' AND r."targetId"=t.id AND r.after ?| array['planDate','dueDate']
     AND r.after->>'status'='completed' AND r.before->>'status' IS DISTINCT FROM 'completed'
   ORDER BY r."createdAt" DESC LIMIT 1
-), GREATEST(0, (t."completedAt" AT TIME ZONE 'Asia/Shanghai')::date - t."dueDate"))
+), GREATEST(0, (t."completedAt" AT TIME ZONE 'Asia/Shanghai')::date - LEAST(t."planDate", t."dueDate")))
 WHERE t.status='completed' AND t."completedAt" IS NOT NULL AND t."delayAtCompletion" IS NULL;
 UPDATE projects p SET "completedAt"=(
   SELECT r."createdAt" FROM receipts r WHERE r.kind='project' AND r."targetId"=p.id
@@ -1410,6 +1545,36 @@ UPDATE tasks t SET "cancelledAt"=(
 CREATE INDEX IF NOT EXISTS entries_focus_active ON learning_entries ("focusSessionId")
   WHERE "deletedAt" IS NULL AND "focusSessionId" IS NOT NULL;
 
+-- Organization is a workspace preference, independent of project versions,
+-- modification dates, activity history and pending edits.
+CREATE TABLE IF NOT EXISTS project_order_settings (
+  singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+  version integer NOT NULL DEFAULT 1,
+  pinned uuid[] NOT NULL DEFAULT '{}',
+  manual uuid[] NOT NULL DEFAULT '{}',
+  sort jsonb NOT NULL CHECK (jsonb_typeof(sort)='object')
+);
+
+-- A window opened while a project was in the trash cannot silently unpin
+-- it after a restore. This also covers changes made by undo.
+CREATE OR REPLACE FUNCTION project_order_lifecycle() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP='DELETE' THEN
+    UPDATE project_order_settings SET version=version+1,
+      pinned=array_remove(pinned, OLD.id), manual=array_remove(manual, OLD.id)
+    WHERE OLD.id=ANY(pinned) OR OLD.id=ANY(manual);
+  ELSIF NEW."deletedAt" IS DISTINCT FROM OLD."deletedAt" THEN
+    UPDATE project_order_settings SET version=version+1 WHERE OLD.id=ANY(pinned) OR OLD.id=ANY(manual);
+  END IF;
+  RETURN NULL;
+END $$;
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid='projects'::regclass AND tgname='project_order_changed') THEN
+    CREATE TRIGGER project_order_changed AFTER UPDATE OF "deletedAt" OR DELETE ON projects
+      FOR EACH ROW EXECUTE FUNCTION project_order_lifecycle();
+  END IF;
+END $$;
+
 -- No row until the first customization. Existing installations keep the
 -- default order and their per-browser compact preference until then.
 CREATE TABLE IF NOT EXISTS navigation_settings (
@@ -1418,6 +1583,90 @@ CREATE TABLE IF NOT EXISTS navigation_settings (
   compact boolean,
   revision uuid NOT NULL DEFAULT gen_random_uuid()
 );
+
+-- Cross-device Today View component layout and custom widget cards.
+-- The JSON payload is validated by server/home-layout.mjs before writes.
+CREATE TABLE IF NOT EXISTS home_layout_settings (
+  singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+  widgets jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(widgets)='array'),
+  columns integer NOT NULL DEFAULT 8 CHECK (columns IN (4, 8)),
+  "rowHeight" integer NOT NULL DEFAULT 64 CHECK ("rowHeight" BETWEEN 48 AND 96),
+  gap integer NOT NULL DEFAULT 14 CHECK (gap BETWEEN 4 AND 40),
+  revision uuid NOT NULL DEFAULT gen_random_uuid()
+);
+
+-- Migrate the component board to eight literal grid columns. A previous
+-- four-column payload is accepted for one compatibility window, while built-in
+-- cards are re-seeded from the client defaults and custom cards are preserved.
+DO $$
+BEGIN
+  IF to_regclass('home_layout_settings') IS NOT NULL THEN
+    -- Older installs used a twelve-column board and a 20px row. Remove both
+    -- old checks before normalizing the metadata so this migration is safe to
+    -- run repeatedly on an existing database.
+    ALTER TABLE home_layout_settings DROP CONSTRAINT IF EXISTS home_layout_settings_columns_check;
+    ALTER TABLE home_layout_settings DROP CONSTRAINT IF EXISTS home_layout_settings_row_height_check;
+    -- Convert legacy 12-column frames in place. The guard keeps normalized
+    -- rows from being converted repeatedly, while old wide frames trigger a
+    -- one-time conversion for every item.
+    UPDATE home_layout_settings AS settings
+      SET widgets = (
+        SELECT COALESCE(
+          jsonb_agg(
+            jsonb_set(
+              element.item,
+              '{frame}',
+              jsonb_build_object(
+                'x', LEAST(3, GREATEST(0, FLOOR(COALESCE((element.item->'frame'->>'x')::numeric, 0) / 3)::int)),
+                'y', LEAST(72, GREATEST(0, FLOOR(COALESCE((element.item->'frame'->>'y')::numeric, 0) / 4)::int)),
+                'w', LEAST(4, GREATEST(1, CEIL(COALESCE((element.item->'frame'->>'w')::numeric, 1) / 3)::int)),
+                'h', LEAST(32, GREATEST(1, CEIL(COALESCE((element.item->'frame'->>'h')::numeric, 1) / 4)::int))
+              ),
+              true
+            ) ORDER BY element.position
+          ),
+          '[]'::jsonb
+        )
+        FROM jsonb_array_elements(settings.widgets) WITH ORDINALITY AS element(item, position)
+      )
+      WHERE EXISTS (
+        SELECT 1 FROM jsonb_array_elements(settings.widgets) AS candidate(item)
+        WHERE COALESCE((candidate.item->'frame'->>'x')::int, 0) > 3
+           OR COALESCE((candidate.item->'frame'->>'w')::int, 1) > 4
+      );
+    UPDATE home_layout_settings
+      SET widgets = COALESCE(
+        (
+          SELECT jsonb_agg(element.item ORDER BY element.position)
+          FROM jsonb_array_elements(widgets) WITH ORDINALITY AS element(item, position)
+          WHERE element.item->>'kind' IN ('custom', 'stack')
+        ),
+        '[]'::jsonb
+      ),
+      columns = 8,
+      "rowHeight" = 64
+      WHERE columns = 4;
+    UPDATE home_layout_settings
+      SET columns = 8, "rowHeight" = 64
+      WHERE columns NOT IN (4, 8) OR "rowHeight" < 48 OR "rowHeight" > 96;
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_constraint
+      WHERE conrelid = 'home_layout_settings'::regclass
+        AND conname = 'home_layout_settings_columns_check'
+    ) THEN
+      ALTER TABLE home_layout_settings
+        ADD CONSTRAINT home_layout_settings_columns_check CHECK (columns IN (4, 8));
+    END IF;
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_constraint
+      WHERE conrelid = 'home_layout_settings'::regclass
+        AND conname = 'home_layout_settings_row_height_check'
+    ) THEN
+      ALTER TABLE home_layout_settings
+        ADD CONSTRAINT home_layout_settings_row_height_check CHECK ("rowHeight" BETWEEN 48 AND 96);
+    END IF;
+  END IF;
+END $$;
 
 -- Calendar now lives inside Tasks. Preserve the order, custom icons and
 -- labels of every other pin, including temporarily unavailable extensions.
@@ -1520,14 +1769,14 @@ BEGIN
     'task_series','people','relations','person_fields','person_field_values','relation_types',
     'birthday_config','birthday_reminders','learning_plans','learning_stages','learning_entries',
     'learning_plan_uploads','learning_plan_file_removals','learning_entry_uploads','learning_entry_file_removals',
-    'focus_sessions','learning_blockers','learning_cards','learning_card_reviews','learning_card_uploads',
+    'focus_sessions','focus_reviews','focus_review_uploads','learning_blockers','learning_cards','learning_card_reviews','learning_card_uploads',
     'learning_card_file_removals','learning_review_config','learning_resources','automations','automation_runs',
     'meetings','meeting_audios','meeting_speakers','meeting_segments','task_subtasks','task_notes','task_links',
     'task_people','mcp_config','mcp_servers','mcp_audit_logs','task_note_attachments','holiday_config',
     'holiday_overrides','project_categories','installed_modules','custom_extensions','custom_extension_items',
     'github_star_repos','github_star_categories',
     'memory_conflict_dismissals','workspace_dirs','notification_channels','notification_routes',
-    'notification_settings','notification_deliveries','navigation_settings'
+    'notification_settings','notification_deliveries','navigation_settings','home_layout_settings','project_order_settings'
   ] LOOP
     IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid=source_table::regclass AND tgname='workspace_changed') THEN
       EXECUTE format('CREATE TRIGGER workspace_changed AFTER INSERT OR UPDATE OR DELETE ON %I
@@ -1551,7 +1800,7 @@ DECLARE
   identifier text := TG_ARGV[0];
 BEGIN
   CASE TG_TABLE_NAME
-    WHEN 'media_downloads' THEN
+    WHEN 'media_downloads','video_encodings' THEN
       -- Byte counters change often. Only lifecycle changes invalidate approval snapshots.
       IF TG_OP='UPDATE' AND NEW.status=OLD.status THEN RETURN NULL; END IF;
     WHEN 'installed_modules' THEN identifier := COALESCE(NEW."moduleId",OLD."moduleId");
@@ -1572,11 +1821,11 @@ BEGIN
     'installed_modules','custom_extensions','custom_extension_items',
     'db_connections','db_query_history','db_console_tabs','db_saved_queries',
     'mcp_config','mcp_servers','mcp_audit_logs',
-    'media_downloads','github_stars_config','github_star_repos','github_star_categories'
+    'media_downloads','video_encodings','github_stars_config','github_star_repos','github_star_categories'
   ] LOOP
     mod := CASE split_part(source_table,'_',1)
       WHEN 'db' THEN 'db-studio' WHEN 'mcp' THEN 'mcp' WHEN 'github' THEN 'github-stars'
-      WHEN 'media' THEN 'media-downloads' ELSE '' END;
+      WHEN 'media' THEN 'media-downloads' WHEN 'video' THEN 'video-encoder' ELSE '' END;
     IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid=source_table::regclass AND tgname='module_changed') THEN
       EXECUTE format('CREATE TRIGGER module_changed AFTER INSERT OR UPDATE OR DELETE ON %I
         FOR EACH ROW EXECUTE FUNCTION bump_module_revision(%L)', source_table, mod);

@@ -23,10 +23,10 @@ await make('milestone', { projectId: p1.id, title: '确定展品清单', dueDate
 await make('milestone', { projectId: p1.id, title: '完成场地灯光测试', dueDate: day(12) })
 
 const tasks = [
-  { title: '和策展人确认展签文字', priority: 'high', projectId: p1.id, planDate: today, planTime: '16:30' },
+  { title: '和策展人确认展签文字', priority: 'high', projectId: p1.id, planDate: today, remindAt: at(0, 16, 30) },
   { title: '订购竹篾和桑皮纸', projectId: p1.id, planDate: today, description: '数量按 30 件展品的 1.2 倍准备' },
   { title: '整理 2024 年项目案例截图', projectId: p2.id, planDate: today },
-  { title: '联系印刷厂，确认展册打样时间', priority: 'high', planDate: today },
+  { title: '给妈妈回电话，问体检结果', priority: 'high', planDate: today },
   { title: '写本周复盘', planDate: day(-1), dueDate: day(-1) },
   { title: '对比三家酒店的退改政策', projectId: p3.id, planDate: day(2), dueDate: day(5) },
   { title: '域名解析切换到新服务器', projectId: p2.id, dueDate: day(6), remindAt: at(6, 10) },
@@ -38,7 +38,7 @@ for (const t of tasks) made.push(await make('task', t))
 await doOp(made[1], 'complete')
 await make('task', { title: '把旧照片导入相册', planDate: day(-3) }).then((r) => doOp(r, 'complete'))
 
-await make('memory', { title: '展册首版使用再生纸', tags: ['策展', '印刷'] })
+await make('memory', { title: '妈妈对青霉素过敏', tags: ['家人', '健康'] })
 await make('memory', { title: '周三下午通常没有会议，适合深度工作', tags: ['习惯'] })
 await make('memory', { title: '策展人林舟偏好用邮件沟通正式事项', tags: ['工作'] })
 
@@ -81,11 +81,11 @@ const server = appFor(pool, {
   ],
 }).listen(port, '127.0.0.1')
 await once(server, 'listening')
-const url = 'http://127.0.0.1:' + server.address().port
+const url = 'http://127.0.0.1:' + port
 try {
   await fetch(url + '/api/chat', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Soul-Stack': 'local' },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ text: '明天提醒我准备纸鸢展开幕致辞' }),
   })
 } catch (e) {

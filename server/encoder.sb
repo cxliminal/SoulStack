@@ -1,0 +1,5 @@
+(version 1)
+(allow default)
+(deny network-outbound (remote ip))
+(deny file-write*)
+(allow file-write* (literal "/dev/null") (subpath (param "DEST")) (subpath (param "TEMP")))
