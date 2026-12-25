@@ -2,7 +2,7 @@
 
 **Connect your local agent CLI and manage tasks, notes and projects through chat on your Mac.**
 
-[中文](README.md) · [Connect a CLI](#connect) · [From notes to tasks](#example) · [Feature tour](#tour) · [Run from source](#run-from-source) · [User guide in Chinese](docs/guide.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+[中文](README.md) · [Latest features](#latest) · [Connect a CLI](#connect) · [From notes to tasks](#example) · [Feature tour](#tour) · [Run from source](#run-from-source) · [User guide in Chinese](docs/guide.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 [![CI](https://github.com/cxliminal/SoulStack/actions/workflows/ci.yml/badge.svg)](https://github.com/cxliminal/SoulStack/actions/workflows/ci.yml)
 [![MIT](https://img.shields.io/badge/license-MIT-297563)](LICENSE)
@@ -14,6 +14,21 @@ SoulStack works with **Codex, Antigravity, DeepSeek Harness, Doubao and CodeBudd
 In this demo the agent proposes two tasks with dates and priorities. Approve either one or both. SoulStack adds the approved tasks to your workspace and keeps a [record of each change](#tour-records).
 
 ![Two task proposals from Codex CLI in SoulStack with separate dates, priorities, evidence and approval controls](docs/images/chat-proposals.webp)
+
+<a name="latest"></a>
+
+## Latest features
+
+The current build extends the task, notes, projects and local-agent workflow with mobile access, automation, notifications and richer media handling. The [feature tour](#tour) and [user guide](docs/guide.md) cover the detailed flows.
+
+- **iPhone web app**　Use an installable web app for Today, Tasks, Notes and other low-risk pages. Pairing uses a one-time token, while database, terminal, backup, MCP and file-upload endpoints stay blocked by default. Safe-area layout, the soft keyboard and recent-workspace caching are supported.
+- **Automations and traceable reports**　Run Cron or Heartbeat rules in China Standard Time with RRULE scheduling and one recovery run after sleep. Daily and periodic reports start from deterministic PostgreSQL snapshots, then ask the agent to summarize them. Source records link back to their original entries, and rules can remain read-only or create proposals that still require approval.
+- **Multi-channel notifications**　Route task, birthday, focus, learning-review and automation events to macOS, WeChat, WeCom, Feishu, DingTalk, SMTP, Bark, Telegram, Slack, Discord or a custom Webhook. Delivery logs record the account, duration and result, and a failed channel does not block the other destinations.
+- **Live voice and meetings**　Use live captions, interruption, interpreting, speaking practice and mock interviews. Meeting recording supports dual-channel capture, pause, markers and replay. Local transcription, speaker correction, subtitle and document export, decisions and action items can all feed the approval queue.
+- **Learning plans and spaced review**　Break a learning plan into stages and tasks, record evidence, reflections and focus time, then review cards with SM-2 or an Ebbinghaus schedule. Resource progress, blockers, heatmaps and next-step suggestions stay in local data.
+- **Attachments and media tools**　Chats, tasks and projects accept files and folders with local preview, downloads, approval links and sensitive-path protection. Media extensions handle downloads, live recording, audio extraction and archiving. Video encoding can produce H.264 or HEVC MP4 files while keeping the original.
+- **Richer project and task management**　Projects include category trees, manual ordering and multiple views. Tasks support combined filters, saved sorting, automatic reminders, recurrence, overdue status and calendar scheduling. Delete, restore and permanent-delete flows keep associations and audit boundaries explicit.
+- **Local-first data boundaries**　Recordings, transcripts, attachments, learning records and notification credentials remain on the Mac. Online models receive only the text, sources and attachments authorized for the current request. SoulStack validates business proposals and applies the configured approval policy before execution.
 
 <a name="connect"></a>
 

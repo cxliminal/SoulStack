@@ -2,7 +2,7 @@
 
 **连接 Mac 上的 Agent CLI，用对话管理任务、笔记和项目。**
 
-[English](README.en.md) · [接入 Agent](#connect) · [用笔记安排任务](#example) · [功能图鉴](#tour) · [快速开始](#快速开始) · [构建 Mac App](#构建-mac-app) · [使用手册](docs/guide.md) · [参与开发](CONTRIBUTING.md)
+[English](README.en.md) · [最新功能](#latest) · [接入 Agent](#connect) · [用笔记安排任务](#example) · [功能图鉴](#tour) · [快速开始](#快速开始) · [构建 Mac App](#构建-mac-app) · [使用手册](docs/guide.md) · [参与开发](CONTRIBUTING.md)
 
 [![CI](https://github.com/cxliminal/SoulStack/actions/workflows/ci.yml/badge.svg)](https://github.com/cxliminal/SoulStack/actions/workflows/ci.yml)
 [![MIT](https://img.shields.io/badge/license-MIT-297563)](LICENSE)
@@ -14,6 +14,21 @@ SoulStack 直接调用你在本机安装的 **Codex、Antigravity、DeepSeek Har
 在下面的演示中，Agent 把这句话拆成两张提案卡，标出日期和优先级。你可以只批准第一张，也可以两张一起批准。SoulStack 会创建相应的待办，并在[操作记录](#tour-records)里保留每项改动。
 
 ![在 SoulStack 对话中使用 Codex CLI，分别核对两张待办提案的日期、优先级和原始依据](docs/images/chat-proposals.webp)
+
+<a name="latest"></a>
+
+## 最新功能
+
+当前版本在原有任务、笔记、项目和本机 Agent 工作流上，继续补齐了移动端、自动化、通知和多媒体能力。下面列出最近可用的重点功能，详细操作仍以[功能图鉴](#tour)和[使用手册](docs/guide.md)为准。
+
+- **iPhone 移动版**　使用可安装网页 App 访问今天、待办、笔记等低风险页面。移动入口使用一次性配对令牌，默认拒绝数据库、终端、备份、MCP 和文件上传等高权限接口，并支持安全区、软键盘和最近工作区缓存。
+- **自动化与可追溯报告**　按北京时间运行 Cron 或 Heartbeat 规则，支持标准 RRULE、睡眠恢复补跑、日报和周期复盘。报告先从 PostgreSQL 生成真实快照，再交给 Agent 总结，源记录可以回到原条目。自动化可以保持只读，也可以生成仍需审批的提案。
+- **多通道通知中心**　为待办、生日、专注、学习复习和自动化分别设置通知路由，支持 macOS、微信、企业微信、飞书、钉钉、SMTP、Bark、Telegram、Slack、Discord 和自定义 Webhook。投递日志会记录目标账号、耗时和结果，单个通道失败不会阻塞其他通道。
+- **实时语音与会议工作流**　支持实时字幕、打断、双向传译、口语陪练、模拟面试和画面确认。会议录音可以双路采集、暂停、标注和回听，会后在本机转写、校对说话人、导出字幕与文档，并将决定和行动送入审批队列。
+- **学习计划与间隔复习**　学习计划可拆为阶段和待办，记录实际学习证据、心得和专注时长。复习卡支持 SM-2 与艾宾浩斯调度，资料进度、疑问卡点、热力图和下一步建议都保留在本机数据中。
+- **附件与媒体处理**　对话、待办和项目都支持文件及文件夹附件，提供本机预览、下载、审批关联和敏感路径保护。媒体扩展支持下载、直播录制、音频提取与归档，视频编码可生成 H.264 或 HEVC 的 MP4，同时保留原件。
+- **项目与待办管理增强**　项目支持分类树、手动排序和多种视图，待办支持组合筛选、排序方案、自动提醒、重复规则、已延误状态和时间排程。删除、恢复和永久删除都会保留明确的关联和审计边界。
+- **本机优先的数据边界**　录音、逐字稿、附件、学习记录和通知凭据保存在本机。在线模型只会收到当前请求明确授权的文字、来源和附件，业务提案仍由 SoulStack 校验并按审批设置执行。
 
 <a name="connect"></a>
 
