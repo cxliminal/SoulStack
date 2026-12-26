@@ -3,6 +3,7 @@ import { once } from 'node:events'
 import { mkdir } from 'node:fs/promises'
 import { chromium, firefox, webkit } from 'playwright-core'
 import { fixture } from '../tests/fixture.mjs'
+import { useCachedWeather } from './browser-weather.mjs'
 import { appFor } from '../server/app.mjs'
 import { local } from '../server/db.mjs'
 
@@ -29,6 +30,7 @@ try {
     locale: 'zh-CN',
     timezoneId: 'Asia/Shanghai',
   })
+  await useCachedWeather(page)
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.setDefaultTimeout(6000)
@@ -212,13 +214,16 @@ try {
   await quick.press('Enter')
   await btn('完成收拾画具').click()
   await el('.finished').waitFor()
-  const weekHeight = (await el('.week').boundingBox()).height
+  // The month is open by default. Its frame must remain square when toggled.
+  const month = el('.month-open .week-days button')
+  await month.nth(27).waitFor()
+  const initial = await el('.week').boundingBox()
+  await btn('收起月历').click()
+  await page.waitForFunction(() => document.querySelectorAll('.week-days button[data-date]').length === 7)
   await btn('展开月历').click()
-  await el('.month-open .week-days button').nth(27).waitFor()
-  await page.waitForFunction(
-    (h) => document.querySelector('.week').getBoundingClientRect().height > h + 50,
-    weekHeight,
-  )
+  await month.nth(27).waitFor()
+  const final = await el('.week').boundingBox()
+  assert.ok(Math.abs(initial.height - final.height) < 1 && Math.abs(final.width - final.height) < 1)
   await btn('下一月').click()
   await btn('上一月').click()
   await btn('收起月历').click()
@@ -341,6 +346,7 @@ try {
     )
   }
   await page.setViewportSize({ width: 390, height: 844 })
+  await btn('收起月历').click()
   await btn('下一周').click()
   await btn('在所选日期新建待办').click()
   await editor.waitFor()
@@ -378,13 +384,16 @@ try {
   for (const width of [320, 390, 768, 980, 1366]) {
     await page.setViewportSize({ width, height: 820 })
     await select('today')
-    const weekHeight = (await el('.week').boundingBox()).height
+    // The month is open by default. Its frame must remain square when toggled.
+    const month = el('.month-open .week-days button')
+    await month.nth(27).waitFor()
+    const initial = await el('.week').boundingBox()
+    await btn('收起月历').click()
+    await page.waitForFunction(() => document.querySelectorAll('.week-days button[data-date]').length === 7)
     await btn('展开月历').click()
-    await el('.month-open .week-days button').nth(27).waitFor()
-    await page.waitForFunction(
-      (h) => document.querySelector('.week').getBoundingClientRect().height > h + 50,
-      weekHeight,
-    )
+    await month.nth(27).waitFor()
+    const final = await el('.week').boundingBox()
+    assert.ok(Math.abs(initial.height - final.height) < 1 && Math.abs(final.width - final.height) < 1)
     await btn('下一月').click()
     await btn('上一月').click()
     await btn('收起月历').click()
@@ -455,6 +464,7 @@ try {
   // Advance less than the regular five-second poll. The clock must
   // refresh the day's work independently when Shanghai crosses midnight.
   const midnight = await browser.newPage({ timezoneId: 'Asia/Shanghai', reducedMotion: 'reduce' })
+  await useCachedWeather(midnight, Date.parse('2026-12-31T23:59:58.500+08:00'))
   midnight.on('pageerror', (e) => errors.push(e.message))
   midnight.setDefaultTimeout(6000)
   await midnight.clock.install({ time: new Date('2026-12-31T23:59:54+08:00') })
@@ -462,12 +472,18 @@ try {
   const snapshot = await state()
   let today = '2026-12-31'
   await midnight.route('**/api/state', (route) => route.fulfill({ json: { ...snapshot, today } }))
+  const initialState = midnight.waitForResponse(url + '/api/state')
   await midnight.goto(url + '/#today')
-  await midnight.locator('.week-days [aria-current=date]').waitFor()
+  await (await initialState).finished()
+  // A frozen clock can also freeze the transition out of the lazy page fallback.
+  // Spend the first half-second of our 1650 ms budget on the initial render.
+  await midnight.clock.runFor(500)
+  const currentDay = () => midnight.locator(`.week-days [data-date="${today}"][aria-current=date][aria-pressed=true]`)
+  await currentDay().waitFor()
   assert.equal(await midnight.locator('.clock-face').getAttribute('aria-label'), '23:59')
   today = '2027-01-01'
-  await midnight.clock.runFor(1650)
-  await midnight.locator('.week-days [data-date="2027-01-01"][aria-pressed=true]').waitFor()
+  await midnight.clock.runFor(1150)
+  await currentDay().waitFor()
   assert.equal(await midnight.locator('.clock-face').getAttribute('aria-label'), '00:00')
   await midnight.close()
   assert.deepEqual(errors, [])

@@ -210,7 +210,9 @@ function ApprovalSettings({ settings, close }) {
 export function ApprovalSettingsButton() {
   const { data } = useStack()
   const [open, setOpen] = useState(false)
-  const settings = data.approvalSettings
+  // A direct #chat link renders before the first workspace snapshot arrives.
+  // Don't open the editor until the server has provided the permission list.
+  const settings = Array.isArray(data.approvalSettings?.enabled) ? data.approvalSettings : null
   const count = settings?.enabled.length || 0
   const state = count === all.length ? '全部自动' : count ? '部分自动' : '手动审批'
   return (

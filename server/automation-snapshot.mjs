@@ -16,6 +16,12 @@ export function resolveWindow(timeWindow = 'today', now = local()) {
   const today = dt.toISODate()
   let fromDate = today
   let toDate = today
+  if (timeWindow === 'report_cycle') {
+    if (dt.day === dt.daysInMonth) timeWindow = 'this_month'
+    else if (dt.weekday === 7) timeWindow = 'this_week'
+    else if (dt.weekday === 6) return { key: timeWindow, today, skip: true }
+    else timeWindow = 'today'
+  }
 
   switch (timeWindow) {
     case 'yesterday': {
@@ -99,6 +105,7 @@ export async function buildAutomationSnapshot(
 ) {
   const scopes = new Set(dataScopes)
   const win = resolveWindow(timeWindow, now)
+  if (win.skip) return { window: win, metrics: {}, sourceLinks: [], records: [], memories: [], allLive: [] }
   const allLive = (await records(db)).filter((r) => !r.deletedAt && !r.hidden)
   const metrics = {}
   const sources = []

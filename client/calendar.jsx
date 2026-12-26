@@ -93,12 +93,25 @@ function orderTaskSlots(events, rank) {
   return events
 }
 
-export function TaskCalendar({ route, memory, items, projectId, filters = {}, sortSettings }) {
+export function TaskCalendar(props) {
+  const { data } = useStack()
+  // The shell renders before the first workspace response. Its placeholder
+  // date and missing working hours are unsafe defaults for a new reservation.
+  if (!data.planning?.hours || !Array.isArray(data.timeBlocks)) {
+    return <p role="status" className="meta">正在读取日历和工作时间…</p>
+  }
+  return <CalendarWorkspace {...props} />
+}
+
+function CalendarWorkspace({ route, memory, items, projectId, filters = {}, sortSettings }) {
   const { data, open, edit, act, toast } = useStack()
   const today = data.today
   const [view, setView] = useVisitState(memory, 'view', 'month')
   const anchor = filterAnchor(filters.tab, today)
-  const [selected, selectDate] = useVisitState(memory, 'date', validDay(route) ? route : anchor || today)
+  // The cached date may be stale. Keep following today until a route,
+  // filter or user selection pins a day, including after a filter reset.
+  const [chosen, selectDate] = useVisitState(memory, 'date', validDay(route) ? route : anchor || null)
+  const selected = chosen || today
   const [lastTab, rememberTab] = useVisitState(memory, 'tab', filters.tab)
   useEffect(() => {
     if (filters.tab !== lastTab) {

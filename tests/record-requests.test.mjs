@@ -124,3 +124,22 @@ test('回执查询不掩盖服务端校验，文件改动与纯文本重试分�
   assert.equal(keys[0], keys[1])
   assert.notEqual(keys[0], keys[2])
 })
+
+test('HTTP 成功但回执残缺时用同一编号查询，既不报告假成功也不重复写入', async () => {
+  for (const response of [null, { error: '代理返回的错误页面' }, { receipt: {} }]) {
+    let savedId
+    let lookups = 0
+    const write = recordWriter(async (id) => {
+      lookups++
+      assert.equal(id, savedId)
+      return { receipt: { id: 'confirmed' } }
+    })
+    const result = await write(payload, [], async ({ requestId }) => {
+      assert.equal(savedId, undefined)
+      savedId = requestId
+      return response
+    })
+    assert.equal(result.receipt.id, 'confirmed')
+    assert.equal(lookups, 1)
+  }
+})

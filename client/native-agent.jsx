@@ -1,16 +1,19 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Marked } from 'marked'
 import {
   Bot, ChevronDown, CircleStop, FileCode2, FolderOpen, GitBranch, History,
   GitCommitHorizontal, GitPullRequest, ListChecks, LoaderCircle, MessageSquare, MoreHorizontal,
   Play, RotateCcw, ShieldCheck, Sparkles, SquareTerminal, TriangleAlert,
-  Upload, UserRound, Wrench, X, RefreshCw,
+  Upload, Wrench, X, RefreshCw,
 } from 'lucide-react'
 import { api, Busy, go, useStack } from './common'
 import { Composer } from './composer'
 import { effectiveThreadWorkspaces } from './workspaces'
-import { ChatEmblem } from './chat-start'
+import { ChatIntro } from './chat-start'
+import { TurnModel, TurnProgress } from './models'
+import { useTranscriptScroll } from './transcript-scroll'
+import { SentAttachments } from './attachments'
 import './native-agent.css'
 
 const nativeMarkdown = new Marked({ gfm: true, breaks: true })
@@ -83,7 +86,7 @@ function NativeItem({ item, thread, turnId, expanded, setExpanded }) {
     const seconds = item.duration ? Math.max(1, Math.round(item.duration / 1000)) : null
     return (
       <details className="codex-thought-row">
-        <summary><Sparkles size={14} /><span>Thought{seconds ? ' ' + seconds + 's' : ''}</span><ChevronDown size={13} /></summary>
+        <summary><Sparkles size={14} /><span>思考过程{seconds ? ' · ' + seconds + ' 秒' : ''}</span><ChevronDown size={13} /></summary>
         {item.text && <div>{item.text}</div>}
       </details>
     )
@@ -240,17 +243,32 @@ const openTargets = [
   ['warp', 'Warp'],
 ]
 
-function NativeOpenMenu({ onOpen }) {
-  const menuRef = useRef(null)
-  const [busy, setBusy] = useState(false)
+function useNativeMenu() {
+  const menu = useRef(null)
   useEffect(() => {
-    const closeOnOutsidePress = (event) => {
-      if (menuRef.current && !menuRef.current.contains(event.target)) menuRef.current.removeAttribute('open')
+    const outside = (event) => {
+      if (menu.current?.open && !menu.current.contains(event.target)) menu.current.open = false
     }
-    document.addEventListener('pointerdown', closeOnOutsidePress)
-    return () => document.removeEventListener('pointerdown', closeOnOutsidePress)
+    const escape = (event) => {
+      if (!menu.current?.open || event.key !== 'Escape' || event.isComposing) return
+      event.preventDefault()
+      menu.current.open = false
+      menu.current.querySelector('summary')?.focus()
+    }
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('keydown', escape)
+    }
   }, [])
-  async function choose(target, event) {
+  return menu
+}
+
+function NativeOpenMenu({ onOpen }) {
+  const menuRef = useNativeMenu()
+  const [busy, setBusy] = useState(false)
+  async function choose(target) {
     menuRef.current?.removeAttribute('open')
     setBusy(true)
     try {
@@ -260,11 +278,11 @@ function NativeOpenMenu({ onOpen }) {
   }
   return (
     <details className="codex-open-menu" ref={menuRef}>
-      <summary className="codex-header-button"><FolderOpen size={14} /> 打开 <ChevronDown size={13} /></summary>
+      <summary className="codex-header-button" aria-label="打开工作区" title="打开工作区"><FolderOpen size={14} /><span>打开</span><ChevronDown size={13} /></summary>
       <div className="codex-open-popover">
         <strong>在应用中打开工作区</strong>
         {openTargets.map(([target, label]) => (
-          <button type="button" key={target} disabled={busy} onClick={(event) => choose(target, event)}>
+          <button type="button" key={target} disabled={busy} onClick={() => choose(target)}>
             {target === 'finder' ? <FolderOpen size={14} /> : <SquareTerminal size={14} />}
             {label}
           </button>
@@ -360,15 +378,25 @@ function NativeCommitDialog({ status, busy, feedback, onClose, onCommit, onStage
 }
 
 function NativeToolbar({ thread, dirs, dirId, setDirId, active, onReset, onEnd, onCancel, onCompact, onReview, onHistory, busy, gitBusy, plan, fast, setPlan, setFast, hasDiff, onOpen, onCommit, canCommit }) {
-  const menuRef = useRef(null)
+  const menuRef = useNativeMenu()
+  const [compact, setCompact] = useState(() => matchMedia('(max-width: 1040px)').matches)
   useEffect(() => {
-    const closeOnOutsidePress = (event) => {
-      if (menuRef.current && !menuRef.current.contains(event.target)) menuRef.current.removeAttribute('open')
-    }
-    document.addEventListener('pointerdown', closeOnOutsidePress)
-    return () => document.removeEventListener('pointerdown', closeOnOutsidePress)
+    const query = matchMedia('(max-width: 1040px)')
+    const resize = () => setCompact(query.matches)
+    query.addEventListener('change', resize)
+    return () => query.removeEventListener('change', resize)
   }, [])
   const closeMenu = (event) => event.currentTarget.closest('details')?.removeAttribute('open')
+  const commit = (
+    <button type="button" className="codex-header-button" aria-label="提交" title="提交" disabled={!canCommit} onClick={(event) => { closeMenu(event); onCommit() }}>
+      <GitCommitHorizontal size={14} /><span>提交</span>
+    </button>
+  )
+  const end = (
+    <button type="button" className="codex-header-button codex-end-button" aria-label="结束会话" disabled={gitBusy || (busy && !active)} onClick={(event) => { closeMenu(event); onEnd() }} title="结束本机 Agent 会话并开启新的上下文">
+      <RotateCcw size={14} /><span>结束会话</span>
+    </button>
+  )
   return (
     <header className="native-chat-toolbar codex-thread-header">
       <div className="codex-thread-heading">
@@ -377,11 +405,27 @@ function NativeToolbar({ thread, dirs, dirId, setDirId, active, onReset, onEnd, 
       </div>
       <div className="codex-thread-actions">
         {hasDiff && <span className="codex-files-changed"><FileCode2 size={14} /> 文件变更</span>}
-        <NativeOpenMenu onOpen={onOpen} />
-        <button type="button" className="codex-header-button" disabled={!canCommit} onClick={onCommit}><GitCommitHorizontal size={14} /> 提交</button>
+        {!compact && <NativeOpenMenu onOpen={onOpen} />}
+        {!compact && commit}
         <details className="codex-actions-menu" ref={menuRef}>
           <summary aria-label="更多原生 Agent 操作"><MoreHorizontal size={17} /></summary>
           <div className="codex-actions-popover">
+            {compact && (
+              <>
+                {end}
+                {commit}
+                <label className="codex-menu-select">
+                  打开工作区
+                  <select aria-label="选择打开工作区的应用" value="" onChange={(event) => {
+                    const target = event.target.value
+                    if (target) { closeMenu(event); onOpen(target) }
+                  }}>
+                    <option value="" disabled>选择应用</option>
+                    {openTargets.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                  </select>
+                </label>
+              </>
+            )}
             <strong>对话设置</strong>
             <label className="codex-menu-select">工作目录
               <select aria-label="原生 Agent 工作目录" value={dirId || dirs[0]?.id || ''} onChange={(event) => { setDirId(event.target.value); closeMenu(event) }}>
@@ -396,8 +440,8 @@ function NativeToolbar({ thread, dirs, dirId, setDirId, active, onReset, onEnd, 
             <button type="button" disabled={busy || active} onClick={(event) => { onReset(); closeMenu(event) }}><RotateCcw size={14} /> 重置上下文</button>
           </div>
         </details>
-        {active && <button type="button" className="codex-stop-button" disabled={gitBusy} onClick={onCancel} title="停止当前原生回合"><CircleStop size={14} /> 停止</button>}
-        <button type="button" className="codex-header-button codex-end-button" disabled={gitBusy} onClick={onEnd} title="结束本机 Agent 会话并开启新的上下文"><RotateCcw size={14} /> 结束会话</button>
+        {active && <button type="button" className="codex-stop-button" aria-label="停止当前原生回合" disabled={gitBusy} onClick={onCancel} title="停止当前原生回合"><CircleStop size={14} /> <span>停止</span></button>}
+        {!compact && end}
       </div>
     </header>
   )
@@ -436,17 +480,8 @@ function NativeHistory({ thread, dirId, onClose }) {
   </div>
 }
 
-function CodexEmptyIntro() {
-  return (
-    <div className="codex-empty-intro">
-      <ChatEmblem />
-      <h2>想交给我什么任务？</h2>
-    </div>
-  )
-}
-
-export default function NativeAgent({ thread }) {
-  const { data, override, draft, attachments, sending, outgoingTurn, refresh, toast, resetThreadSession, sendNative } = useStack()
+export default function NativeAgent({ thread, conversations }) {
+  const { data, sending, refresh, toast, resetThreadSession, sendNative } = useStack()
   const dirs = effectiveThreadWorkspaces(data.workspaceDirs || [], thread)
   const [dirId, setDirId] = useState(() => dirs[0]?.id || null)
   const [live, setLive] = useState({})
@@ -460,25 +495,24 @@ export default function NativeAgent({ thread }) {
   const [gitBusy, setGitBusy] = useState(false)
   const [gitFeedback, setGitFeedback] = useState(null)
   const [approvalBusy, setApprovalBusy] = useState(false)
-  const transcriptRef = useRef(null)
-  const stickToBottom = useRef(true)
+  const [ending, setEnding] = useState(false)
   useEffect(() => {
     const fallback = dirs[0]?.id || null
     if (!dirId || !dirs.some((dir) => dir.id === dirId)) setDirId(fallback)
   }, [dirs, dirId])
-  const conversations = useMemo(
-    () => data.conversations.filter((item) => item.threadId === thread.id && item.agentMode === 'native'),
-    [data.conversations, thread.id],
+  // Consume the same history (including earlier modes) and optimistic prompt
+  // as ChatTranscript. Only poll turns with a real, server-assigned ID.
+  const running = conversations.findLast((item) =>
+    !item.optimistic && item.agentMode === 'native' && item.status === 'generating',
   )
-  const running = conversations.findLast((item) => item.status === 'generating')
   const current = running ? live[running.id] : null
   const pending = current?.pending?.[0] || null
-  const showEmpty = !conversations.length && !outgoingTurn
-  const showComposer = conversations.length > 0 || !!outgoingTurn
+  const showEmpty = conversations.length === 0
   const hasDiff = conversations.some((turn) => {
     const content = live[turn.id]?.content || turn.nativeInfo?.content
     return !!content?.diff || content?.items?.some((item) => item.type === 'file' && item.changes?.length)
   })
+  const hasWorkspace = !!dirId || conversations.some((turn) => turn.nativeInfo && turn.agentEpoch === thread.agentEpoch)
   const [toolbarSlot, setToolbarSlot] = useState(null)
   useEffect(() => {
     if (typeof document === 'undefined') return undefined
@@ -491,11 +525,12 @@ export default function NativeAgent({ thread }) {
   useEffect(() => {
     let stopped = false
     setGitStatus(null)
+    if (!hasWorkspace) return
     api('agent/native/git/status', { threadId: thread.id, agentEpoch: thread.agentEpoch, dirId })
       .then((result) => { if (!stopped) setGitStatus(result) })
       .catch(() => { if (!stopped) setGitStatus({ isGit: false, files: [], hasChanges: false }) })
     return () => { stopped = true }
-  }, [thread.id, thread.agentEpoch, dirId, conversations.length])
+  }, [thread.id, thread.agentEpoch, dirId, hasWorkspace, conversations.length, running?.id])
 
   async function openWorkspace(target) {
     try {
@@ -601,24 +636,12 @@ export default function NativeAgent({ thread }) {
     return () => { stopped = true; clearTimeout(timer) }
   }, [running?.id, thread.id, thread.agentEpoch])
 
-  useEffect(() => {
-    if (!running || !transcriptRef.current || !stickToBottom.current) return
-    requestAnimationFrame(() => {
-      const element = transcriptRef.current
-      if (element) element.scrollTop = element.scrollHeight
-    })
-  }, [running?.id, current?.version, conversations.length])
-
-  useEffect(() => {
-    const element = transcriptRef.current
-    if (!element) return undefined
-    const updateStickiness = () => {
-      stickToBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 72
-    }
-    element.addEventListener('scroll', updateStickiness, { passive: true })
-    updateStickiness()
-    return () => element.removeEventListener('scroll', updateStickiness)
-  }, [])
+  const { transcript } = useTranscriptScroll(
+    thread.id,
+    conversations.length,
+    conversations.at(-1)?.status,
+    current?.version,
+  )
 
   async function approve(choice, values) {
     if (!running || !pending || approvalBusy) return
@@ -641,19 +664,24 @@ export default function NativeAgent({ thread }) {
     if (ok) { setLive({}); setError('') }
   }
   async function endSession() {
-    const wasActive = !!running || !!thread.nativeActive
-    if (running) await cancel()
-    if (wasActive) {
-      let idle = false
-      for (let attempt = 0; attempt < 12; attempt += 1) {
-        const state = await refresh()
-        const latest = state?.threads?.find((item) => item.id === thread.id)
-        if (!latest?.nativeActive) { idle = true; break }
-        await new Promise((resolve) => setTimeout(resolve, 120))
+    if (ending || (sending && !running)) return
+    setEnding(true)
+    try {
+      if (running) await cancel()
+      if (running || thread.nativeActive) {
+        let idle = false
+        for (let attempt = 0; attempt < 12; attempt += 1) {
+          const state = await refresh()
+          const latest = state?.threads?.find((item) => item.id === thread.id)
+          if (latest && !latest.nativeActive) { idle = true; break }
+          await new Promise((resolve) => setTimeout(resolve, 120))
+        }
+        if (!idle) return toast('原生 Agent 仍在结束，请稍后重试。')
       }
-      if (!idle) return toast('原生 Agent 仍在结束，请稍后重试。')
+      await reset()
+    } finally {
+      setEnding(false)
     }
-    await reset()
   }
   async function compact() {
     try { await sendNative('', thread.id, { dirId, operation: 'compact' }); await refresh() }
@@ -679,43 +707,59 @@ export default function NativeAgent({ thread }) {
     fast: () => setFast((value) => !value),
   }
 
-  const renderTurn = (turn) => {
+  const renderTurn = (turn, index) => {
     const content = live[turn.id]?.content || turn.nativeInfo?.content
     const items = content?.items || []
     const visibleItems = items.filter((item) => !item.title?.startsWith('运行钩子'))
     const hasMessages = items.some((item) => item.type === 'message' && item.text)
     return (
-      <article className="native-turn codex-turn" id={'turn-' + turn.id} key={turn.id}>
-        <div className="native-user-bubble codex-user-prompt"><span>{turn.text || '（附件）'}</span>{thread.provider === 'codex' && turn.status === 'ready' && <button type="button" className="icon native-fork" title="从这条消息创建分支" aria-label="从这条消息创建分支" onClick={() => forkTurn(turn.id)}><GitBranch size={14} /></button>}</div>
-        <div className="codex-agent-row">
+      <article
+        className={'turn native-turn codex-turn' + (turn.optimistic ? ' native-optimistic-turn' : '')}
+        id={'turn-' + turn.id}
+        key={conversations[index - 1]?.id || 'first'}
+      >
+        <div className={'bubble native-user-bubble codex-user-prompt' + (turn.attachments?.length ? ' has-files' : '')}>
+          {turn.text || (turn.operation === 'review' ? '审查当前改动' : turn.operation === 'compact' ? '压缩当前上下文' : '')}
+          <SentAttachments items={turn.attachments} />
+        </div>
+        <div className="agent codex-agent-row">
           <Sparkles size={19} className="spark native-agent-spark" />
           <div className="native-agent-answer">
+          <TurnModel turn={turn} />
           {content?.goal && <div className="native-goal"><span>目标</span>{content.goal}</div>}
           {content?.plan?.length > 0 && <section className="native-plan" aria-label="执行计划">
             <div className="native-plan-title"><ListChecks size={15} /> 执行计划</div>
             {content.plan.map((step, index) => <div className="native-plan-step" key={index}><span className={'native-plan-dot ' + (step.status || '')} /> <span>{step.step || step.content}</span><small>{step.status || ''}</small></div>)}
             {content.explanation && <p>{content.explanation}</p>}
           </section>}
-          {visibleItems.some((item) => item.type === 'file' || item.type === 'command') && <div className="codex-thought-meta">Explored {visibleItems.filter((item) => item.type === 'file' || item.type === 'command').length} items</div>}
+          {visibleItems.some((item) => item.type === 'file' || item.type === 'command') && <div className="codex-thought-meta">已处理 {visibleItems.filter((item) => item.type === 'file' || item.type === 'command').length} 项</div>}
           {visibleItems.map((item) => <NativeItem key={item.id} item={item} thread={thread} turnId={turn.id} expanded={expanded} setExpanded={setExpanded} />)}
-          {turn.status === 'generating' && !items.length && <div className="native-thinking"><Busy /> 正在理解本轮内容…</div>}
+          {turn.status === 'generating' && !visibleItems.length && <TurnProgress turn={turn} />}
           {turn.status === 'queued' && <div className="native-thinking"><LoaderCircle size={15} /> 已加入队列，上一轮完成后自动发送。</div>}
-          {turn.status !== 'generating' && turn.summary && !hasMessages && <NativeMarkdown>{turn.summary}</NativeMarkdown>}
+          {turn.status !== 'generating' && turn.summary && !hasMessages && (
+            turn.agentMode === 'native'
+              ? <NativeMarkdown>{turn.summary}</NativeMarkdown>
+              : <div className="answer">{turn.summary}</div>
+          )}
           {content?.diff && <details className="native-activity"><summary><FileCode2 size={15} /><span className="native-activity-title">完整差异</span><ChevronDown size={14} className="native-activity-chevron" /></summary><div className="native-activity-detail"><pre>{content.diff}</pre></div></details>}
           {turn.error && <div className="native-error"><TriangleAlert size={15} /> {turn.error}</div>}
-          {turn.status !== 'generating' && turn.status !== 'queued' && (turn.error || ['failed', 'declined', 'cancelled'].includes(turn.status)) && (
+          {turn.agentMode === 'native' && turn.status !== 'generating' && turn.status !== 'queued' && (turn.error || ['failed', 'declined', 'cancelled'].includes(turn.status)) && (
             <button type="button" className="codex-retry-button" disabled={sending} onClick={() => sendNative(turn.text || '', thread.id, { dirId, plan, fast })}>
               <RefreshCw size={13} /> 重新生成
             </button>
           )}
-          {turn.attachments?.length > 0 && <div className="native-attachment-note">{turn.attachments.length} 个附件已加入本轮</div>}
+          {turn.agentMode === 'native' && thread.provider === 'codex' && turn.status === 'ready' && (
+            <button type="button" className="link small native-fork" title="从这条消息创建分支" onClick={() => forkTurn(turn.id)}>
+              <GitBranch size={14} /> 从这条消息创建分支
+            </button>
+          )}
           </div>
         </div>
       </article>
     )
   }
 
-  const toolbar = <NativeToolbar thread={thread} dirs={dirs} dirId={dirId} setDirId={setDirId} active={!!running} onReset={reset} onEnd={endSession} onCancel={cancel} onCompact={compact} onReview={review} onHistory={() => setHistoryOpen((value) => !value)} busy={sending || gitBusy} gitBusy={gitBusy} plan={plan} fast={fast} setPlan={setPlan} setFast={setFast} hasDiff={hasDiff} onOpen={openWorkspace} onCommit={beginCommit} canCommit={!!gitStatus?.isGit && !!gitStatus?.hasChanges && !gitBusy} />
+  const toolbar = <NativeToolbar thread={thread} dirs={dirs} dirId={dirId} setDirId={setDirId} active={!!running} onReset={reset} onEnd={endSession} onCancel={cancel} onCompact={compact} onReview={review} onHistory={() => setHistoryOpen((value) => !value)} busy={sending || gitBusy || ending} gitBusy={gitBusy || ending} plan={plan} fast={fast} setPlan={setPlan} setFast={setFast} hasDiff={hasDiff} onOpen={openWorkspace} onCommit={beginCommit} canCommit={!!gitStatus?.isGit && !!gitStatus?.hasChanges && !gitBusy} />
   return (
     <section className={'native-chat codex-thread ' + (showEmpty ? 'codex-empty' : '')} data-running={running ? 'true' : undefined} aria-label="原生 Agent 对话">
       {toolbarSlot ? createPortal(toolbar, toolbarSlot) : null}
@@ -731,50 +775,41 @@ export default function NativeAgent({ thread }) {
         onCreatePr={createPr}
       />}
       {historyOpen && <NativeHistory thread={thread} dirId={dirId} onClose={() => setHistoryOpen(false)} />}
-      <div className={'codex-thread-body ' + (hasDiff ? 'has-diff' : '')}>
-      <div ref={transcriptRef} className="native-chat-transcript codex-thread-transcript" role="log" aria-live="polite" aria-label="原生 Agent 对话内容">
-        {showEmpty && (
-          <div className="chat-bottom native-empty-bottom">
-            <div className="chat-intro">
-              <ChatEmblem />
-              <h2>想交给我什么任务？</h2>
-            </div>
-            <div className="native-empty-composer">
-              <div className="native-chat-composer">
-                <Composer
-                  threadId={thread.id}
-                  nativeMode
-                  nativeDirId={dirId}
-                  nativeOptions={{ plan, fast }}
-                  nativeCommandActions={nativeCommandActions}
-                  starting
-                  working
-                  hideStarters
-                />
-              </div>
-            </div>
+      {!showEmpty && (
+        <div className={'codex-thread-body' + (hasDiff ? ' has-diff' : '')}>
+          <div
+            ref={transcript}
+            className="transcript native-chat-transcript codex-thread-transcript"
+            role="log"
+            aria-live="polite"
+            aria-label="原生 Agent 对话内容"
+            tabIndex={0}
+          >
+            {conversations.map(renderTurn)}
+            {pending && <NativeApproval pending={pending} busy={approvalBusy} onSubmit={approve} onCancel={cancel} />}
+            {error && <div className="native-error"><TriangleAlert size={15} /> {error}</div>}
           </div>
+          <CodexDiffPanel turns={conversations} live={live} />
+        </div>
+      )}
+      <div className="chat-bottom native-chat-composer">
+        {showEmpty && <ChatIntro working />}
+        <Composer
+          threadId={thread.id}
+          nativeMode
+          nativeDirId={dirId}
+          nativeOptions={{ plan, fast }}
+          nativeCommandActions={nativeCommandActions}
+          starting={showEmpty}
+          working
+          hideStarters
+        />
+        {!showEmpty && (
+          <p role="status">
+            {[plan && '计划模式', fast && '快速响应'].filter(Boolean).join(' · ')}
+          </p>
         )}
-        {showComposer && <>
-          {!conversations.length && outgoingTurn && (
-            <article className="native-turn codex-turn native-optimistic-turn" aria-label="正在发送的消息">
-              <div className="native-user-bubble codex-user-prompt"><span>{outgoingTurn.text || (outgoingTurn.operation === 'review' ? '审查当前改动' : outgoingTurn.operation === 'compact' ? '压缩当前上下文' : '（附件）')}</span></div>
-              <div className="codex-agent-row">
-                <Sparkles size={19} className="spark native-agent-spark" />
-                <div className="native-agent-answer"><div className="native-thinking"><Busy /> 正在理解本轮内容…</div></div>
-              </div>
-            </article>
-          )}
-          {conversations.map(renderTurn)}
-          {pending && <NativeApproval pending={pending} busy={approvalBusy} onSubmit={approve} onCancel={cancel} />}
-          {error && <div className="native-error"><TriangleAlert size={15} /> {error}</div>}
-        </>}
       </div>
-      <CodexDiffPanel turns={conversations} live={live} />
-      </div>
-      {showComposer && <div className="native-chat-composer">
-        <Composer threadId={thread.id} nativeMode nativeDirId={dirId} nativeOptions={{ plan, fast }} nativeCommandActions={nativeCommandActions} />
-      </div>}
     </section>
   )
 }

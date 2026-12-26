@@ -95,7 +95,16 @@ function invokeAgy(cwd, args, input = '', timeout = 15_000, createError, signal)
         maxBuffer: 8 * 1024 * 1024,
       },
       (error, stdout, stderr) => {
-        if (error) return rejectPromise(createError(classifyAgy(error, stderr + '\n' + stdout)))
+        if (error) {
+          const failure = createError(classifyAgy(error, stderr + '\n' + stdout))
+          // On abort, execFile may invoke this callback immediately after
+          // signalling the CLI. Reap the process before reporting cancellation.
+          if (error.name === 'AbortError' && child.pid && child.exitCode === null && child.signalCode === null) {
+            child.once('exit', () => rejectPromise(failure))
+            return
+          }
+          return rejectPromise(failure)
+        }
         resolvePromise(stdout)
       },
     )

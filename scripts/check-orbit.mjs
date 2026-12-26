@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { chromium, firefox, webkit } from 'playwright-core'
 import { appFor } from '../server/app.mjs'
+import { useCachedWeather } from './browser-weather.mjs'
 import { fixture } from '../tests/fixture.mjs'
 import { local, tx } from '../server/db.mjs'
 import { manageProjectCategory } from '../server/project-categories.mjs'
@@ -50,6 +51,7 @@ try {
     timezoneId: 'Asia/Shanghai',
     viewport: { width: 1370, height: 890 },
   })
+  await useCachedWeather(page)
   page.setDefaultTimeout(10000)
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (entry) => {
@@ -65,7 +67,11 @@ try {
     await page.evaluate((next) => {
       location.hash = next
     }, route)
-    await el(route.split('/')[0] === 'calendar' ? 'main.page-tasks [data-task-view=calendar] .cal-grid' : 'main.page-' + route.split('/')[0]).waitFor()
+    await el(
+      route.split('/')[0] === 'calendar'
+        ? 'main.page-tasks [data-task-view=calendar] .cal-grid'
+        : 'main.page-' + route.split('/')[0],
+    ).waitFor()
   }
   const fits = async (label) =>
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, label)
@@ -76,30 +82,33 @@ try {
     window.painted = {}
     if (!window.WebGL2RenderingContext) return
     const proto = WebGL2RenderingContext.prototype
-    const original = proto.drawArrays
-    proto.drawArrays = function (...args) {
-      original.apply(this, args)
-      if (!this.canvas.classList.contains('living-scene')) return
-      const id = document.documentElement.dataset.scene
-      const log = (window.painted[id] ??= { count: 0 })
-      log.count++
-      if (log.changed || log.count % 4 !== 1) return
-      const row = new Uint8Array(4 * this.drawingBufferWidth)
-      const pixels = []
-      for (const y of [0.1, 0.4, 0.65, 0.8]) {
-        this.readPixels(
-          0,
-          Math.floor(y * this.drawingBufferHeight),
-          this.drawingBufferWidth,
-          1,
-          this.RGBA,
-          this.UNSIGNED_BYTE,
-          row,
-        )
-        for (let i = 0; i < row.length; i += 20) pixels.push(row[i], row[i + 1], row[i + 2])
+    for (const method of ['drawArrays', 'drawElements']) {
+      const original = proto[method]
+      proto[method] = function (...args) {
+        original.apply(this, args)
+        if (!this.canvas.classList.contains('living-scene')) return
+        const id = document.documentElement.dataset.scene
+        const log = (window.painted[id] ??= { count: 0 })
+        log.count++
+        if (method === 'drawElements') log.meshIndices = args[1]
+        if (log.changed || log.count % 4 !== 1) return
+        const row = new Uint8Array(4 * this.drawingBufferWidth)
+        const pixels = []
+        for (const y of [0.1, 0.4, 0.65, 0.8]) {
+          this.readPixels(
+            0,
+            Math.floor(y * this.drawingBufferHeight),
+            this.drawingBufferWidth,
+            1,
+            this.RGBA,
+            this.UNSIGNED_BYTE,
+            row,
+          )
+          for (let i = 0; i < row.length; i += 20) pixels.push(row[i], row[i + 1], row[i + 2])
+        }
+        if (!log.pixels) log.pixels = pixels
+        else log.changed = pixels.some((x, i) => Math.abs(x - log.pixels[i]) > 1)
       }
-      if (!log.pixels) log.pixels = pixels
-      else log.changed = pixels.some((x, i) => Math.abs(x - log.pixels[i]) > 1)
     }
   })
   await page.goto(base + '/#today')
@@ -119,22 +128,39 @@ try {
     if (scenes[key].pet) {
       const layer = el('.living-scene[data-scene="' + key + '"]')
       await layer.waitFor()
-      const snapshot = () => layer.evaluate((canvas) => {
+      // Read actual animation frames. A fixed wall-clock delay can expire
+      // before the next draw when the compositor is busy or throttled.
+      const changed = await layer.evaluate(async (canvas) => {
         const sample = document.createElement('canvas')
         sample.width = 220
         sample.height = 140
-        sample.getContext('2d').drawImage(canvas, 0, 0, 220, 140)
-        return sample.toDataURL()
+        const pen = sample.getContext('2d', { willReadFrequently: true })
+        const capture = () => {
+          pen.clearRect(0, 0, 220, 140)
+          pen.drawImage(canvas, 0, 0, 220, 140)
+          return pen.getImageData(0, 0, 220, 140).data
+        }
+        const first = capture()
+        const until = performance.now() + 5000
+        while (performance.now() < until) {
+          await new Promise(requestAnimationFrame)
+          const next = capture()
+          if (next.some((channel, i) => Math.abs(channel - first[i]) > 1)) return true
+        }
+        return false
       })
-      const first = await snapshot()
-      await page.waitForTimeout(280)
-      assert.notEqual(await snapshot(), first, key + ' must animate')
+      assert.ok(changed, key + ' must animate')
       await btn('预览壁纸', panel).click()
       await el('.scene-preview[open]').waitFor()
       await page.keyboard.press('Escape')
       await panel.waitFor()
-    } else if (gpu) await page.waitForFunction((id) => window.painted[id]?.changed, key)
-    else await el('html[data-background="drift"]').waitFor({ state: 'attached' })
+    } else if (gpu) {
+      await page.waitForFunction((id) => window.painted[id]?.changed, key)
+      if (scenes[key].shader === 'zodiac3d') {
+        const indices = await page.evaluate((id) => window.painted[id]?.meshIndices, key)
+        assert.ok(indices > 70000, key + ' did not draw a depth mesh')
+      }
+    } else await el('html[data-background="drift"]').waitFor({ state: 'attached' })
     if (sampled) {
       // A successful image load can still yield an empty canvas in WebKit.
       // Check the actual glass composite every time its source changes.
@@ -156,8 +182,70 @@ try {
     }
     await fits(key)
   }
+  const subject = 'zodiac_dragon'
+  await btn(scenes[subject].name, panel).click()
+  await btn('预览壁纸', panel).click()
+  await el('.scene-preview[open]').waitFor()
+  for (const [width, height, folder] of [
+    [390, 844, 'portrait/'],
+    [1370, 890, ''],
+  ]) {
+    await page.setViewportSize({ width, height })
+    const src = '/scenes/atlas/' + folder + subject + '.jpg'
+    await page.waitForFunction(
+      ([src, live]) => {
+        const root = document.documentElement
+        return (
+          root.dataset.sceneSource === src &&
+          root.style.getPropertyValue('--scene').includes(src) &&
+          (!live || document.querySelector('.living-scene').dataset.source === src)
+        )
+      },
+      [src, gpu],
+    )
+    if (gpu) await el('.optical-edges[data-ready]').waitFor({ state: 'attached' })
+    await fits('wallpaper preview at ' + width)
+  }
+  await btn('退出预览').click()
+  await panel.waitFor()
   await btn(scenes.prism.name, panel).click()
   await el('html[data-scene=prism]').waitFor()
+  if (engine === 'chrome' && gpu) {
+    // Simulate a visibility event without foregrounding another browser tab.
+    await page.waitForFunction(() => document.querySelector('.living-scene')?.dataset.scene === 'prism')
+    const paused = await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+      document.dispatchEvent(new Event('visibilitychange'))
+      return window.painted.prism.count
+    })
+    await page.waitForTimeout(300)
+    assert.equal(await page.evaluate(() => window.painted.prism.count), paused, 'hidden canvas still drawing')
+    await page.evaluate(() => {
+      delete document.hidden
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await page.waitForFunction((count) => window.painted.prism.count > count, paused)
+    const canLoseContext = await page.evaluate(() => {
+      const gl = document.querySelector('.living-scene').getContext('webgl2')
+      const extension = gl.getExtension('WEBGL_lose_context')
+      if (!extension) return false
+      window.restoreWallpaper = () => extension.restoreContext()
+      extension.loseContext()
+      return true
+    })
+    if (canLoseContext) {
+      await el('html[data-background="drift"]').waitFor()
+      await page.evaluate(() => {
+        window.restoreWallpaper()
+        delete window.restoreWallpaper
+      })
+      await el('html[data-background="live"] .living-scene[data-scene="prism"]').waitFor()
+    }
+    console.log(
+      'Visibility suspension and resume verified.',
+      canLoseContext ? 'WebGL loss and restore verified.' : 'WebGL loss extension unavailable.',
+    )
+  }
   for (const [key, name] of Object.entries(faces)) {
     await btn(name, panel).click()
     await el('.clock-' + (key === 'auto' ? 'glass' : key)).waitFor()

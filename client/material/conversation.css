@@ -1,4 +1,11 @@
 /* Conversation history, transcript and composer */
+.composer .composer-command-menu[popover] {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  overscroll-behavior: contain;
+  color: var(--ink);
+}
 .shell .chat-layout .thread-pane {
   padding: 21px 15px 16px;
   border-color: #ffffff70;
@@ -131,11 +138,15 @@
 }
 .shell .chat-page .chat-title {
   flex: none;
+  position: relative;
+  z-index: 3;
+  flex-wrap: nowrap;
   padding: 15px var(--section-pad);
   min-height: 56px;
   gap: 10px;
   border-radius: var(--pane);
 }
+.shell .chat-page .chat-title-left { min-width: 0; }
 .shell .chat-title-left h1 {
   font-size: 21px;
   letter-spacing: -0.035em;
@@ -150,6 +161,29 @@
   box-shadow: var(--float);
   background: var(--white-drop);
   min-height: 35px;
+}
+/* Reserve the right end of the toolbar for the three shared controls.
+   Mode-specific actions shrink before they can push a control off screen. */
+.shell .chat-page .chat-title-right {
+  flex-wrap: nowrap;
+}
+.shell .chat-title-right .agent-lane {
+  padding: 5px 10px;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+@media (min-width: 1161px) {
+  .shell .chat-title-right .agent-mode-button { width: 125px; }
+}
+@media (max-width: 1220px) {
+  .shell .chat-title-right .agent-lane { width: 35px; flex: none; padding: 0; }
+  .shell .chat-title-right .agent-lane span { display: none; }
+}
+@media (max-width: 1110px) {
+  .shell .chat-title-right .session-pill.muted { display: none; }
+  .shell .chat-title-right button.session-pill { justify-content: center; width: 35px; padding: 0; }
+  .shell .chat-title-right .session-pill span { display: none; }
+  .shell .chat-title-right .session-controls:has(.session-pill.muted) { display: none; }
 }
 .shell .chat-title-right .session-reset {
   width: 35px;
@@ -177,6 +211,7 @@
   margin-inline: auto;
   overflow-wrap: anywhere;
 }
+.shell .chat-page .transcript .turn:last-child { margin-bottom: 0; }
 .shell .chat-page .answer {
   font-size: 15px;
   line-height: 1.85;
@@ -246,6 +281,39 @@
   margin: 8px 5px 0;
   line-height: 1.4;
   overflow-wrap: anywhere;
+}
+.shell .chat-page:not(.welcome) .chat-bottom > p {
+  min-height: 1.4em;
+}
+/* A long mount label must never push the composer up or obscure the
+   approval policy. The full scope is available on the workspace button. */
+.chat-session-hint, .chat-session-scope {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.3em;
+  min-width: 0;
+}
+.chat-session-hint > span:last-child {
+  white-space: nowrap;
+}
+.chat-session-hint > span:last-child::before {
+  content: '· ';
+}
+.chat-session-scope > span:first-child {
+  flex: none;
+  white-space: nowrap;
+}
+@media (max-width: 680px) {
+  .shell .chat-page:not(.welcome) .chat-bottom > p {
+    min-height: 2.8em;
+  }
+  .chat-session-hint {
+    flex-direction: column;
+    gap: 0;
+  }
+  .chat-session-scope { max-width: 100%; }
+  .chat-session-hint > span:last-child::before { content: none; }
 }
 .shell .chat-page .example {
   border-radius: 21px;

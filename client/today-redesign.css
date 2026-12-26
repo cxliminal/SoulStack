@@ -228,10 +228,11 @@
 }
 @media (max-width: 860px) {
   .shell .page-today {
-    width: min(100% - 32px, 720px);
-    height: auto;
-    min-height: calc(100dvh - var(--bar));
-    padding-bottom: 28px;
+    width: min(calc(100% - 2 * var(--inset)), 720px);
+    height: calc(100dvh - var(--bar));
+    min-height: 0;
+    padding: 6px 0 var(--bottom);
+    gap: 10px;
   }
   .shell .page-today .overview.today-layout {
     display: grid;
@@ -1289,6 +1290,48 @@
   .shell .page-today .widget-board-toolbar {
     min-height: 58px;
   }
+  .shell .page-today .widget-item[data-widget-id='folia'] .folia-home-card {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    align-content: center;
+    gap: 3px;
+    padding: 6px;
+    border-radius: 16px;
+  }
+  .shell .page-today .widget-item[data-widget-id='folia'] .folia-home-orb {
+    width: 26px;
+    height: 26px;
+    box-shadow: 0 0 0 4px rgb(218 179 112 / 0.11), 0 6px 14px -10px rgb(0 0 0 / 0.7);
+  }
+  .shell .page-today .widget-item[data-widget-id='folia'] .folia-home-copy {
+    width: 100%;
+    gap: 1px;
+    text-align: center;
+  }
+  .shell .page-today .widget-item[data-widget-id='folia'] .folia-home-copy span {
+    font-size: 7px;
+    letter-spacing: .1em;
+  }
+  .shell .page-today .widget-item[data-widget-id='folia'] .folia-home-copy strong {
+    font-size: 10px;
+  }
+  .shell .page-today .widget-item[data-widget-id='folia'] .folia-home-copy small,
+  .shell .page-today .widget-item[data-widget-id='folia'] .folia-home-open {
+    display: none;
+  }
+  .shell .page-today .widget-item[data-widget-id='reminders'] .agenda {
+    transform: translateY(0) !important;
+    border-radius: 16px;
+  }
+  .shell .page-today .widget-item[data-widget-id='reminders'] .agenda-window {
+    padding: 5px;
+  }
+  .shell .page-today .widget-item[data-widget-id='reminders'] .agenda-window .subhead {
+    gap: 3px;
+  }
+  .shell .page-today .widget-item[data-widget-id='reminders'] .agenda-window .subhead h2 {
+    font-size: 10px;
+  }
 }
 
 /* Custom cards and stack-like editing controls for the synchronized home surface. */
@@ -2031,9 +2074,7 @@
 .shell .page-today .widget-item[data-widget-size='1x1'] .focus-card-main strong {
   font-size: 21px;
 }
-.shell .page-today .widget-item[data-widget-size='1x1'] .focus-now {
-  display: none;
-}
+
 .shell .page-today .widget-item[data-widget-size='1x1'] .weather-card-header .weather-live,
 .shell .page-today .widget-item[data-widget-size='1x1'] .weather-metrics,
 .shell .page-today .widget-item[data-widget-size='1x1'] .weather-details {
@@ -2089,14 +2130,12 @@
    supporting context and forecasts. */
 .shell .page-today .widget-item[data-widget-size='1x1'] .clock-detail,
 .shell .page-today .widget-item[data-widget-size='1x1'] .focus-card-head small,
-.shell .page-today .widget-item[data-widget-size='1x1'] .focus-now,
 .shell .page-today .widget-item[data-widget-size='1x1'] .weather-card-header,
 .shell .page-today .widget-item[data-widget-size='1x1'] .weather-metrics,
 .shell .page-today .widget-item[data-widget-size='1x1'] .weather-details,
 .shell .page-today .widget-item[data-widget-size='1x1'] .weekday-names,
 .shell .page-today .widget-item[data-widget-size='1x1'] .week-window,
 .shell .page-today .widget-item[data-widget-size='1x1'] .agenda-window > section:not(:first-child),
-.shell .page-today .widget-item[data-widget-size='1x1'] .agenda-window .alarm,
 .shell .page-today .widget-item[data-widget-size='1x1'] .agenda-window .link {
   display: none;
 }
@@ -2177,10 +2216,6 @@
   padding: 4px 12px;
   gap: 8px;
   font-size: 10px;
-}
-.shell .page-today .widget-item[data-widget-size='2x1'] .weather-metrics span:nth-child(n + 2),
-.shell .page-today .widget-item[data-widget-size='2x1'] .weather-refresh {
-  display: none;
 }
 .shell .page-today .widget-item[data-widget-size='2x1'] .week {
   padding: 8px 12px;
@@ -2379,6 +2414,42 @@
   font-size: 12px;
   font-weight: 700;
 }
+.shell .page-today .focus-card-target {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  color: inherit;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.shell .page-today .focus-card-target:hover strong {
+  color: #0b7f78;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.shell .page-today .focus-card-target:focus-visible {
+  outline: 2px solid rgb(22 143 136 / 0.7);
+  outline-offset: 2px;
+}
+.shell .page-today .focus-card-target-badge {
+  flex: 0 0 auto;
+  padding: 2px 5px;
+  border: 1px solid rgb(22 143 136 / 0.18);
+  border-radius: 999px;
+  color: color-mix(in srgb, #0b7f78 78%, var(--lens-ink));
+  background: rgb(255 255 255 / 0.26);
+  font-size: 8px;
+  font-weight: 650;
+  line-height: 1;
+}
 .shell .page-today .widget-item[data-widget-id='focus'] .fm-compact {
   align-self: end;
   min-width: 0;
@@ -2436,8 +2507,8 @@
   border: 1px solid var(--widget-border) !important;
   background: var(--widget-surface) !important;
   box-shadow: var(--widget-shadow) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(145%);
-  backdrop-filter: blur(24px) saturate(145%);
+  -webkit-backdrop-filter: blur(var(--frost-blur, 24px)) saturate(145%);
+  backdrop-filter: blur(var(--frost-blur, 24px)) saturate(145%);
 }
 
 .shell .page-today .widget-item .day-clock,
@@ -2619,7 +2690,7 @@
   height: 100% !important;
   min-height: 0 !important;
   max-height: none !important;
-  transform: translateY(10px) !important;
+  transform: none !important;
 }
 
 /* Optional capability cards share the same material but use one quiet accent
@@ -2639,8 +2710,8 @@
   background: var(--widget-surface) !important;
   box-shadow: var(--widget-shadow) !important;
   color: var(--lens-ink, #123e39);
-  -webkit-backdrop-filter: blur(24px) saturate(145%);
-  backdrop-filter: blur(24px) saturate(145%);
+  -webkit-backdrop-filter: blur(var(--frost-blur, 24px)) saturate(145%);
+  backdrop-filter: blur(var(--frost-blur, 24px)) saturate(145%);
 }
 .shell .page-today .capability-card-blue {
   --capability-accent: #2d82a1;
@@ -2683,6 +2754,91 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+.shell .page-today .capability-card-body {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  align-content: start;
+  gap: 8px;
+}
+.shell .page-today .capability-card-primary {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+.shell .page-today .capability-card-primary strong,
+.shell .page-today .capability-card-primary span,
+.shell .page-today .capability-card-secondary span,
+.shell .page-today .capability-card-secondary b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shell .page-today .capability-card-primary strong {
+  color: var(--lens-ink, #123e39);
+  font-size: 13px;
+  font-weight: 720;
+}
+.shell .page-today .capability-card-primary span,
+.shell .page-today .capability-card-meta,
+.shell .page-today .capability-card-excerpt,
+.shell .page-today .capability-card-empty {
+  color: color-mix(in srgb, var(--lens-ink, #123e39) 68%, transparent);
+  font-size: 10px;
+  line-height: 1.4;
+}
+.shell .page-today .capability-card-excerpt {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.shell .page-today .capability-card-meta {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 7px 12px;
+}
+.shell .page-today .capability-card-meta .is-warning {
+  color: #b25145;
+  font-weight: 700;
+}
+.shell .page-today .capability-progress {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.34);
+  box-shadow: inset 0 1px 2px rgb(13 70 68 / 0.08);
+}
+.shell .page-today .capability-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--capability-accent), color-mix(in srgb, var(--capability-accent) 55%, #c9f5e9));
+  transition: width 300ms ease;
+}
+.shell .page-today .capability-card-secondary {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 7px;
+  border-top: 1px solid rgb(13 70 68 / 0.1);
+  color: color-mix(in srgb, var(--lens-ink, #123e39) 70%, transparent);
+  font-size: 10px;
+}
+.shell .page-today .capability-card-secondary b {
+  flex: 0 0 auto;
+  color: var(--capability-accent);
+  font-size: 11px;
+}
+.shell .page-today .capability-card-empty {
+  margin: 0;
+  white-space: normal;
+}
 .shell .page-today .capability-card > a {
   display: inline-flex;
   width: max-content;
@@ -2694,10 +2850,165 @@
   font-weight: 700;
   text-decoration: none;
 }
+.shell .page-today .capability-card-action {
+  display: inline-flex;
+  width: max-content;
+  align-items: center;
+  gap: 4px;
+  margin-top: auto;
+  padding: 0;
+  border: 0;
+  color: var(--capability-accent);
+  background: transparent;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
 .shell .page-today .capability-card > a:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.shell .page-today .capability-card-action:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.shell .page-today .widget-item[data-widget-id='projects'][data-widget-size='1x1'] .capability-card-body,
+.shell .page-today .widget-item[data-widget-id='meetings'][data-widget-size='1x1'] .capability-card-body,
+.shell .page-today .widget-item[data-widget-id='learning'][data-widget-size='1x1'] .capability-card-body,
+.shell .page-today .widget-item[data-widget-id='action-inbox'][data-widget-size='1x1'] .capability-card-body,
+.shell .page-today .widget-item[data-widget-id='time-budget'][data-widget-size='1x1'] .capability-card-body {
+  gap: 4px;
+}
+.shell .page-today .widget-item[data-widget-size='1x1'] .capability-card-primary span,
+.shell .page-today .widget-item[data-widget-size='1x1'] .capability-card-meta,
+.shell .page-today .widget-item[data-widget-size='1x1'] .capability-card-excerpt,
+.shell .page-today .widget-item[data-widget-size='1x1'] .capability-card-secondary,
+.shell .page-today .widget-item[data-widget-size='1x1'] .capability-progress {
+  display: none;
+}
+.shell .page-today .widget-item[data-widget-size='1x1'] .capability-card-primary strong {
+  font-size: 11px;
+}
+.shell .page-today .widget-item[data-widget-size='1x1'] .capability-card {
+  gap: 4px;
+  padding: 9px 10px;
+}
+.shell .page-today .widget-item[data-widget-size='1x1'] .capability-card-action,
+.shell .page-today .widget-item[data-widget-size='1x1'] .capability-card > a {
+  font-size: 9px;
+}
+.shell .page-today .widget-item[data-widget-size='2x1'] .capability-card-excerpt,
+.shell .page-today .widget-item[data-widget-size='2x1'] .capability-card-secondary {
+  display: none;
+}
+.shell .page-today .widget-item[data-widget-size='2x1'] .capability-card-body {
+  gap: 6px;
+}
+
+/* Folia is intentionally a single-cell launch tile in the top row. It keeps
+   the same quiet glass language as the neighboring focus card while making
+   the music destination visible without opening the full player. */
+.shell .page-today .widget-item[data-widget-id='folia'] .folia-home-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 12px;
+  overflow: hidden;
+  color: rgb(20 52 58 / 0.92);
+  border: 1px solid rgb(255 255 255 / 0.68);
+  border-radius: 22px;
+  background:
+    radial-gradient(circle at 24% 20%, rgb(255 214 151 / 0.42), transparent 42%),
+    linear-gradient(145deg, rgb(30 39 73 / 0.90), rgb(20 104 107 / 0.82));
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 0.36),
+    0 18px 32px -20px rgb(6 44 58 / 0.76);
+  cursor: pointer;
+  transition: transform 180ms ease, box-shadow 180ms ease, filter 180ms ease;
+}
+.shell .page-today .widget-item[data-widget-id='folia'] .folia-home-card::after {
+  content: '';
+  position: absolute;
+  width: 90px;
+  height: 90px;
+  right: -30px;
+  bottom: -32px;
+  border-radius: 999px;
+  background: rgb(204 171 111 / 0.22);
+  filter: blur(4px);
+  pointer-events: none;
+}
+.shell .page-today .widget-item[data-widget-id='folia'] .folia-home-card:hover,
+.shell .page-today .widget-item[data-widget-id='folia'] .folia-home-card:focus-visible {
+  transform: translateY(-2px);
+  filter: saturate(1.08);
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 0.48),
+    0 22px 38px -20px rgb(6 44 58 / 0.84);
+  outline: none;
+}
+.folia-home-orb {
+  position: relative;
+  z-index: 1;
+  width: 35px;
+  height: 35px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  color: rgb(32 29 26 / 0.9);
+  border-radius: 50%;
+  background: rgb(218 179 112 / 0.96);
+  box-shadow: 0 0 0 7px rgb(218 179 112 / 0.11), 0 8px 18px -10px rgb(0 0 0 / 0.7);
+}
+.folia-home-copy {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+  color: rgb(244 239 230 / 0.94);
+}
+.folia-home-copy span {
+  color: rgb(218 179 112 / 0.94);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .16em;
+}
+.folia-home-copy strong {
+  overflow: hidden;
+  font-size: 15px;
+  line-height: 1.05;
+  letter-spacing: -.04em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.folia-home-copy small {
+  color: rgb(226 231 232 / 0.64);
+  font-size: 10px;
+  white-space: nowrap;
+}
+.folia-home-open {
+  position: relative;
+  z-index: 1;
+  width: 27px;
+  height: 27px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  color: rgb(245 241 233 / 0.82);
+  border: 1px solid rgb(255 255 255 / 0.22);
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.08);
+  cursor: pointer;
+}
+.folia-home-open:hover { background: rgb(255 255 255 / 0.18); }
 
 /* Compact the workspace masthead so the first row of widgets starts close to
    the navigation while keeping the title and edit affordance readable. */
@@ -2731,4 +3042,789 @@
     min-height: 32px;
     padding-inline: 11px;
   }
+}
+
+/* Measure each widget, since a 1×1 tile can range from 65px to 220px.
+   A card's compact state depends on its own space, including in the editor. */
+.shell .page-today .widget-item:not([data-widget-id='tasks']) > .widget-content {
+  container: tile / size;
+}
+.shell .page-today .widget-item[data-widget-id='reminders'] .agenda-window {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  padding: clamp(7px, 7cqw, 14px);
+  scrollbar-width: none;
+}
+.shell .page-today .widget-item[data-widget-id='reminders'] .agenda-window > section {
+  min-width: 0;
+  margin: 0;
+}
+.shell .page-today .widget-item[data-widget-id='reminders'] .agenda-window .subhead {
+  min-width: 0;
+  gap: 3px;
+  margin: 0 0 5px;
+}
+.shell .page-today .widget-item[data-widget-id='reminders'] .agenda-window .subhead h2 {
+  white-space: nowrap;
+  gap: 4px;
+  font-size: 12px;
+}
+.shell .page-today .widget-item[data-widget-id='reminders'][data-widget-size='1x1'] .agenda-window .alarm {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  gap: 4px;
+  grid-template-columns: minmax(0, 1fr);
+  text-align: left;
+  padding: 4px 0;
+  line-height: 1.35;
+  font-size: 12px;
+}
+.shell .page-today .widget-item[data-widget-id='reminders'][data-widget-size='1x1'] .alarm span {
+  display: flex;
+  gap: 5px;
+  width: 100%;
+  align-items: baseline;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.shell .page-today .widget-item[data-widget-id='reminders'][data-widget-size='1x1'] .alarm span:last-child {
+  display: block;
+}
+.shell .page-today .widget-item[data-widget-id='reminders'] .alarm b {
+  color: inherit;
+  font-size: clamp(14px, 13cqw, 20px);
+  font-variant-numeric: tabular-nums;
+}
+.shell .page-today .widget-item[data-widget-id='focus'] .focus-card-main {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-width: 0;
+  gap: 4px;
+}
+.shell .page-today .widget-item[data-widget-id='focus'] .focus-card .focus-now {
+  display: inline-flex;
+  flex-shrink: 0;
+  width: auto;
+  font-size: 11px;
+  padding: 4px 8px;
+  height: 25px;
+}
+.shell .page-today .widget-item[data-widget-id='focus'] .focus-card-main strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: clamp(15px, 13cqw, 23px);
+}
+.shell .page-today .widget-item[data-widget-id='focus'] .focus-card .fm-compact {
+  min-width: 0;
+  margin: 0;
+}
+.shell .page-today .widget-item[data-widget-id='calendar'] .week-days button .task-dot {
+  visibility: hidden;
+}
+.shell .page-today .widget-item .week-heading > a { white-space: nowrap; }
+.shell .page-today .widget-item .focus-card { width: 100%; height: 100%; min-height: 0; }
+@container tile (max-width: 142px) {
+  .shell .page-today .widget-item[data-widget-id='focus'] .focus-card {
+    padding: 8px;
+    grid-template-rows: auto auto auto auto;
+    align-content: center;
+    gap: 3px;
+  }
+  .shell .page-today .widget-item[data-widget-id='focus'] .focus-card-context > span,
+  .shell .page-today .widget-item[data-widget-id='focus'] .fm-compact .fm-name small,
+  .shell .page-today .widget-item[data-widget-id='focus'] .fm-compact .fm-open > svg:last-child,
+  .shell .page-today .widget-item[data-widget-id='folia'] .folia-home-open { display: none; }
+  .shell .page-today .widget-item[data-widget-id='focus'] .fm-compact .fm-open {
+    padding: 3px;
+    min-height: 24px;
+    height: 24px;
+    gap: 3px;
+  }
+  .shell .page-today .widget-item[data-widget-id='reminders'] .agenda .subhead h2 > svg { display:none; }
+}
+@container tile (max-width: 105px) {
+  .shell .page-today .widget-item[data-widget-id='focus'] .focus-card {
+    justify-items: center;
+    gap: 4px;
+    padding: 4px;
+    grid-template-rows: auto auto;
+  }
+  .shell .page-today .widget-item[data-widget-id='focus'] .focus-card-context,
+  .shell .page-today .widget-item[data-widget-id='focus'] .fm-compact,
+  .shell .page-today .widget-item[data-widget-id='reminders'] .agenda .subhead > button,
+  .shell .page-today .widget-item[data-widget-id='reminders'] .agenda .subhead svg,
+  .shell .page-today .widget-item[data-widget-id='reminders'] .agenda .alarm ~ .alarm,
+  .shell .page-today .widget-item[data-widget-id='reminders'] .agenda .alarm span:last-child,
+  .shell .page-today .widget-item[data-widget-id='folia'] .folia-home-copy span { display: none !important; }
+  .shell .page-today .widget-item[data-widget-id='reminders'] .agenda .alarm span:first-child {
+    font-size: 0;
+    justify-content: center;
+  }
+  .shell .page-today .widget-item[data-widget-id='reminders'] .agenda-window > section:first-child {
+    display: grid;
+    align-content: center;
+    min-height: 100%;
+    justify-items: center;
+  }
+  .shell .page-today .widget-item[data-widget-id='reminders'] .agenda-window .subhead { margin: 0; }
+  .shell .page-today .widget-item[data-widget-id='reminders'] .agenda-window .rest {
+    padding: 0; font-size: 10px; white-space: nowrap;
+  }
+}
+@media (max-width: 860px) {
+  .shell .page-today .widget-board.overview.today-layout {
+    --widget-gap: clamp(7px, 2.5vw, 12px);
+    padding: 48px 0 8px;
+    max-height: none;
+    margin: 0 auto;
+  }
+}
+@media (max-width: 659px), (max-width: 860px) and (min-height: 541px) {
+  .shell .page-today .widget-board.overview.today-layout:not(.is-editing) {
+    --fold-widget-grid: 1;
+    grid-template-columns: repeat(4, var(--widget-cell-size, 72px)) !important;
+    grid-auto-flow: row dense;
+    overflow-x: hidden;
+  }
+  .shell .page-today .widget-board:not(.is-editing) .widget-item {
+    grid-column: auto / span var(--tile-width) !important;
+    grid-row: auto / span var(--tile-height) !important;
+    order: var(--tile-order);
+  }
+}
+@media (max-width: 860px) {
+  .shell .page-today .widget-board .widget-board-toolbar {
+    min-height: 40px;
+    padding: 0;
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+  }
+  .shell .page-today .widget-board .widget-board-actions { width: auto; }
+  .shell .page-today .widget-board .widget-board-title { flex-shrink: 0; }
+  .shell .page-today .widget-board .widget-board-title small,
+  .shell .page-today .widget-board.is-editing .widget-board-title,
+  .shell .page-today .widget-board .widget-edit-chrome > span { display:none; }
+  .shell .page-today .widget-board .widget-action { padding-inline: 8px; gap: 3px; }
+  .shell .page-today .widget-board.is-editing .widget-board-actions { width: 100%; justify-content: space-between; }
+  .shell .page-today .widget-board.is-editing .widget-action svg { display: none; }
+  .shell .page-today .widget-board.is-editing .widget-edit-chrome { inset: 3px 3px auto; }
+  .shell .page-today .widget-board.is-editing .widget-edit-actions { max-width: 100%; gap: 2px; }
+  .shell .page-today .widget-board.is-editing .widget-size-select { min-width: 0; }
+  .shell .page-today .widget-item[data-widget-id='tasks'] .today-tasks { padding: 10px 12px; }
+  .shell .page-today .widget-item[data-widget-id='tasks'] .today-tasks .day-head {
+    display: flex; min-width: 0; align-items: center; gap: 7px; padding: 0;
+  }
+  .shell .page-today .widget-item[data-widget-id='tasks'] .today-tasks .day-head h1 { font-size: 17px; white-space: nowrap; }
+  .shell .page-today .widget-item[data-widget-id='tasks'] .today-tasks .day-window { min-height: 0; }
+}
+
+/* Keep dark wallpapers translucent without putting white text directly on
+   the brightest part of the picture. */
+html[data-tone='dark'] .shell .page-today .widget-board.overview.today-layout {
+  --widget-surface:
+    linear-gradient(134deg, #ffffff29, #ffffff05 42%, #091e3717 86%, #ffffff13),
+    rgb(14 39 61 / .57);
+  --widget-chart: #90efde;
+}
+.shell .page-today .widget-item[data-widget-id='reminders'] .agenda {
+  translate: none;
+}
+.shell .page-today .widget-item[data-widget-id='reminders'] .agenda-window,
+.shell .page-today .widget-item[data-widget-id='reminders'] .agenda .alarm span {
+  margin: 0;
+}
+.shell .page-today .widget-item[data-widget-id='reminders'] .agenda-window .subhead {
+  min-height: 20px;
+}
+.shell .page-today .widget-item[data-widget-id='focus'] .focus-card {
+  border-radius: 20px;
+  display: grid;
+  align-content: center;
+  padding-block: 6px;
+  height: 100%;
+  box-sizing: border-box;
+}
+.shell .page-today .widget-item[data-widget-id='folia'] .folia-home-card {
+  border-color: var(--widget-border);
+  background: radial-gradient(ellipse at 15% 25%, #efcc862b, transparent 66%), var(--widget-surface);
+  color: var(--lens-ink);
+  box-shadow: var(--widget-shadow);
+}
+.shell .page-today .widget-item[data-widget-id='folia'] .folia-home-copy :is(strong, small) {
+  color: inherit;
+  white-space: nowrap;
+}
+.shell .page-today .widget-item[data-widget-id='folia'] .folia-home-copy span {
+  color: var(--lens-muted);
+}
+.shell .page-today .widget-item[data-widget-id='weather'] .weather-metrics[data-unavailable] > span {
+  display: none;
+}
+.shell .page-today .widget-item[data-widget-id='weather'][data-widget-size='2x2'] .weather-card {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+.shell .page-today .widget-item[data-widget-id='weather'] .weather-reading small {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  white-space: nowrap;
+}
+.shell .page-today .widget-item[data-widget-id='weather'] .weather-reading small span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.shell .page-today .widget-item[data-widget-id='weather'][data-widget-size='2x2'] .weather-details {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  padding: 6px 12px 10px;
+}
+.shell .page-today .widget-item[data-widget-id='weather'] .weather-forecast-block {
+  display: grid;
+  height: 100%;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  gap: 0;
+}
+.shell .page-today .widget-item[data-widget-id='weather'] .weather-hourly-chart {
+  height: 100%;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 2px;
+  margin: 0;
+  color: var(--widget-chart, #10797f);
+}
+.shell .page-today .widget-item[data-widget-id='weather'] .weather-hourly-chart > svg {
+  height: 100%;
+  min-height: 0;
+}
+.shell .page-today .widget-item[data-widget-id='weather'] .weather-chart-labels {
+  padding: 0;
+}
+.shell .page-today .widget-item[data-widget-id='weather'] .weather-chart-labels b {
+  color: var(--lens-muted);
+}
+.shell .page-today .widget-item[data-widget-id='calendar'] .week-days {
+  grid-template-rows: repeat(var(--week-rows), minmax(0, 1fr));
+  flex: 1;
+}
+.shell .page-today .widget-item[data-widget-id='calendar'] .week-days button b {
+  white-space: nowrap;
+  line-height: 1;
+}
+@container tile (max-width: 300px) {
+  .shell .page-today .widget-item[data-widget-id='weather'] .weather-card-header { padding: 8px 10px 0; }
+  .shell .page-today .widget-item[data-widget-id='weather'] .weather-summary { padding: 6px 10px; gap: 8px; }
+  .shell .page-today .widget-item[data-widget-id='weather'] .weather-reading time,
+  .shell .page-today .widget-item[data-widget-id='weather'] .weather-metrics span:nth-child(3) { display:none; }
+  .shell .page-today .widget-item[data-widget-id='weather'] .weather-metrics { padding: 0 10px 5px; gap: 6px; }
+  .shell .page-today .widget-item[data-widget-id='calendar'] .week { padding: 10px; }
+  .shell .page-today .widget-item[data-widget-id='calendar'] .week-days { gap: 2px; margin-top: 2px; }
+  .shell .page-today .widget-item[data-widget-id='calendar'] .week-heading > a svg { display:none; }
+}
+@container tile (max-width: 251px) {
+  .shell .page-today .widget-item[data-widget-id='weather'][data-widget-size='2x2'] .weather-card {
+    position: relative;
+  }
+  .shell .page-today .widget-item[data-widget-id='weather'] .weather-card-header,
+  .shell .page-today .widget-item[data-widget-id='weather'] .weather-metrics > span,
+  .shell .page-today .widget-item[data-widget-id='weather'] .weather-feels { display: none; }
+  .shell .page-today .widget-item[data-widget-id='weather'] .weather-card .weather-metrics {
+    position: absolute;
+    right: 6px;
+    top: 5px;
+    padding: 0;
+  }
+  .shell .page-today .widget-item[data-widget-id='weather'] .weather-refresh {
+    font-size: 0; gap: 0; padding: 5px; border-radius: 50%;
+  }
+  .shell .page-today .widget-item[data-widget-id='weather'] .weather-summary { padding: 7px 8px; gap: 5px; }
+  .shell .page-today .widget-item[data-widget-id='weather'] .weather-icon {
+    height: 34px; width: 34px; flex: 0 0 34px; border-radius: 11px;
+  }
+  .shell .page-today .widget-item[data-widget-id='weather'] .weather-icon svg { width: 23px; height: 23px; }
+  .shell .page-today .widget-item[data-widget-id='weather'] .weather-reading {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+    grid-template-columns: auto 1fr;
+    gap: 2px 4px;
+    align-items: baseline;
+  }
+  .shell .page-today .widget-item[data-widget-id='weather'] .weather-reading small {
+    grid-column: 1/-1; font-size: 10px; padding-right: 24px;
+  }
+  .shell .page-today .widget-item[data-widget-id='weather'] .weather-reading small svg { display:none; }
+  .shell .page-today .widget-item[data-widget-id='weather'] .weather-reading strong { font-size: 21px; line-height: 1.1; }
+  .shell .page-today .widget-item[data-widget-id='weather'] .weather-reading > span {
+    font-size: 11px; white-space: nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  .shell .page-today .widget-item[data-widget-id='weather'][data-widget-size='2x2'] .weather-details { padding: 4px 8px 8px; }
+  .shell .page-today .widget-item[data-widget-id='weather'] .weather-chart-labels {
+    grid-template-columns: repeat(4,minmax(0,1fr));
+  }
+  .shell .page-today .widget-item[data-widget-id='weather'] .weather-chart-labels span:nth-child(even) { display:none; }
+  .shell .page-today .widget-item[data-widget-id='calendar'] .week { padding: 5px 7px 7px; }
+  .shell .page-today .widget-item[data-widget-id='calendar'] .week :is(.week-heading,.week-arrows) { gap: 2px; min-height: 20px; }
+  .shell .page-today .widget-item[data-widget-id='calendar'] .week-heading > a { font-size: 12px; }
+  .shell .page-today .widget-item[data-widget-id='calendar'] .calendar-year { display:none; }
+  .shell .page-today .widget-item[data-widget-id='calendar'] .week-arrows button { padding:0; width:21px; height:21px; font-size:10px; }
+  .shell .page-today .widget-item[data-widget-id='calendar'] .week-arrows button.link { white-space:nowrap; width:auto; border:0; padding-inline:2px; background:none; }
+  .shell .page-today .widget-item[data-widget-id='calendar'] .week-window,
+  .shell .page-today .widget-item[data-widget-id='calendar'] .weekday-names { margin-top: 2px; }
+  .shell .page-today .widget-item[data-widget-id='calendar'] .weekday-names { font-size: 9px; }
+  .shell .page-today .widget-item[data-widget-id='calendar'] .week-days { gap:0; margin:0; }
+  .shell .page-today .widget-item[data-widget-id='calendar'] .week-days button { border-radius: 50%; gap:0; padding:0; }
+  .shell .page-today .widget-item[data-widget-id='calendar'] .week-days button b { font-size: clamp(10px, 6cqw, 12px); }
+  .shell .page-today .widget-item[data-widget-id='calendar'] .week-days button .has-tasks {
+    position: absolute; bottom: 0; width: 3px; height: 3px; box-shadow:none;
+  }
+}
+@container tile (max-width: 120px) {
+  .shell .page-today .widget-item[data-widget-id='folia'] .folia-home-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 4px;
+    gap: 5px;
+    border-radius: 18px;
+  }
+  .shell .page-today .widget-item[data-widget-id='folia'] .folia-home-copy { text-align: center; }
+  .shell .page-today .widget-item[data-widget-id='folia'] .folia-home-copy small,
+  .shell .page-today .widget-item[data-widget-id='folia'] .folia-home-copy span { display:none; }
+  .shell .page-today .widget-item[data-widget-id='reminders'] .agenda .alarm { min-height:0; border:0; }
+  .shell .page-today .widget-item[data-widget-id='reminders'] .agenda-window section .alarm span { margin: 0; }
+}
+@container tile (max-width: 251px) {
+  .shell .page-today .widget-item[data-widget-id='calendar'] .week-heading .expand-month {
+    display: inline-flex;
+    padding: 0;
+    width: 19px;
+    height: 19px;
+  }
+  .shell .page-today .widget-item[data-widget-id='calendar'] .week-arrows .link {
+    font-size: 0;
+    width: 17px;
+  }
+  .shell .page-today .widget-item[data-widget-id='calendar'] .week-arrows .link::after {
+    content: '今';
+    font-size: 10px;
+  }
+}
+@container tile (max-width: 118px) {
+  .shell .page-today .widget-item[data-widget-id='focus'] .focus-card { position: relative; }
+  .shell .page-today .widget-item[data-widget-id='focus'] .focus-card .focus-now {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .shell .page-today .widget-item[data-widget-id='focus'] .focus-card:has(:focus-visible) {
+    outline: 2px solid currentColor;
+    outline-offset: -3px;
+  }
+  .shell .page-today .widget-item[data-widget-id='focus'] .focus-card .focus-now::before,
+  .shell .page-today .widget-item[data-widget-id='focus'] .focus-card .focus-now::after,
+  .shell .page-today .widget-item[data-widget-id='focus'] .focus-card-context > span { display:none; }
+  .shell .page-today .widget-item[data-widget-id='focus'] .focus-card-main { justify-content:center; }
+}
+@media (min-width: 861px) {
+  /* Larger drafts reduce the available scrollport. Keep quick add within it. */
+  .shell .page-today:has(.home-compose textarea:not(:placeholder-shown), .attachment-draft)
+    .widget-item[data-widget-id='tasks'][data-fit] .today-tasks {
+    max-height: max(168px, 100cqh) !important;
+  }
+}
+@media (max-width: 520px) {
+  .shell .page-today .capture .home-compose:not(:focus-within):not(:has(.attachment-draft, textarea:not(:placeholder-shown))) {
+    padding: 8px;
+    min-height: 56px;
+  }
+  .shell .page-today .capture .home-compose:not(:focus-within):not(:has(.attachment-draft, textarea:not(:placeholder-shown))) .composer-line {
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .shell .page-today .capture .home-compose:not(:focus-within):not(:has(.attachment-draft, textarea:not(:placeholder-shown))) .composer-line > :not(textarea,.attachment-picker,.agent-mode-button,.composer-voice-btn,.send) {
+    display: none;
+  }
+  .shell .page-today .capture .home-compose .composer-line textarea { flex: 1; min-width: 0; }
+}
+@media (max-width: 520px) and (max-height: 390px) {
+  .shell .page-today:has(.capture .attachment-draft) {
+    gap: 4px;
+    padding-top: 0;
+  }
+  .shell .page-today:has(.capture .attachment-draft) .widget-board.overview.today-layout {
+    padding-block: 36px 0;
+  }
+  .shell .page-today .capture .home-compose:has(.attachment-draft) {
+    padding-block: 6px;
+    gap: 6px;
+  }
+}
+
+/* A short landscape viewport has room for a side rail, not another top row. */
+@media (min-width: 660px) and (max-width: 960px) and (max-height: 540px) {
+  .shell .page-today .widget-board.overview.today-layout:not(.is-editing) {
+    --fit-home-rows: 3;
+    --widget-gap: 9px;
+    gap: var(--widget-gap);
+    justify-content: center;
+    align-content: start;
+    padding: 2px 48px 2px 0;
+    box-sizing: border-box;
+  }
+  .shell .page-today .widget-board:not(.is-editing) .widget-board-toolbar {
+    inset: 2px 0 auto auto;
+    width: 40px;
+    min-height: 40px;
+    padding: 0;
+  }
+  .shell .page-today .widget-board:not(.is-editing) .widget-board-title {
+    display: none;
+  }
+  .shell .page-today .widget-board:not(.is-editing) .widget-board-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .shell .page-today .widget-board:not(.is-editing) .widget-action {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    font-size: 0;
+    gap: 0;
+    justify-content: center;
+  }
+  .shell .page-today .widget-board:not(.is-editing) .widget-action svg {
+    width: 18px;
+    height: 18px;
+  }
+  .shell .page-today .capture .home-compose:not(:focus-within):not(:has(.attachment-draft, textarea:not(:placeholder-shown))) {
+    padding-block: 6px;
+    min-height: 52px;
+  }
+}
+
+.shell .page-today .widget-file-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.shell .page-today .widget-file-row label {
+  position: relative;
+  flex: none;
+  cursor: pointer;
+  align-items: center;
+}
+.shell .page-today .widget-file-row label:focus-within {
+  outline: 2px solid currentColor;
+}
+.shell .page-today .widget-file-row input[type='file'] {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.shell .page-today .widget-file-row small {
+  flex: 1;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+/* Keep the primary label separate from the action at every tile height. */
+.shell .page-today .widget-item .capability-card {
+  position: relative;
+  grid-template-rows: auto minmax(0, 1fr) 16px;
+}
+.shell .page-today .widget-item .capability-card-head,
+.shell .page-today .widget-item .capability-card-head strong {
+  line-height: 1.15;
+}
+.shell .page-today .widget-item .capability-card-body {
+  overflow: hidden;
+}
+.shell .page-today .widget-item .capability-card-head > span,
+.shell .page-today .widget-item .capability-card-meta {
+  white-space: nowrap;
+}
+.shell .page-today .widget-item .capability-card-head strong {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.shell .page-today .widget-item .capability-card > :is(a, button) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: inherit;
+  align-items: flex-end;
+  justify-content: start;
+  border-radius: inherit;
+}
+html[data-tone='dark'] .shell .page-today .widget-item .capability-card {
+  --capability-accent: #a0f4e3;
+}
+html[data-tone='dark'] .shell .page-today .widget-item .capability-card-blue {
+  --capability-accent: #b3eaff;
+}
+html[data-tone='dark'] .shell .page-today .widget-item .capability-card-amber {
+  --capability-accent: #ffda98;
+}
+html[data-tone='dark'] .shell .page-today .day-list .day-meta .danger {
+  color: #ffd3bf;
+  font-weight: 600;
+}
+@container tile (max-height: 164px) {
+  .shell .page-today .widget-item .capability-card {
+    gap: 5px;
+    padding: clamp(9px, 8cqh, 13px) clamp(10px, 6cqw, 15px);
+  }
+  .shell .page-today .widget-item .capability-card-body {
+    gap: 4px;
+  }
+  .shell .page-today .widget-item .capability-card-secondary,
+  .shell .page-today .widget-item .capability-card-excerpt {
+    display: none;
+  }
+}
+@container tile (max-height: 139px) {
+  .shell .page-today .widget-item .capability-card-meta,
+  .shell .page-today .widget-item .capability-progress {
+    display: none;
+  }
+}
+@container tile (max-height: 118px) {
+  .shell .page-today .widget-item .capability-card {
+    grid-template-rows: auto auto;
+    align-content: center;
+    row-gap: clamp(4px, 7cqh, 8px);
+    padding: 6px 11px;
+  }
+  .shell .page-today .widget-item .capability-card-head { gap: 5px; }
+  .shell .page-today .widget-item .capability-card-head strong {
+    font-size: clamp(14px, 21cqh, 18px);
+  }
+  .shell .page-today .widget-item .capability-card-head > span {
+    gap: 4px;
+    font-size: 11px;
+  }
+  .shell .page-today .widget-item .capability-card-body {
+    padding-right: 16px;
+  }
+  .shell .page-today .widget-item .capability-card-primary strong {
+    font-size: 12px;
+    line-height: 1.35;
+  }
+  .shell .page-today .widget-item .capability-card-primary span { display: none; }
+  .shell .page-today .widget-item .capability-card > :is(a, button) {
+    padding: 0;
+    gap: 0;
+    font-size: 0;
+  }
+  .shell .page-today .widget-item .capability-card-body {
+    grid-row: 2;
+    grid-column: 1;
+  }
+  .shell .page-today .widget-item .capability-card > :is(a, button) svg {
+    position: absolute;
+    right: 10px;
+    top: calc(50% + 6px);
+    width: 13px;
+    height: 13px;
+  }
+  .shell .page-today .widget-item .capability-card:has(:focus-visible) {
+    outline: 2px solid currentColor;
+    outline-offset: -3px;
+  }
+}
+@container tile (max-width: 137px) {
+  .shell .page-today .widget-item .capability-card-head {
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+  .shell .page-today .widget-item .capability-card-head span svg,
+  .shell .page-today .widget-item .capability-card > :is(a, button) svg {
+    display: none;
+  }
+  .shell .page-today .widget-item .capability-card-head strong {
+    max-width: 100%;
+    font-size: clamp(12px, 17cqw, 18px);
+  }
+  .shell .page-today .widget-item[data-widget-size='1x1'] .capability-card {
+    justify-items: center;
+    align-content: center;
+    padding: 5px;
+    gap: 4px;
+    grid-template-rows: auto auto;
+  }
+  .shell .page-today .widget-item[data-widget-size='1x1'] .capability-card-body {
+    display: none;
+  }
+}
+@container tile (min-width: 106px) and (max-height: 180px) {
+  .shell .page-today .widget-item[data-widget-id='reminders'][data-widget-size='1x1'] .agenda-window {
+    padding: 7px 10px 9px;
+  }
+  .shell .page-today .widget-item[data-widget-id='reminders'][data-widget-size='1x1'] .agenda-window .subhead {
+    height: 28px;
+    min-height: 0;
+    margin: 0 0 2px;
+  }
+  .shell .page-today .widget-item[data-widget-id='reminders'][data-widget-size='1x1'] .agenda-window .alarm {
+    height: calc((100cqh - 40px) / 2);
+    min-height: 34px;
+    padding: 0;
+    align-content: center;
+    gap: 1px;
+    font-size: 11px;
+    line-height: 1.18;
+  }
+  .shell .page-today .widget-item[data-widget-id='reminders'][data-widget-size='1x1'] .agenda .alarm b {
+    font-size: clamp(14px, 12cqw, 18px);
+    line-height: 1.1;
+  }
+  .shell .page-today .widget-item[data-widget-id='reminders'][data-widget-size='1x1'] .agenda .alarm span:first-child {
+    font-size: 10px;
+    gap: 4px;
+  }
+}
+
+/* Keep location precision and data age readable when the full header is folded. */
+.shell .page-today .widget-item[data-widget-id='weather'] .weather-reading small {
+  gap: 4px;
+}
+.shell .page-today .widget-item[data-widget-id='weather'] .weather-network,
+.shell .page-today .widget-item[data-widget-id='weather'] .weather-short-status {
+  flex: none;
+  font-weight: 600;
+}
+.shell .page-today .widget-item[data-widget-id='weather'] .weather-short-status {
+  display: none;
+}
+.shell .page-today .widget-item[data-widget-id='weather'] .weather-place {
+  min-width: 0;
+}
+.shell .page-today .widget-item[data-widget-id='weather']:is([data-widget-size='1x1'],[data-widget-size='2x1']) .weather-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
+.shell .page-today .widget-item[data-widget-id='weather']:is([data-widget-size='1x1'],[data-widget-size='2x1']) .weather-network,
+.shell .page-today .widget-item[data-widget-id='weather']:is([data-widget-size='1x1'],[data-widget-size='2x1']) .weather-reading time,
+.shell .page-today .widget-item[data-widget-id='weather']:is([data-widget-size='1x1'],[data-widget-size='2x1']) .weather-metrics > span {
+  display: none;
+}
+.shell .page-today .widget-item[data-widget-id='weather']:is([data-widget-size='1x1'],[data-widget-size='2x1']) .weather-short-status {
+  display: inline;
+}
+.shell .page-today .widget-item[data-widget-id='weather'][data-widget-size='2x1'] .weather-summary {
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  box-sizing: border-box;
+}
+.shell .page-today .widget-item[data-widget-id='weather'][data-widget-size='2x1'] .weather-metrics {
+  position: absolute;
+  right: 5px;
+  top: 5px;
+  padding: 0;
+}
+.shell .page-today .widget-item[data-widget-id='weather'][data-widget-size='2x1'] .weather-refresh {
+  display: inline-flex;
+  padding: 6px;
+  font-size: 0;
+  gap: 0;
+  border-radius: 50%;
+}
+.shell .page-today .widget-item[data-widget-id='weather'][data-widget-size='2x1'] .weather-reading small {
+  padding-right: 24px;
+}
+
+/* The entire square is a real retry button. Keep its name available to screen readers. */
+.shell .page-today .widget-item[data-widget-id='weather'][data-widget-size='1x1'] .weather-metrics {
+  display: flex;
+  position: absolute;
+  inset: 0;
+  padding: 0;
+}
+.shell .page-today .widget-item[data-widget-id='weather'][data-widget-size='1x1'] .weather-refresh {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  font-size: 0;
+  box-shadow: none;
+}
+.shell .page-today .widget-item[data-widget-id='weather'][data-widget-size='1x1'] .weather-refresh svg,
+.shell .page-today .widget-item[data-widget-id='weather'][data-widget-size='1x1'] .weather-reading small svg {
+  display: none;
+}
+.shell .page-today .widget-item[data-widget-id='weather'][data-widget-size='1x1'] .weather-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-content: center;
+  padding: 2px;
+  gap: clamp(1px, 3cqw, 6px);
+  border: 0;
+}
+.shell .page-today .widget-item[data-widget-id='weather'][data-widget-size='1x1'] .weather-icon {
+  width: clamp(18px, 30cqw, 52px);
+  height: clamp(18px, 30cqw, 52px);
+  border-radius: 32%;
+}
+.shell .page-today .widget-item[data-widget-id='weather'][data-widget-size='1x1'] .weather-icon svg {
+  width: 78%;
+  height: 78%;
+}
+.shell .page-today .widget-item[data-widget-id='weather'][data-widget-size='1x1'] .weather-reading {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  width: 100%;
+  gap: 1px;
+}
+.shell .page-today .widget-item[data-widget-id='weather'][data-widget-size='1x1'] .weather-reading small {
+  display: flex;
+  gap: 3px;
+  padding: 0;
+  font-size: clamp(10px, 8cqw, 13px);
+  line-height: 1.15;
+  max-width: 100%;
+}
+.shell .page-today .widget-item[data-widget-id='weather'][data-widget-size='1x1'] .weather-reading strong {
+  font-size: clamp(16px, 25cqw, 38px);
+  white-space: nowrap;
+}
+@container tile (max-width: 251px) {
+  .shell .page-today .widget-item[data-widget-id='weather'] .weather-network { display: none; }
+  .shell .page-today .widget-item[data-widget-id='weather'] .weather-short-status { display: inline; }
+  .shell .page-today .widget-item[data-widget-id='weather'] .weather-reading small { gap: 3px; }
 }

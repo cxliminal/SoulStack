@@ -17,7 +17,10 @@ export function recordWriter(lookup) {
     uncertain.delete(key)
     const attempt = async () => {
       try {
-        return await send({ ...payload, requestId })
+        const result = await send({ ...payload, requestId })
+        // A proxy can return an empty document or a partial response with HTTP 200.
+        if (!result?.receipt?.id) throw new Error('保存回执不完整。')
+        return result
       } catch (error) {
         if (error.status && error.status < 500) throw error
         // A lost response is not permission to perform a second write.

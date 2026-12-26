@@ -26,6 +26,7 @@ import { Modal, EditorForm, Busy, Empty, api, useStack, labels, go, formatDate }
 import { formatDuration } from '../shared/learning.mjs'
 import {
   automationTemplates,
+  automationWindow,
   buildRRule,
   DATA_SCOPES,
   describeRRule,
@@ -531,7 +532,7 @@ export function AutomationsPage({ id }) {
                     <span>
                       <Clock size={13} /> {describeRRule(rule.rrule, { respectHolidays: rule.respectHolidays })}
                     </span>
-                    <span>窗口：{TIME_WINDOW_LABELS[rule.timeWindow] || rule.timeWindow}</span>
+                    <span>窗口：{TIME_WINDOW_LABELS[automationWindow(rule)] || rule.timeWindow}</span>
                     <span>
                       数据：{(rule.dataScopes || []).map((s) => SCOPE_LABELS[s] || s).join('、')}
                     </span>
@@ -604,7 +605,7 @@ export function AutomationEditor({ rule = null, template = null, onClose }) {
   const [kind, setKind] = useState(seed.kind || 'cron')
   const [actionMode, setActionMode] = useState(seed.actionMode || 'readonly')
   const [dataScopes, setDataScopes] = useState(seed.dataScopes || ['tasks', 'projects', 'learning'])
-  const [timeWindow, setTimeWindow] = useState(seed.timeWindow || 'today')
+  const [timeWindow, setTimeWindow] = useState(automationWindow(seed) || 'today')
   const [notificationPolicy, setNotificationPolicy] = useState(seed.notificationPolicy || 'on_findings')
   const [channelIds, setChannelIds] = useState(rule?.channelIds ?? null)
   const [autoArchive, setAutoArchive] = useState(Boolean(seed.autoArchive))
@@ -663,7 +664,10 @@ export function AutomationEditor({ rule = null, template = null, onClose }) {
         respectHolidays,
         targetThreadId: kind === 'heartbeat' && targetThreadId ? targetThreadId : null,
         selection: useCustomModel ? { provider, model: null, effort: effort || null } : null,
-        templateId: rule?.templateId || template?.id || null,
+        templateId:
+          timeWindow !== 'report_cycle' && (rule?.templateId || template?.id) === 'dynamic_daily_reports'
+            ? null
+            : rule?.templateId || template?.id || null,
       }
       await api('automations', {
         op: rule ? 'update' : 'create',
@@ -899,7 +903,11 @@ export function AutomationEditor({ rule = null, template = null, onClose }) {
           </label>
         </div>
 
-        {notificationPolicy !== 'never' && (data.notifications?.channels?.length || 0) > 0 && (
+        {timeWindow === 'report_cycle' && (
+          <p className="meta">按北京时间统计。月末汇总本月，其他周日汇总周一至周日，周一至周五汇总当日。非月末周六跳过，不调用模型或发送通知。</p>
+        )}
+
+        {notificationPolicy !== 'silent' && (data.notifications?.channels?.length || 0) > 0 && (
           <div className="notif-override-box">
             <small className="meta">
               {channelIds?.length === 0

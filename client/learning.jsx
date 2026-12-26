@@ -362,23 +362,24 @@ function LearningOverview({ autoOpenReview = false }) {
 }
 
 function LearningPlanDetail({ id, segmentId }) {
-  const { data, live, lookup, edit, act, write, open, startDraft, refresh, toast } = useStack()
+  const { data, workspaceLoading, live, lookup, edit, act, write, open, startDraft, refresh, toast } = useStack()
   const [tab, setTab] = useState('roadmap')
   const [entryFilter, setEntryFilter] = useState('all')
   const [stageFilter, setStageFilter] = useState('')
   const [guard, setGuard] = useState(null)
   const [reordering, setReordering] = useState(false)
 
+  const plan = lookup(id)
+  const available = plan?.kind === 'learningPlan' && !plan.deletedAt
   useEffect(() => {
-    if (!segmentId) return
+    if (!available || !segmentId) return
     setTab('roadmap')
     const frame = requestAnimationFrame(() =>
       document.querySelector('[data-stage-id="' + CSS.escape(segmentId) + '"]')?.scrollIntoView({ block: 'center' }),
     )
     return () => cancelAnimationFrame(frame)
-  }, [id, segmentId])
-  const plan = lookup(id)
-  if (!plan || plan.kind !== 'learningPlan' || plan.deletedAt) {
+  }, [id, segmentId, available])
+  if (!available) {
     return (
       <div className="learning-detail">
         <div className="learning-name">
@@ -390,32 +391,13 @@ function LearningPlanDetail({ id, segmentId }) {
           >
             <ArrowLeft size={17} />
           </button>
-          <h1>{plan.title}</h1>
-          <Badge status={plan.status} />
-          <NoteClip
-            folder="学习"
-            title={plan.title}
-            route={'learning/' + plan.id}
-            content={'# ' + plan.title + '\n\n## 学习笔记'}
-            label="写学习笔记"
-          />
-          <button
-            className="outline icon learning-jump"
-            title="查看建议与附件"
-            aria-label="查看建议与附件"
-            onClick={() => {
-              const target = document.getElementById('plan-insights')
-              target?.focus({ preventScroll: true })
-              target?.scrollIntoView({
-                block: 'start',
-                behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
-              })
-            }}
-          >
-            <PanelRight size={17} />
-          </button>
+          <h1>学习计划</h1>
         </div>
-        <Empty>未找到该学习计划，可能已移入回收站或已删除。</Empty>
+        {workspaceLoading ? (
+          <div className="empty" role="status">正在读取学习计划…</div>
+        ) : (
+          <Empty>未找到该学习计划，可能已移入回收站或已删除。</Empty>
+        )}
       </div>
     )
   }
@@ -540,6 +522,13 @@ function LearningPlanDetail({ id, segmentId }) {
           </button>
           <h1>{plan.title}</h1>
           <Badge status={plan.status} />
+          <NoteClip
+            folder="学习"
+            title={plan.title}
+            route={'learning/' + plan.id}
+            content={'# ' + plan.title + '\n\n## 学习笔记'}
+            label="写学习笔记"
+          />
           <button
             className="outline icon learning-jump"
             title="查看建议与附件"

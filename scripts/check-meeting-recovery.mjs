@@ -107,12 +107,24 @@ try {
   await page.getByRole('button', { name: '继续录制' }).click()
   await wait((r) => r.status === 'recording')
   const other = await context.newPage()
+  other.on('pageerror', (e) => errors.push(e.message))
   await other.goto(studio)
+  // Time cross-window synchronization from the moment the second studio
+  // is mounted. Its initial workspace fetch and lazy import are separate.
+  await other.locator('.meeting-rec-status').waitFor({ timeout: 7500 })
   await other.getByText(/其他窗口正在录音/).waitFor({ timeout: 5000 })
   assert.ok(await other.getByRole('button', { name: '请在原窗口操作' }).isDisabled())
   assert.ok(await other.getByRole('button', { name: '停止并保存录音' }).isDisabled())
   await pause.click()
   await other.getByText(/其他窗口已暂停/).waitFor()
+  // The other window receives the recorder state before the serialized
+  // database updates finish. Follow this resume through navigation.
+  const resumed = page.waitForResponse((response) => {
+    const req = response.request()
+    if (req.method() !== 'POST' || response.url() !== base + '/api/meetings') return false
+    const change = req.postDataJSON()
+    return change.id === meeting.id && change.changes?.status === 'recording'
+  })
   await page.getByRole('button', { name: '继续录制' }).click()
   await other.getByText(/其他窗口正在录音/).waitFor()
   assert.equal(await other.evaluate(() => window.audioStreams.length), 0)
@@ -120,7 +132,7 @@ try {
   assert.ok((await journalSize()) > 0)
   await page.goto(base + '/#tasks')
   await page.locator('main.page-tasks').waitFor()
-  await page.waitForTimeout(800)
+  assert.equal((await resumed).status(), 200)
   assert.equal(await page.evaluate(() => window.audioStreams.length === 1 && window.audioStreams[0].active), true, '离开会议进入待办后要保留原麦克风')
   assert.equal((await read()).status, 'recording')
   const dock = page.locator('.media-dock')

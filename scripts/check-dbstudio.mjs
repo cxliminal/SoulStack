@@ -37,6 +37,10 @@ try {
   })
   const context = await browser.newContext({ viewport: { width: 1400, height: 900 } })
   const page = await context.newPage()
+  let stateReads = 0
+  page.on('request', (request) => {
+    if (request.url() === url + '/api/db/state') stateReads++
+  })
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message))
   page.on('console', (m) => {
     if (m.type() === 'error') {
@@ -125,13 +129,47 @@ try {
 
   // Switch console tab to E2E SQLite and run CREATE TABLE + INSERT (triggers RiskConfirmModal!)
   await page.locator('.dbs-tab').first().click()
-  await page.getByLabel('切换当前数据源').selectOption({ label: 'E2E SQLite (SQLite)' })
-  await page.locator('.cm-content').click()
-  await page.keyboard.press('Meta+A')
-  await page.keyboard.type(
-    "CREATE TABLE items(id INTEGER PRIMARY KEY, name TEXT, price INT); INSERT INTO items VALUES (1, '咖啡', 28), (2, '抹茶', 32);",
+  const picker = page.getByLabel('切换当前数据源')
+  const sqliteId = await picker.locator('option', { hasText: 'E2E SQLite (SQLite)' }).getAttribute('value')
+  assert.ok(sqliteId)
+  // Rerender the shell while the old connection is still in the database.
+  // Rehydrating the console here would silently redirect the next query.
+  const release = Promise.withResolvers()
+  const saving = page.waitForRequest((r) =>
+    r.url() === url + '/api/db/tabs' && r.postDataJSON().connectionId === sqliteId,
   )
+  const delaySwitch = async (route) => {
+    if (route.request().postDataJSON().connectionId === sqliteId) await release.promise
+    await route.continue()
+  }
+  await page.route('**/api/db/tabs', delaySwitch)
+  let beforeSave
+  try {
+    await picker.selectOption(sqliteId)
+    await saving
+    await page.getByRole('button', { name: '更多功能' }).click()
+    await page.getByRole('button', { name: '关闭菜单' }).click()
+    await page.locator('.dbs-tree-conn-row', { hasText: 'E2E SQLite' }).waitFor()
+    beforeSave = { reads: stateReads, selected: await picker.inputValue() }
+  } finally {
+    release.resolve()
+  }
+  assert.equal((await (await saving).response()).status(), 200)
+  await page.unroute('**/api/db/tabs', delaySwitch)
+  assert.equal(beforeSave.reads, 1, 'Only opening Data Studio should initialize its console tabs')
+  assert.equal(beforeSave.selected, sqliteId, 'Pending connection switch lost across a shell update')
+  await page.locator('.cm-content').click()
+  await page.keyboard.press('ControlOrMeta+A')
+  const sql = "CREATE TABLE items(id INTEGER PRIMARY KEY, name TEXT, price INT); INSERT INTO items VALUES (1, '咖啡', 28), (2, '抹茶', 32);"
+  await page.keyboard.insertText(sql)
+  assert.equal(await page.locator('.cm-content').innerText(), sql)
+  const gate = page.waitForResponse(url + '/api/db/query')
   await page.getByRole('button', { name: '全部运行' }).click()
+  const response = await gate
+  assert.equal(response.request().postDataJSON().connectionId, sqliteId)
+  assert.equal(response.request().postDataJSON().sql, sql)
+  assert.equal(response.status(), 409)
+  assert.equal((await response.json()).requiresConfirmation, true)
   await page.waitForSelector('text=高危数据库操作安全确认')
   await page.getByRole('button', { name: '确认执行' }).click()
   await page.waitForSelector('text=结果 2')
@@ -150,6 +188,18 @@ try {
   await page.locator('.dbs-data-table tbody tr', { hasText: '手冲咖啡' }).waitFor({ state: 'visible' })
   await page.screenshot({ path: 'tmp/dbstudio-grid.png' })
 
+  // A deleted source must not silently fall back to a different connection.
+  await page.locator('.dbs-tab').first().click()
+  page.once('dialog', (dialog) => dialog.accept())
+  const sqlite = page.locator('.dbs-tree-conn-row', { hasText: 'E2E SQLite' })
+  await sqlite.getByTitle('删除连接', { exact: true }).click()
+  await sqlite.waitFor({ state: 'detached' })
+  assert.equal(await picker.inputValue(), '')
+  assert.ok(await page.getByRole('button', { name: '全部运行' }).isDisabled())
+  await picker.selectOption({ index: 1 })
+  assert.ok(await picker.inputValue())
+  assert.ok(await page.getByRole('button', { name: '全部运行' }).isEnabled())
+  console.log('Data source switch survived pending save. Confirmation required. Deleted source left the console unbound.')
   assert.deepEqual(errors, [], `Browser errors detected: ${errors.join('\n')}`)
   console.log('Data Studio E2E OK! Screenshots saved under tmp/dbstudio-*.png')
 } finally {

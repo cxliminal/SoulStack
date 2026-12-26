@@ -313,12 +313,19 @@ function optics(canvas) {
   }
   async function changeScene() {
     const id = document.documentElement.dataset.scene
+    const source = document.documentElement.dataset.sceneSource
     scene = id
     glintStart = performance.now()
     loaded = false
     delete canvas.dataset.ready
     const photo = await decodedPoster(id).catch(() => null)
-    if (!photo || scene !== id || events.signal.aborted) return
+    if (
+      !photo ||
+      scene !== id ||
+      source !== document.documentElement.dataset.sceneSource ||
+      events.signal.aborted
+    )
+      return
     image = photo
     renderer?.texture(image)
     loaded = true
@@ -345,7 +352,10 @@ function optics(canvas) {
     schedule(850)
   }
   const sceneChange = new MutationObserver(changeScene)
-  sceneChange.observe(document.documentElement, { attributes: true, attributeFilter: ['data-scene'] })
+  sceneChange.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['data-scene', 'data-scene-source'],
+  })
   const mounted = new MutationObserver((records) => {
     if (
       records.some((r) =>

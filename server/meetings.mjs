@@ -6,7 +6,7 @@ import { list, mutate, validate } from './store.mjs'
 import { createThread, getThread } from './threads.mjs'
 import { summarizeMeeting } from './codex.mjs'
 import { containsQuote, sourceDigest, summarizeTranscript } from './meeting-summary.mjs'
-import { findMeetingNote, syncMeetingNote } from './meeting-integrations.mjs'
+import { findMeetingNote, syncSummaryNote } from './meeting-integrations.mjs'
 import { speechOptions } from './meeting-controls.mjs'
 import { removeAudioFile } from './meeting-audio.mjs'
 import {
@@ -630,7 +630,7 @@ export async function manageMeetingSegment(db, meetingId, body) {
 export async function generateMeetingSummary(
   pool,
   meetingId,
-  { model = summarizeMeeting, resolveSelection = null, now = local() } = {},
+  { model = summarizeMeeting, resolveSelection = null, now = local(), withConversation = false } = {},
 ) {
   check(uuid.safeParse(meetingId).success, '会议编号无效。')
   const dt = now instanceof Date ? DateTime.fromJSDate(now, { zone }) : now.setZone(zone)
@@ -656,25 +656,29 @@ export async function generateMeetingSummary(
     )
     // Render the note from the summary we just generated.  `currentDetail`
     // still contains the previous meeting summary until the UPDATE below.
-    const note = await syncMeetingNote(db, {
+    const generated = {
       ...currentDetail,
       meeting: { ...currentDetail.meeting, summary },
-    })
+    }
+    const note = await syncSummaryNote(db, generated)
+    const chat = withConversation ? await saveSummaryTurn(db, generated) : null
     const nextSummary = {
       ...summary,
-      ...(note ? { noteId: note.note.id, notePath: note.path, noteSyncedAt: new Date().toISOString() } : {}),
+      ...(chat ? { threadId: chat.threadId, conversationId: chat.conversationId } : {}),
+      ...note,
     }
     const after = await one(
       db,
-      `UPDATE meetings SET summary=$2, version=version+1, "updatedAt"=now() WHERE id=$1 RETURNING *`,
-      [meetingId, nextSummary],
+      `UPDATE meetings SET summary=$2,"threadId"=COALESCE($3,"threadId"),version=version+1,"updatedAt"=now()
+       WHERE id=$1 RETURNING *`,
+      [meetingId, nextSummary, chat?.threadId || null],
     )
     await db.query(
       `INSERT INTO receipts(actor,kind,op,"targetId",title,before,after)
        VALUES ('ai','meeting','update',$1,$2,$3,$4)`,
       [meetingId, after.title, before, after],
     )
-    return after
+    return chat ? { meeting: after, ...chat } : after
   })
 }
 
@@ -715,8 +719,39 @@ function meetingSummaryConversationAnswer(meeting, summary) {
   return lines.join('\n').trim()
 }
 
-// Keep the generated report in the meeting and create a ready-to-read chat turn
-// so the user can continue asking questions without rebuilding the transcript.
+// The note, summary, and its conversation commit together. The same report
+// can be retried after a lost response without creating another turn.
+async function saveSummaryTurn(db, detail) {
+  const { meeting, linkedProject } = detail
+  const text = meetingSummaryConversationText(detail)
+  const answer = meetingSummaryConversationAnswer(meeting, meeting.summary)
+  const thread = (await getThread(db, meeting.threadId)) || (await createThread(db, {
+    title: `[会议] ${meeting.title}`.slice(0, 80).toWellFormed(),
+    projectId: linkedProject?.id,
+    workspaceDirIds: [],
+  }))
+  const existing = await one(
+    db,
+    `SELECT id,"threadId",text,summary,status,"createdAt" FROM conversations
+     WHERE "threadId"=$1 AND selection->>'kind'='meeting-summary'
+       AND selection->>'meetingId'=$2 AND status='ready'
+     ORDER BY "createdAt" DESC, id DESC LIMIT 1`,
+    [thread.id, meeting.id],
+  )
+  const turn = existing?.text === text && existing.summary === answer
+    ? existing
+    : await one(
+        db,
+        `INSERT INTO conversations("threadId",text,summary,status,selection)
+         VALUES ($1,$2,$3,'ready',$4) RETURNING id,"threadId",text,summary,status,"createdAt"`,
+        [
+          thread.id, text, answer,
+          { kind: 'meeting-summary', meetingId: meeting.id, sourceDigest: meeting.summary.sourceDigest || null },
+        ],
+      )
+  return { threadId: thread.id, conversationId: turn.id, conversation: turn }
+}
+
 export async function createMeetingSummaryConversation(pool, meetingId) {
   return tx(pool, async (db) => {
     const detail = await meetingDetail(db, meetingId)
@@ -730,40 +765,27 @@ export async function createMeetingSummaryConversation(pool, meetingId) {
       409,
     )
 
-    const note = await syncMeetingNote(db, detail)
-
-    let thread = meeting.threadId ? await getThread(db, meeting.threadId) : null
-    if (!thread) {
-      const linkedTask = meeting.taskId
-        ? await one(db, 'SELECT "projectId" FROM tasks WHERE id=$1 AND "deletedAt" IS NULL', [meeting.taskId])
-        : null
-      thread = await createThread(db, {
-        title: `[会议] ${meeting.title}`.slice(0, 80),
-        projectId: meeting.projectId || linkedTask?.projectId || undefined,
-      })
-    }
-    const turn = await one(
-      db,
-      `INSERT INTO conversations("threadId", text, summary, status, selection)
-       VALUES ($1,$2,$3,'ready',$4) RETURNING id,"threadId",text,summary,status,"createdAt"`,
-      [
-        thread.id,
-        meetingSummaryConversationText(detail),
-        meetingSummaryConversationAnswer(meeting, summary),
-        { kind: 'meeting-summary', meetingId, sourceDigest: summary.sourceDigest || null },
-      ],
-    )
+    const note = await syncSummaryNote(db, detail)
+    const chat = await saveSummaryTurn(db, detail)
+    if (
+      meeting.threadId === chat.threadId &&
+      summary.threadId === chat.threadId &&
+      summary.conversationId === chat.conversationId &&
+      note.noteSyncError === summary.noteSyncError &&
+      note.noteId === summary.noteId && note.notePath === summary.notePath
+    ) return chat
+    const { noteSyncError, noteId, notePath, noteSyncedAt, ...report } = summary
     const nextSummary = {
-      ...summary,
-      threadId: thread.id,
-      conversationId: turn.id,
-      ...(note ? { noteId: note.note.id, notePath: note.path, noteSyncedAt: new Date().toISOString() } : {}),
+      ...report,
+      threadId: chat.threadId,
+      conversationId: chat.conversationId,
+      ...note,
     }
     await db.query(
       `UPDATE meetings SET summary=$2,"threadId"=$3,"updatedAt"=now() WHERE id=$1`,
-      [meetingId, nextSummary, thread.id],
+      [meetingId, nextSummary, chat.threadId],
     )
-    return { threadId: thread.id, conversationId: turn.id, conversation: turn }
+    return chat
   })
 }
 
@@ -935,6 +957,7 @@ export async function syncMeetingActions(db, meetingId, body) {
   }
   const summary = meeting.summary
   check(!summary?.sourceDigest || summary.sourceDigest === sourceDigest(detail), '逐字稿或会议资料已变化，请重新生成总结。', 409)
+  check(summary?.actionItems?.length, '当前会议没有可同步的行动项。', 409)
   const segById = new Map(segments.map((s) => [s.id, s]))
   const wanted = [...new Set(parsed.data.itemIds)]
     .map((itemId) => summary.actionItems.find((item) => item.id === itemId))

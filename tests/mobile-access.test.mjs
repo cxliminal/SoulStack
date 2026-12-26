@@ -43,6 +43,7 @@ try {
   assert.deepEqual(body.personFields, [])
   assert.deepEqual(body.meetings, [])
   assert.deepEqual(body.automations, { rules: [], unreadCount: 0 })
+  assert.ok(body.homeLayout && Array.isArray(body.homeLayout.widgets))
   assert.equal((await request('/api/db/query', headers)).status, 403)
   assert.equal((await request('/api/notifications', headers)).status, 403)
   assert.equal((await request('/api/calendar.ics', headers)).status, 403)

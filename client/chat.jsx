@@ -4,8 +4,8 @@ import { NoteClip, NoteSources } from './note-clip'
 import { NoteProposalPreview, NoteProposalReview } from './note-proposal'
 import { modeInfo } from '../shared/agent-modes.mjs'
 import { ThreadSidebar } from './thread-sidebar'
-import React, { useRef, useEffect, useState } from 'react'
-import { ChatEmblem, ChatPolicy } from './chat-start'
+import React, { useRef, useEffect, useLayoutEffect, useState } from 'react'
+import { ChatIntro, ChatMount, ChatPolicy } from './chat-start'
 import {
   ArrowUpRight,
   Sparkles,
@@ -15,10 +15,11 @@ import {
   History,
   RotateCcw,
   PanelLeft,
+  ListPlus,
   Copy,
 } from 'lucide-react'
 import { useStack, go, labels, Badge, Busy, formatDate, Empty, api, Modal } from './common'
-import { selectionName } from './models'
+import { selectionName, TurnModel, TurnProgress } from './models'
 import { WorkspaceButton, effectiveThreadWorkspaces } from './workspaces'
 import { SentAttachments } from './attachments'
 import { canLinkAttachments, localOnly } from '../shared/attachments.mjs'
@@ -37,9 +38,10 @@ import { EXTENSION_FIELD_TYPES, INDUSTRY_MAP } from '../shared/modules.mjs'
 import { CONFLICT_TYPES } from '../shared/memory.mjs'
 import { ApprovalSettingsButton } from './approval-settings'
 import { ApprovalBar, ApprovalCheck, DirectoryRows, TurnSelection, useApprovals } from './batch-approvals'
-import { ModuleIcon } from './modules-page'
+import { ModuleIcon } from './module-icon'
 import { TaskDelayHint, taskStatusText } from './task-status'
 import NativeAgent from './native-agent'
+import { useTranscriptScroll } from './transcript-scroll'
 
 const AgentSteps = React.lazy(() =>
   import('./agent-modes').then(({ AgentSteps }) => ({ default: AgentSteps })),
@@ -1193,7 +1195,6 @@ function ChatTranscript({ route, segmentId, threadListOpen, setThreadListOpen })
   const mode = modeInfo(activeThread?.agentMode)
   const recordsOnly = mode.id !== 'readonly' && activeThread.agentEpoch === recordsEpoch
   const native = !only && mode.id === 'native' && !recordsOnly
-  const bottom = useRef(null)
   const conversations = only
     ? data.conversations.filter((c) => pending.some((p) => p.conversationId === c.id))
     : activeThread
@@ -1204,6 +1205,7 @@ function ChatTranscript({ route, segmentId, threadListOpen, setThreadListOpen })
   if (!only && outgoingTurn && conversations.at(-1)?.id === outgoingTurn.after) {
     conversations.push({
       ...outgoingTurn,
+      optimistic: true,
       threadId: activeThread?.id,
       status: 'generating',
       progress: attachments.progress,
@@ -1225,17 +1227,25 @@ function ChatTranscript({ route, segmentId, threadListOpen, setThreadListOpen })
     : null
   const threadById = new Map(threads.map((t) => [t.id, t]))
 
-  useEffect(() => {
-    if (only || selection.ids.size) return
+  const { transcript, following } = useTranscriptScroll(
+    only || native ? null : activeThread?.id,
+    conversations.length,
+    conversations.at(-1)?.status,
+  )
+  useLayoutEffect(() => {
+    if (only || native || selection.ids.size) return
     const item =
       (routeProposal && document.getElementById('p-' + routeProposal.id)) ||
       (segmentId && document.getElementById('turn-' + segmentId))
     // A long batch can fill several screens. Land on its result before the first card.
-    const result = (item || bottom.current?.previousElementSibling)?.querySelector('.proposal-feedback, .directory-summary')
-    if (result) result.scrollIntoView({ block: 'start' })
-    else if (item) item.scrollIntoView({ block: 'center' })
-    else if (conversations.length) bottom.current?.scrollIntoView({ block: 'end' })
-  }, [route, segmentId, activeThread?.id, conversations.length, conversations.at(-1)?.status])
+    const last = transcript.current?.querySelector('.turn:last-of-type')
+    const result = (item || last)?.querySelector('.proposal-feedback, .directory-summary')
+    if (result || item) {
+      following.current = false
+      const target = result || item
+      target.scrollIntoView({ block: result ? 'start' : 'center' })
+    }
+  }, [route, segmentId, activeThread?.id, conversations.length, conversations.at(-1)?.status, native])
 
   function copySessionId(id) {
     if (!id) return
@@ -1268,8 +1278,6 @@ function ChatTranscript({ route, segmentId, threadListOpen, setThreadListOpen })
             <h1 className="truncate">{only ? '待审批' : activeThread ? activeThread.title : '对话'}</h1>
           </div>
           <div className="chat-title-right">
-            {!only && <WorkspaceButton thread={activeThread} />}
-            {!only && <AgentModePicker key={activeThread?.id || route} thread={activeThread} />}
             {!only && activeThread && mode.id === 'readonly' && (!starting || activeSessionId) && (
               <div className="session-controls">
                 {activeSessionId ? (
@@ -1308,10 +1316,27 @@ function ChatTranscript({ route, segmentId, threadListOpen, setThreadListOpen })
                 )}
               </div>
             )}
+            {!only && !native && mode.id !== 'readonly' && (
+              <button
+                type="button"
+                className="outline agent-lane"
+                aria-label={recordsOnly ? '返回' + mode.label : '单独处理记录提案'}
+                aria-pressed={recordsOnly}
+                title={recordsOnly ? '返回' + mode.label : '单独处理记录提案'}
+                disabled={sending}
+                onClick={() => setRecordsEpoch(recordsOnly ? null : activeThread.agentEpoch)}
+              >
+                <ListPlus size={15} />
+                <span>{recordsOnly ? '返回' + mode.label : '单独处理记录提案'}</span>
+              </button>
+            )}
             {!native && <ApprovalSettingsButton />}
             {native && <div className="native-toolbar-slot" data-native-toolbar-slot={activeThread?.id} aria-label="原生 Agent 操作" />}
+            {!only && <WorkspaceButton thread={activeThread} />}
+            {!only && <AgentModePicker key={activeThread?.id || route} thread={activeThread} />}
             <button
               className={'outline ' + (only ? 'chosen' : '')}
+              aria-label={only ? '返回对话' : '待审批 ' + pending.length}
               onClick={() =>
                 go(
                   only
@@ -1323,7 +1348,9 @@ function ChatTranscript({ route, segmentId, threadListOpen, setThreadListOpen })
               }
             >
               <History size={16} />
-              {only ? '返回对话' : '待审批 ' + pending.length}
+              {only ? '返回对话' : (
+                <span><span className="pending-count-label">待审批 </span>{pending.length}</span>
+              )}
             </button>
           </div>
         </div>
@@ -1332,7 +1359,7 @@ function ChatTranscript({ route, segmentId, threadListOpen, setThreadListOpen })
             <NativeAgent
               key={activeThread.agentEpoch}
               thread={activeThread}
-              onRecords={() => setRecordsEpoch(activeThread.agentEpoch)}
+              conversations={conversations}
             />
           </React.Suspense>
         ) : (
@@ -1344,6 +1371,7 @@ function ChatTranscript({ route, segmentId, threadListOpen, setThreadListOpen })
               Changes={ProposalChanges}
             />
             {!starting && <div
+              ref={transcript}
               className="transcript"
               role="region"
               aria-label={only ? '待审批内容' : '对话内容'}
@@ -1400,12 +1428,7 @@ function ChatTranscript({ route, segmentId, threadListOpen, setThreadListOpen })
                     <div className="agent">
                       <Sparkles size={19} className="spark" />
                       <div>
-                        {c.selection && (
-                          <div className="model-history" title="本轮请求设置">
-                            {selectionName(c.selection)}
-                            {working && ' · 工作助手'}
-                          </div>
-                        )}
+                        <TurnModel turn={c} />
                         {c.focusId && (
                           <div className="meta">
                             已选「{lookup(c.focusId)?.title || '记录已移除'}」 · {c.focusId.slice(0, 8)}
@@ -1422,15 +1445,7 @@ function ChatTranscript({ route, segmentId, threadListOpen, setThreadListOpen })
                             <WorkProgress thread={activeThread} inquiry={inquiry} />
                           </React.Suspense>
                         ) : c.status === 'generating' ? (
-                          <div className="meta" role="status">
-                            <Busy />{' '}
-                            {c.progress != null && c.progress < 100
-                              ? '正在上传附件 ' + c.progress + '%'
-                              : c.progress === 100 || c.attachments?.some((item) => item.mode === 'pending')
-                                ? '正在读取附件…'
-                                : providerInfo(c.selection?.provider || (override || data.defaults)?.provider)
-                                    .shortLabel + ' 正在理解本轮内容…'}
-                          </div>
+                          <TurnProgress turn={c} />
                         ) : c.error && c.proposalIssues?.length ? null : c.error ? (
                           <div className="warning">
                             {failedQuestion
@@ -1549,32 +1564,13 @@ function ChatTranscript({ route, segmentId, threadListOpen, setThreadListOpen })
                   </article>
                 )
               })}
-              <div ref={bottom} style={{ height: 12 }} />
             </div>}
             {!only &&
               (() => {
                 const mountedDirs = effectiveThreadWorkspaces(data.workspaceDirs || [], activeThread)
                 return (
                   <div className="chat-bottom">
-                    {starting && (
-                      <div className="chat-intro">
-                        <ChatEmblem />
-                        <h2>{working ? '想交给我什么任务？' : '今天想从哪里开始？'}</h2>
-                      </div>
-                    )}
-                    {mode.id !== 'readonly' && (
-                      <div className="agent-lane">
-                        <strong>{recordsOnly ? 'Soul Stack 记录提案' : '工作助手'}</strong>
-                        <button
-                          type="button"
-                          className="link"
-                          disabled={sending}
-                          onClick={() => setRecordsEpoch(recordsOnly ? null : activeThread.agentEpoch)}
-                        >
-                          {recordsOnly ? '返回' + mode.label : '单独处理记录提案'}
-                        </button>
-                      </div>
-                    )}
+                    {starting && <ChatIntro working={working} />}
                     <Composer
                       key={activeThread?.id || route}
                       threadId={activeThread?.id || null}
@@ -1591,16 +1587,17 @@ function ChatTranscript({ route, segmentId, threadListOpen, setThreadListOpen })
                         {autoRecords ? '已授权提案自动执行' : '业务提案单独审批'} · 语音仅使用只读助手
                       </p>
                     ) : (
-                      <p>
-                        由本机 {currentProvider.label} 在线理解
-                        {activeSessionId
-                          ? '（多轮会话 ' + activeSessionId.slice(0, 8) + '）'
-                          : '（新会话）'}{' '}
-                        ·{' '}
-                        {mountedDirs.length
-                          ? '只读挂载：' + mountedDirs.map((d) => d.label).join('、')
-                          : '未挂载本地目录'}{' '}
-                        · {autoRecords ? '已授权的记录操作自动执行' : '批准后才会更改记录'}
+                      <p className="chat-session-hint">
+                        <span className="chat-session-scope">
+                          <span>
+                            由本机 {currentProvider.label} 在线理解
+                            {activeSessionId
+                              ? '（多轮会话 ' + activeSessionId.slice(0, 8) + '）'
+                              : '（新会话）'} ·{' '}
+                          </span>
+                          <ChatMount dirs={mountedDirs} />
+                        </span>
+                        <span>{autoRecords ? '已授权的记录操作自动执行' : '批准后才会更改记录'}</span>
                       </p>
                     )}
                   </div>

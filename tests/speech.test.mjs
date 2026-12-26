@@ -83,13 +83,13 @@ async function harness(t, options = {}) {
     data.append('audio', new Blob([wav], { type: 'audio/wav' }), 'qa.wav')
     return data
   }
-  const poll = async (path, status, index = 0) => {
+  const poll = async (path, status, index = 0, interval = 35) => {
     for (let i = 0; i < 400; i++) {
       const d = await api(path)
       const state = d.audios[index]?.transcription
       if (state?.status === status) return d
       if (state?.status === 'failed') assert.fail(state.error)
-      await wait(35)
+      await wait(interval)
     }
     assert.fail('没有进入预期状态 ' + status)
   }
@@ -390,7 +390,9 @@ test(
     assert.match((await local(await get('story'))).text, /参加项目会议/)
     const m = await create()
     await api(m + '/audio', file(await get('four')))
-    const d = await poll(m, 'done')
+    // Real local diarization can take longer than the short mock jobs.
+    // Poll less often so the status loop does not compete with inference.
+    const d = await poll(m, 'done', 0, 300)
     assert.equal(new Set(d.segments.map((s) => s.speakerId)).size, 4)
     // Interior checkpoints from sherpa-onnx's published 0-four-speakers-zh.wav
     // example (not human-labeled ground truth or an estimate of the DER).
@@ -416,3 +418,123 @@ test(
     assert.ok(d.segments.every((s) => s.startMs <= s.endMs && s.audioId))
   },
 )
+
+test('经授权的自动总结创建可追问对话，重新转写保留校对与编辑，不新增重复笔记', async (t) => {
+  let calls = 0
+  const { api, pool, create, file, poll } = await harness(t, {
+    speechTestingOptions: { ready, run: async () => output() },
+    meetingModel: async ({ segments }) => {
+      calls++
+      assert.deepEqual(segments.map((s) => s.speakerName), ['说话人 A', '说话人 B', '说话人 A'])
+      return { overview: '已明确下周交付。', actionItems: [] }
+    },
+  })
+  const m = await create({ speechOptions: { autoSummary: true, noteFolder: '会议/每周复盘' } })
+  await api(m + '/audio', file())
+  const detail = await poll(m, 'done')
+  let current = await api(m)
+  for (let i = 0; i < 80 && !current.meeting.summary?.threadId; i++) {
+    await wait(25)
+    current = await api(m)
+  }
+  assert.equal(calls, 1)
+  assert.ok(current.meeting.summary?.threadId)
+  assert.equal(current.meeting.threadId, current.meeting.summary.threadId)
+  const chat = await pool.query('SELECT * FROM conversations WHERE "threadId"=$1', [current.meeting.threadId])
+  assert.equal(chat.rowCount, 1)
+  assert.match(chat.rows[0].text, /说话人 B：会前请留下十分钟。/)
+  assert.match(chat.rows[0].summary, /已明确下周交付/)
+  const note = async () => (await pool.query('SELECT * FROM note_pages WHERE "deletedAt" IS NULL')).rows
+  const [first] = await note()
+  assert.equal(first.path, '会议/每周复盘/采访录音')
+  const manual = '个人补充，应原样保留'
+  await pool.query('UPDATE note_pages SET markdown=$2,version=version+1 WHERE id=$1', [
+    first.id,
+    first.markdown.replace('下周交付。', '下周交付。' + manual) + '\n\n笔记末尾的手动整理',
+  ])
+  const [a, b] = detail.speakers
+  await api(m + '/speakers', { op: 'update', id: a.id, displayName: '晓禾' })
+  assert.match((await note())[0].markdown, /晓禾/)
+  await api(m + '/transcript', { op: 'merge', from: b.id, to: a.id })
+  await api(m + '/transcript', { op: 'replace', from: '方案', to: '版本 $& 与 $$' })
+  const latest = await note()
+  assert.equal(latest.length, 1)
+  assert.equal(latest[0].id, first.id)
+  assert.ok(latest[0].markdown.includes(manual))
+  assert.ok(latest[0].markdown.includes('笔记末尾的手动整理'))
+  assert.ok(latest[0].markdown.includes('版本 $& 与 $$'))
+  const synced = latest[0].markdown.split(':' + detail.meeting.id + ':start -->').at(-1)
+  assert.ok(synced.includes('晓禾') && !synced.includes('说话人 B'))
+  assert.ok((await api(m)).summaryStale)
+  assert.equal(calls, 1)
+})
+
+test('笔记过满时仍保存会议总结和对话，释放空间后仅重试同步，不会再次请求模型', async (t) => {
+  let calls = 0
+  const { api, pool, create } = await harness(t, {
+    meetingModel: async () => {
+      calls++
+      return { overview: '会议决定按计划推进。', actionItems: [] }
+    },
+  })
+  const m = await create()
+  await api(m + '/segments', { op: 'append', text: '按计划推进。' })
+  const { linkedNote } = await api(m)
+  const original = (await pool.query('SELECT markdown FROM note_pages WHERE id=$1', [linkedNote.id])).rows[0]
+  await pool.query(
+    `UPDATE note_pages SET markdown=markdown||repeat('x',1048576-octet_length(markdown)-1) WHERE id=$1`,
+    [linkedNote.id],
+  )
+  const { meeting, threadId } = await api(m + '/summarize', {})
+  assert.ok(threadId)
+  assert.match(meeting.summary.noteSyncError, /笔记空间不足/)
+  assert.equal(meeting.summary.overview, '会议决定按计划推进。')
+  assert.equal((await api(m)).meeting.threadId, threadId)
+  await pool.query('UPDATE note_pages SET markdown=$2 WHERE id=$1', [linkedNote.id, original.markdown])
+  const synced = await api(m + '/sync-note', {})
+  assert.equal(synced.id, linkedNote.id)
+  const retry = (await api(m)).meeting
+  assert.equal(retry.summary.noteSyncError, undefined)
+  assert.equal(retry.summary.noteId, linkedNote.id)
+  assert.equal(retry.threadId, threadId)
+  assert.equal(calls, 1)
+  const note = (await pool.query('SELECT markdown FROM note_pages WHERE id=$1', [linkedNote.id])).rows[0]
+  assert.match(note.markdown, /会议决定按计划推进/)
+  assert.equal((await pool.query('SELECT * FROM conversations')).rowCount, 1)
+})
+
+test('同名会议各自同步到独立笔记，禁用同步和隐藏逐字稿的选项在回填时仍生效', async (t) => {
+  const { api, pool, create } = await harness(t, {
+    meetingModel: async () => ({ overview: '仅总结', actionItems: [] }),
+  })
+  await api('meetings/invalid-id/sync-note', {}, 400)
+  const meetings = []
+  for (const speechOptions of [{}, {}, { autoNoteSync: false }, { includeTranscriptInNote: false }]) {
+    const m = await create({ speechOptions })
+    await api(m + '/segments', { op: 'append', text: '独立记录第' + meetings.length + '条。' })
+    await api(m + '/summarize', {})
+    meetings.push(m)
+  }
+  const { backfillHistoricalMeetings } = await import('../server/meeting-backfill.mjs')
+  const revisions = () => pool.query('SELECT id, version, "updatedAt" FROM note_pages ORDER BY id').then((r) => r.rows)
+  const before = await revisions()
+  const stats = await backfillHistoricalMeetings(pool)
+  assert.deepEqual(await revisions(), before, '重复回填不修改笔记版本和时间')
+  assert.equal(stats.notesCreated, 0)
+  assert.equal(stats.notes, 3)
+  assert.equal(stats.conversations, 0)
+  const notes = (await pool.query('SELECT id, markdown FROM note_pages')).rows
+  assert.equal(notes.length, 3)
+  for (const [index, m] of meetings.entries()) {
+    const { linkedNote } = await api(m)
+    if (index === 2) {
+      assert.ok(!linkedNote)
+      await api(m + '/sync-note', {}, 409)
+      continue
+    }
+    const text = notes.find((note) => note.id === linkedNote.id).markdown
+    assert.ok(text.includes('仅总结'))
+    if (index === 3) assert.ok(!text.includes('独立记录'))
+    else assert.deepEqual(text.match(/独立记录第\d条/g), ['独立记录第' + index + '条'])
+  }
+})

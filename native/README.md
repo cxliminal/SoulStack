@@ -6,7 +6,7 @@
 
 # macOS 通知助手
 
-在已登录图形桌面的 Mac 上运行，要求 macOS 13 或更新版本、Xcode 命令行工具和 Node.js 24。于项目根目录运行 `bash native/build.sh`。脚本生成仅供本机使用的临时签名应用 `native/build/Soul Stack.app`。源码和清单没有变化且签名有效时跳过构建。构建不修改系统设置。
+在已登录图形桌面的 Mac 上运行，要求 macOS 13 或更新版本、Xcode 命令行工具和 Node.js 24。于项目根目录运行 `bash native/build.sh`。脚本生成仅供本机使用的临时签名应用 `native/build/Soul Stack.app`。通知由这个独立的助手发送。它使用 `desktop/Tools/Icon.swift` 生成桌面版共用的 `SoulStack.icns`，并在自己的清单中声明图标。源码和清单没有变化、图标存在且签名有效时跳过构建。构建不修改系统设置。
 
 - `notificationStatus()` 仅读取授权状态。返回 `{ status, detail }`，其中 `unknown` 表示尚未选择，`granted` 表示可以投到通知中心，`denied` 表示通知或通知中心显示已关闭，`unavailable` 表示环境或助手不可用。
 - `requestPermission()` 仅在尚未选择时请求系统授权。被拒后前往「系统设置 → 通知 → Soul Stack」，打开「允许通知」和「通知中心」。想看到横幅时还需开启对应提示样式。

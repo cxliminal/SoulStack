@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   Bookmark,
@@ -271,7 +271,10 @@ export function DbStudioPage() {
   )
 
   const activeConn = useMemo(
-    () => connections.find((c) => c.id === activeTab?.connectionId) || connections[0] || null,
+    // A removed connection must never redirect a saved query to another database.
+    () => activeTab?.connectionId
+      ? connections.find((c) => c.id === activeTab.connectionId) || null
+      : connections[0] || null,
     [connections, activeTab],
   )
 
@@ -300,7 +303,9 @@ export function DbStudioPage() {
     [activeConn, activeTab, getSchemaFor],
   )
 
-  const loadState = useCallback(async () => {
+  // Initialize the tabs only when opening the studio. A toast or menu update
+  // in the shell must not replay an old snapshot over an unsaved selection.
+  const loadState = useEffectEvent(async () => {
     setLoading(true)
     try {
       const data = await api('db/state')
@@ -326,11 +331,11 @@ export function DbStudioPage() {
     } finally {
       setLoading(false)
     }
-  }, [toast])
+  })
 
   useEffect(() => {
     loadState()
-  }, [loadState])
+  }, [])
 
   // On narrow screens the editor stays mounted, preserving cursor and undo state.
   useEffect(() => {
@@ -842,16 +847,23 @@ export function DbStudioPage() {
             <span>Data Studio</span>
           </button>
 
-          {activeConn ? (
+          {connections.length ? (
             <div className="dbs-conn-picker">
               <span className="dbs-dot" style={{ background: activeEnv?.color }} />
               <select
                 aria-label="切换当前数据源"
-                value={activeConn.id}
+                value={activeConn?.id || ''}
+                disabled={activeTab?.kind !== 'console' || curConsoleRun.running}
                 onChange={async (e) => {
                   const next = connections.find((c) => c.id === e.target.value)
                   if (!next) return
                   if (activeTab?.kind === 'console') {
+                    // Previous results and their export action belong to the old source.
+                    setRunState((prev) => {
+                      const updated = { ...prev }
+                      delete updated[activeTab.id]
+                      return updated
+                    })
                     await updateConsoleTab(activeTab.id, {
                       connectionId: next.id,
                       activeDatabase: next.databaseName,
@@ -861,6 +873,7 @@ export function DbStudioPage() {
                   if (!getSchemaFor(next.id)) loadSchema(next)
                 }}
               >
+                {!activeConn && <option disabled value="">原数据源不可用，请重新选择</option>}
                 {connections.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name} ({DB_ENGINES[c.engine]?.shortLabel})
@@ -873,13 +886,15 @@ export function DbStudioPage() {
               >
                 {activeEnv?.shortLabel}
               </span>
-              <span
-                className={'dbs-lock-badge ' + (activeConn.readOnly ? 'ro' : 'rw')}
-                title={activeConn.readOnly ? '只读保护已开启' : '允许写操作（受风控保护）'}
-              >
-                {activeConn.readOnly ? <Lock size={12} /> : <Unlock size={12} />}
-                {activeConn.readOnly ? '只读' : '可写'}
-              </span>
+              {activeConn && (
+                <span
+                  className={'dbs-lock-badge ' + (activeConn.readOnly ? 'ro' : 'rw')}
+                  title={activeConn.readOnly ? '只读保护已开启' : '允许写操作（受风控保护）'}
+                >
+                  {activeConn.readOnly ? <Lock size={12} /> : <Unlock size={12} />}
+                  {activeConn.readOnly ? '只读' : '可写'}
+                </span>
+              )}
               {activeSchemaMeta?.schemas?.length > 1 && activeTab?.kind === 'console' && (
                 <select
                   aria-label="切换当前 Schema"
@@ -1510,6 +1525,7 @@ export function DbStudioPage() {
                           truncated={curRes.truncated}
                           onInspectCell={(cell) => setRightDrawer({ kind: 'cell', ...cell })}
                           onExport={async (fmt) => {
+                            if (!activeConn) return toast('原数据源不可用，请重新选择。')
                             try {
                               await downloadExport({
                                 connectionId: activeConn.id,

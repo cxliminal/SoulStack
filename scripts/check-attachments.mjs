@@ -1,5 +1,6 @@
 import { chromium } from 'playwright-core'
 import { fixture } from '../tests/fixture.mjs'
+import { useCachedWeather } from './browser-weather.mjs'
 import { appFor } from '../server/app.mjs'
 import { once } from 'node:events'
 import { mkdir, mkdtemp, writeFile, readFile, rm } from 'node:fs/promises'
@@ -51,6 +52,7 @@ try {
   await writeFile(join(folder, '移除我.md'), '无需上传')
   browser = await chromium.launch({ channel: 'chrome' })
   page = await browser.newPage({ viewport: { width: 1366, height: 870 }, locale: 'zh-CN' })
+  await useCachedWeather(page)
   const issues = []
   page.on('pageerror', (e) => issues.push(e.message))
   page.on('console', (m) => {
@@ -78,7 +80,9 @@ try {
     await page.locator('.attachment-draft').waitFor({ state: 'detached' })
     return turn
   }
+  const workspace = page.waitForResponse((r) => r.url() === url + '/api/state' && r.ok())
   await page.goto(url)
+  await workspace
   await click('添加附件')
   await shot('menu')
   await page.keyboard.press('Escape')

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { chromium, firefox, webkit } from 'playwright-core'
 import { appFor } from '../server/app.mjs'
+import { useCachedWeather } from './browser-weather.mjs'
 import { local, tx } from '../server/db.mjs'
 import { mutate } from '../server/store.mjs'
 import { fixture } from '../tests/fixture.mjs'
@@ -32,6 +33,7 @@ try {
     timezoneId: 'Asia/Shanghai',
     reducedMotion: 'reduce',
   })
+  await useCachedWeather(page)
   page.setDefaultTimeout(6500)
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
@@ -152,7 +154,7 @@ try {
   await input.fill('多行草稿\n'.repeat(15))
   await check('multi-line draft')
   await input.fill('')
-  await el('.expand-month').click()
+  assert.equal(await el('.expand-month').getAttribute('aria-expanded'), 'true')
   await el('.month-open .week-days button').nth(27).waitFor()
   await check('expanded calendar')
   await el('.expand-month').click()

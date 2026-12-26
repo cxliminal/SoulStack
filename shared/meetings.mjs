@@ -11,12 +11,7 @@ export const MEETING_LANGUAGE_LABELS = {
   en: 'English',
 }
 
-export const MEETING_STATUS_LABELS = {
-  recording: '录制中',
-  paused: '已暂停',
-  completed: '已完成',
-  cancelled: '已取消',
-}
+export { MEETING_STATUS_LABELS } from './meeting-status.mjs'
 
 export const AUDIO_LIMIT_BYTES = 256 * 1024 * 1024 // 256 MB per audio file
 

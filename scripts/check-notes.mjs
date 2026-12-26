@@ -4,6 +4,7 @@ import { mkdir, readFile } from 'node:fs/promises'
 import { chromium } from 'playwright-core'
 import { zipSync, unzipSync, strFromU8, strToU8 } from 'fflate'
 import { appFor } from '../server/app.mjs'
+import { useCachedWeather } from './browser-weather.mjs'
 import { fixture } from '../tests/fixture.mjs'
 import { one } from '../server/db.mjs'
 const { pool, close } = await fixture()
@@ -83,6 +84,7 @@ try {
   page.on('request', (r) => {
     if (!r.url().startsWith(url) && /^https?:/.test(r.url())) network.push(r.url().slice(0, 90))
   })
+  await useCachedWeather(page)
   await page.goto(url)
   await click('更多功能')
   await page.locator('a[href="#notes"]').click()

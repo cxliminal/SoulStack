@@ -21,20 +21,8 @@ import {
 import { buildCategoryTree, indentedLabel, isDescendant, levelBadge } from '../shared/project-categories.mjs'
 import { api, Busy, Modal, useStack } from './common'
 import './field-manager.css'
-import { FolderMark } from './project-directory'
-
-export const CATEGORY_COLORS = [
-  '#6e60ea',
-  '#3b82f6',
-  '#10b981',
-  '#f59e0b',
-  '#ef4444',
-  '#ec4899',
-  '#8b5cf6',
-  '#06b6d4',
-  '#84cc16',
-  '#64748b',
-]
+import { FolderMark } from './project-marks'
+import { CATEGORY_COLORS, CategoryPill } from './category-pill'
 
 const normalize = (s) =>
   String(s || '')
@@ -42,18 +30,6 @@ const normalize = (s) =>
     .trim()
 const key = (s) => normalize(s).toLowerCase()
 
-export function CategoryPill({ name, color, archived = false, path = null }) {
-  const text = path || name
-  if (!text) return null
-  const c = color || '#6e60ea'
-  return (
-    <span className={'cat-pill' + (archived ? ' is-archived' : '')} style={{ '--cat-color': c }}>
-      <span className="cat-dot" style={{ background: c }} />
-      <span>{text}</span>
-      {archived && <small>已停用</small>}
-    </span>
-  )
-}
 
 function ColorSwatches({ value, onChange, label = '选择分类颜色' }) {
   return (

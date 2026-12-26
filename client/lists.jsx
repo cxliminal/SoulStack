@@ -40,6 +40,7 @@ import {
   MessageSquareText,
   MoreHorizontal,
   Mic,
+  Music2,
   X,
 } from 'lucide-react'
 import {
@@ -68,25 +69,22 @@ import { displayReminder, isUpcoming, nextReminder, workspaceReminders } from '.
 import './task-filters.css'
 import { LiveClock } from './clock'
 import { Paper } from './art'
-import { Composer } from './chat'
+import { Composer } from './composer'
 import { ProjectFiles } from './attachments'
 import { Observations } from './observations'
 import { RepeatMark } from './recurrence'
 import {
-  ProjectDirectory,
-  ProjectInspector,
   FolderMark,
   ProgressDial,
   ProjectMenuButton,
-} from './project-directory'
+} from './project-marks'
 import { ProjectSortMenu, ProjectPinButton, useProjectReorder } from './project-order'
-import { StartMeetingModal } from './meetings'
-import { CategoryPill } from './project-categories'
+import { CategoryPill } from './category-pill'
 import { WeatherCard } from './weather'
 import { FocusMusic } from './focus-music'
 import { WidgetBoard } from './widget-board'
 import { buildCategoryTree, categoryScopeIds } from '../shared/project-categories.mjs'
-import { MEETING_STATUS_LABELS } from '../shared/meetings.mjs'
+import { MEETING_STATUS_LABELS } from '../shared/meeting-status.mjs'
 import { TASK_STATE_ORDER, TASK_VISUAL_STATES, taskVisualState } from '../shared/task-status.mjs'
 import {
   PROJECT_VIEWS,
@@ -105,6 +103,14 @@ import {
 } from './collection-views'
 
 const available = (r) => r.status === 'active'
+const ProjectDirectory = React.lazy(async () => ({
+  default: (await import('./project-directory')).ProjectDirectory,
+}))
+const ProjectInspector = React.lazy(async () => ({
+  default: (await import('./project-directory')).ProjectInspector,
+}))
+const StartMeetingModal = React.lazy(async () => ({ default: (await import('./meetings')).StartMeetingModal }))
+
 function forToday(r, today) {
   return [r.planDate, r.dueDate].some((d) => d && d <= today) || r.remindAt?.slice(0, 10) === today
 }
@@ -445,7 +451,7 @@ function DayClock({ today, holiday }) {
   )
 }
 
-function FocusCard({ data, tasks = [], onFocus }) {
+function FocusCard({ data, tasks = [], onFocus, onTask }) {
   const sessions = completedFocus(data.focus)
   const total = totalFocusSeconds(sessions)
   const session = data.focus?.active || null
@@ -453,6 +459,15 @@ function FocusCard({ data, tasks = [], onFocus }) {
   const reference = session || recent
   const linkedTask = tasks.find((item) => item.id === reference?.taskId)
   const target = linkedTask?.title || reference?.label || reference?.reviewTitle || '自由专注'
+  const focusInitial = linkedTask
+    ? { taskId: linkedTask.id, mode: reference?.mode }
+    : {
+        label: reference?.label || reference?.reviewTitle || '',
+        projectId: reference?.projectId || '',
+        planId: reference?.planId || '',
+        stageId: reference?.stageId || '',
+        mode: reference?.mode,
+      }
   const phase = session
     ? session.phase === 'focus'
       ? '番茄专注进行中'
@@ -462,20 +477,27 @@ function FocusCard({ data, tasks = [], onFocus }) {
     : recent
       ? '上次专注 · ' + focusDuration(recent.elapsedSeconds)
       : '准备开始下一次专注'
+  const runFocus = () => onFocus?.(focusInitial)
+  const openTarget = (event) => {
+    event.stopPropagation()
+    if (linkedTask?.id && onTask) onTask(linkedTask.id)
+    else runFocus()
+  }
   return (
     <section
       className="focus-card lens"
       data-lens=""
-      aria-label="打开专注详情"
+      aria-label={linkedTask ? `打开${linkedTask.title}的专注工作台` : '打开专注工作台'}
       tabIndex={0}
       onClick={(event) => {
         if (event.target.closest('button, a, input, select, textarea')) return
-        onFocus?.()
+        runFocus()
       }}
       onKeyDown={(event) => {
+        if (event.target.closest('button, a, input, select, textarea')) return
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault()
-          onFocus?.()
+          runFocus()
         }
       }}
     >
@@ -491,17 +513,28 @@ function FocusCard({ data, tasks = [], onFocus }) {
         <motion.button
           className="focus-now lens"
           data-lens=""
-          aria-label="开始专注"
-          title="开始专注"
-          onClick={onFocus}
+          aria-label={session ? '查看当前专注' : linkedTask ? `开始${linkedTask.title}的专注` : '开始专注'}
+          title={session ? '查看当前专注' : linkedTask ? `开始${linkedTask.title}的专注` : '开始专注'}
+          onClick={(event) => {
+            event.stopPropagation()
+            runFocus()
+          }}
           whileTap={{ scale: 0.93 }}
           transition={spring}
         >
-          开始
+          {session ? '查看计时' : '开始'}
         </motion.button>
       </div>
       <div className="focus-card-context">
-        <strong title={target}>{target}</strong>
+        <button
+          type="button"
+          className="focus-card-target"
+          aria-label={linkedTask ? `打开待办${linkedTask.title}` : '配置自由专注'}
+          onClick={openTarget}
+        >
+          <strong title={target}>{target}</strong>
+          {linkedTask && <span className="focus-card-target-badge">待办</span>}
+        </button>
         <span title={phase}>{phase}</span>
       </div>
       <FocusMusic session={session} pomodoro={session?.mode === 'pomodoro'} />
@@ -509,7 +542,48 @@ function FocusCard({ data, tasks = [], onFocus }) {
   )
 }
 
-function CapabilityCard({ icon: Icon, title, value, detail, href, tone = 'teal' }) {
+function FoliaHomeCard() {
+  const openMusic = () => go('music')
+  return (
+    <section
+      className="folia-home-card lens"
+      data-lens=""
+      aria-label="打开 Folia 音乐舞台"
+      tabIndex={0}
+      onClick={(event) => {
+        if (!event.target.closest('button, a, input, select, textarea')) openMusic()
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          openMusic()
+        }
+      }}
+    >
+      <div className="folia-home-orb"><Music2 size={20} /></div>
+      <div className="folia-home-copy">
+        <span>FOLIA</span>
+        <strong>音乐</strong>
+        <small>沉浸播放</small>
+      </div>
+      <button type="button" className="folia-home-open" onClick={openMusic} aria-label="打开 Folia 音乐舞台">
+        <ArrowUpRight size={15} />
+      </button>
+    </section>
+  )
+}
+
+function CapabilityCard({
+  icon: Icon,
+  title,
+  value,
+  detail,
+  href,
+  tone = 'teal',
+  children,
+  actionLabel = '打开详情',
+  onAction,
+}) {
   return (
     <section className={`capability-card capability-card-${tone}`}>
       <div className="capability-card-head">
@@ -519,12 +593,291 @@ function CapabilityCard({ icon: Icon, title, value, detail, href, tone = 'teal' 
         </span>
         <strong>{value}</strong>
       </div>
-      <p title={detail}>{detail}</p>
-      <a href={href} aria-label={`打开${title}`}>
-        查看详情
-        <ArrowUpRight size={13} />
-      </a>
+      {children || <p title={detail}>{detail}</p>}
+      {onAction ? (
+        <button type="button" className="capability-card-action" onClick={onAction}>
+          {actionLabel}
+          <ArrowUpRight size={13} />
+        </button>
+      ) : (
+        <a href={href} aria-label={`打开${title}`}>
+          {actionLabel}
+          <ArrowUpRight size={13} />
+        </a>
+      )}
     </section>
+  )
+}
+
+function capabilityDateLabel(date, today) {
+  if (!date) return '未设置截止日期'
+  if (date < today) return '已逾期'
+  if (date === today) return '今天截止'
+  return '截止 ' + shortDate(date, today)
+}
+
+function ProjectHealthCard({ projects, tasks, today }) {
+  const rows = projects
+    .filter((project) => !project.deletedAt && !project.archived && project.status === 'active')
+    .map((project) => {
+      const related = tasks.filter(
+        (task) => task.projectId === project.id && !task.deletedAt && task.status !== 'cancelled',
+      )
+      const done = related.filter((task) => task.status === 'completed').length
+      const overdue = related.filter(
+        (task) => task.status === 'active' && task.dueDate && task.dueDate < today,
+      ).length
+      return {
+        project,
+        total: related.length,
+        done,
+        overdue,
+        progress: related.length ? Math.round((done / related.length) * 100) : 0,
+      }
+    })
+    .sort((left, right) => {
+      const leftDate = left.project.dueDate || '9999-12-31'
+      const rightDate = right.project.dueDate || '9999-12-31'
+      return leftDate.localeCompare(rightDate) || right.total - left.total
+    })
+  const total = rows.reduce((sum, row) => sum + row.total, 0)
+  const done = rows.reduce((sum, row) => sum + row.done, 0)
+  const progress = total ? Math.round((done / total) * 100) : 0
+  const lead = rows[0]
+  return (
+    <CapabilityCard
+      icon={Layers}
+      title="项目健康"
+      value={progress + '%'}
+      detail={`${rows.length} 个进行中项目`}
+      href="#projects"
+      tone="teal"
+      actionLabel="查看项目"
+    >
+      <div className="capability-card-body">
+        {lead ? (
+          <>
+            <div className="capability-card-primary">
+              <strong title={lead.project.title}>{lead.project.title}</strong>
+              <span>{lead.done} / {lead.total || 0} 已完成</span>
+            </div>
+            <div className="capability-progress" aria-label={`项目完成度 ${lead.progress}%`}>
+              <span style={{ width: lead.progress + '%' }} />
+            </div>
+            <div className="capability-card-meta">
+              <span>{capabilityDateLabel(lead.project.dueDate, today)}</span>
+              {lead.overdue > 0 && <span className="is-warning">{lead.overdue} 个逾期</span>}
+            </div>
+            {rows[1] && (
+              <div className="capability-card-secondary" title={rows[1].project.title}>
+                <span>{rows[1].project.title}</span>
+                <b>{rows[1].progress}%</b>
+              </div>
+            )}
+          </>
+        ) : (
+          <p className="capability-card-empty">还没有进行中的项目</p>
+        )}
+      </div>
+    </CapabilityCard>
+  )
+}
+
+function MeetingPulseCard({ meetings, onOpen }) {
+  const rows = meetings
+    .filter((meeting) => !meeting.deletedAt)
+    .slice()
+    .sort((left, right) => {
+      const leftTime = Date.parse(left.updatedAt || left.startedAt || left.createdAt || '') || 0
+      const rightTime = Date.parse(right.updatedAt || right.startedAt || right.createdAt || '') || 0
+      return rightTime - leftTime
+    })
+  const latest = rows[0]
+  const actionItems = rows.reduce((sum, meeting) => sum + (meeting.summary?.actionItems?.length || 0), 0)
+  const status = latest
+    ? ['recording', 'paused'].includes(latest.status)
+      ? '正在录音'
+      : latest.summary
+        ? '纪要已生成'
+        : '等待整理'
+    : '还没有会议记录'
+  return (
+    <CapabilityCard
+      icon={CalendarClock}
+      title="会议脉搏"
+      value={rows.length}
+      detail={latest?.title || '录入会议后自动汇总'}
+      tone="blue"
+      actionLabel={latest ? '打开最近会议' : '开始录入会议'}
+      onAction={() => (latest ? onOpen?.(latest.id) : onOpen?.())}
+    >
+      <div className="capability-card-body">
+        {latest ? (
+          <>
+            <div className="capability-card-primary">
+              <strong title={latest.title}>{latest.title}</strong>
+              <span>{status}</span>
+            </div>
+            <p className="capability-card-excerpt">
+              {latest.summary?.overview || latest.notes || '打开会议后可以继续转写、生成摘要并同步行动项。'}
+            </p>
+            <div className="capability-card-meta">
+              <span>{actionItems} 个行动项</span>
+              <span>{latest.summary ? '可复盘' : '待生成摘要'}</span>
+            </div>
+          </>
+        ) : (
+          <p className="capability-card-empty">把录音或文字交给会议工作台，首页会显示最新进展。</p>
+        )}
+      </div>
+    </CapabilityCard>
+  )
+}
+
+function LearningPulseCard({ live, data, onReview }) {
+  const cards = live.filter((item) => item.kind === 'learningCard' && !item.suspended)
+  const due = cards.filter((card) => !card.nextReviewDate || card.nextReviewDate <= data.today)
+  const logs = [
+    ...(data.learningReview?.recentLogs || []),
+    ...(data.learningReview?.olderLogs || []),
+  ]
+  const latest = logs[0]
+  const latestStudyDate = latest?.studiedOn || latest?.createdAt?.slice?.(0, 10)
+  return (
+    <CapabilityCard
+      icon={GraduationCap}
+      title="学习节奏"
+      value={due.length}
+      detail={data.learningReview?.config?.enabled === false ? '复习提醒已暂停' : '今日待复习卡片'}
+      tone="amber"
+      actionLabel={due.length ? '开始复习' : '打开学习'}
+      onAction={() => (due.length ? onReview?.() : go('learning'))}
+    >
+      <div className="capability-card-body">
+        <div className="capability-card-primary">
+          <strong>{due.length ? `今天有 ${due.length} 张待复习卡` : '今天没有到期复习'}</strong>
+          <span>{latest?.title || latest?.topic || '保持今天的学习节奏'}</span>
+        </div>
+        <div className="capability-card-meta">
+          <span>最近学习 {latestStudyDate ? shortDate(latestStudyDate, data.today) : '暂无记录'}</span>
+          <span>{data.learningReview?.config?.enabled === false ? '提醒已暂停' : '按记忆曲线安排'}</span>
+        </div>
+      </div>
+    </CapabilityCard>
+  )
+}
+
+function ActionInboxCard({ pending, tasks, today, onTask, onPending }) {
+  const overdue = tasks.filter(
+    (task) =>
+      !task.deletedAt &&
+      task.status === 'active' &&
+      ((task.dueDate && task.dueDate < today) || (task.planDate && task.planDate < today)),
+  )
+  const total = overdue.length + pending.length
+  const first = overdue[0] || pending[0]
+  return (
+    <CapabilityCard
+      icon={Inbox}
+      title="行动收件箱"
+      value={total}
+      detail="逾期待办与待审批动作"
+      tone="teal"
+      actionLabel={total ? '处理下一项' : '查看全部待办'}
+      onAction={() => (overdue[0] ? onTask?.(overdue[0].id) : pending[0] ? onPending?.(pending[0].id) : onTask?.())}
+    >
+      <div className="capability-card-body">
+        {first ? (
+          <>
+            <div className="capability-card-primary">
+              <strong title={overdue[0]?.title || proposalTitle(pending[0])}>
+                {overdue[0]?.title || proposalTitle(pending[0])}
+              </strong>
+              <span>{overdue[0] ? '逾期待办' : '待审批提案'}</span>
+            </div>
+            <div className="capability-card-meta">
+              <span>{overdue.length} 个逾期</span>
+              <span>{pending.length} 个待审批</span>
+            </div>
+          </>
+        ) : (
+          <p className="capability-card-empty">收件箱清空了，继续保持这个节奏。</p>
+        )}
+      </div>
+    </CapabilityCard>
+  )
+}
+
+function TimeBudgetCard({ tasks, data }) {
+  const today = data.today
+  const blocks = (data.timeBlocks || []).filter((block) => {
+    const date = block.startAt?.slice?.(0, 10) || block.date
+    return !date || date === today
+  })
+  const blockMinutes = blocks.reduce((sum, block) => {
+    const start = Date.parse(block.startAt || '')
+    const end = Date.parse(block.endAt || '')
+    return sum + (start && end && end > start ? Math.round((end - start) / 60000) : Number(block.durationMinutes || 0))
+  }, 0)
+  const estimate = tasks
+    .filter((task) => task.status === 'active' && forToday(task, today))
+    .reduce((sum, task) => sum + Number(task.estimateMinutes || 0), 0)
+  return (
+    <CapabilityCard
+      icon={Timer}
+      title="时间预算"
+      value={blockMinutes ? blockMinutes + ' 分钟' : '—'}
+      detail="今天已排入时间块"
+      tone="blue"
+      href="#tasks/calendar"
+      actionLabel="打开时间安排"
+    >
+      <div className="capability-card-body">
+        <div className="capability-card-primary">
+          <strong>{estimate ? `待办估时 ${estimate} 分钟` : '还没有填写待办估时'}</strong>
+          <span>时间块与任务估时分开计算</span>
+        </div>
+        <div className="capability-card-meta">
+          <span>{blocks.length} 个时间块</span>
+          <span>{blockMinutes ? '按计划推进' : '可以安排第一段专注'}</span>
+        </div>
+      </div>
+    </CapabilityCard>
+  )
+}
+
+function FocusTrendCard({ data }) {
+  const sessions = completedFocus(data.focus)
+  const todayMs = Date.parse(data.today + 'T00:00:00')
+  const weekStart = Number.isFinite(todayMs) ? todayMs - 6 * 86400000 : 0
+  const week = sessions.filter((session) => {
+    const started = Date.parse(session.startedAt || session.endedAt || '')
+    return started >= weekStart && started <= todayMs + 86400000
+  })
+  const total = totalFocusSeconds(week)
+  const dailyAverage = week.length ? Math.round(total / 60 / 7) : 0
+  const latest = week[0]
+  return (
+    <CapabilityCard
+      icon={Timer}
+      title="专注趋势"
+      value={focusDuration(total)}
+      detail={`近 7 天 ${week.length} 次专注`}
+      tone="teal"
+      href="#focus"
+      actionLabel="打开专注"
+    >
+      <div className="capability-card-body">
+        <div className="capability-card-primary">
+          <strong>{week.length ? `日均 ${dailyAverage} 分钟` : '还没有本周专注记录'}</strong>
+          <span>{latest?.label || latest?.reviewTitle || '从一个 25 分钟专注开始'}</span>
+        </div>
+        <div className="capability-card-meta">
+          <span>累计 {focusDuration(total)}</span>
+          <span>{week.length ? '节奏已建立' : '等待第一次记录'}</span>
+        </div>
+      </div>
+    </CapabilityCard>
   )
 }
 
@@ -600,7 +953,7 @@ function DayProgress({ done, total }) {
 }
 
 export function Today() {
-  const { data, tasks, pending, open, permission, edit, projects = [] } = useStack()
+  const { data, live, tasks, pending, open, permission, edit, projects = [] } = useStack()
   const canBatch = pending.filter((p) => p.status === 'pending').length > 1
   const today = data.today
   const todayHoliday = dayInfo(today, data.holidays)
@@ -678,11 +1031,10 @@ export function Today() {
         <section>
           <DetailHeading title="待审批" icon={ListChecks} count={pending.length}>
             <button
-              aria-label={canBatch ? '批量审批' : '查看待审批'}
-              className={canBatch ? 'subtle' : 'icon'}
+              aria-label="查看待审批"
+              className="icon"
               onClick={() => go('chat/pending')}
             >
-              {canBatch && '批量审批'}
               <ChevronRight size={17} />
             </button>
           </DetailHeading>
@@ -758,59 +1110,62 @@ export function Today() {
       <Quick planDate={selected} currentDay={today} />
     </section>
   )
-  const activeProjects = projects.filter((project) => !project.deletedAt && !project.archived)
   const meetingList = (data.meetings || []).filter((meeting) => !meeting.deletedAt)
-  const reviewLogs = [
-    ...(data.learningReview?.recentLogs || []),
-    ...(data.learningReview?.olderLogs || []),
-  ]
   const capabilityCards = [
     {
       id: 'projects',
-      label: '项目进度',
-      hint: '活跃项目与当前推进情况',
+      label: '项目健康',
+      hint: '完成率、截止日期与风险',
       content: (
-        <CapabilityCard
-          icon={Layers}
-          title="项目进度"
-          value={activeProjects.length}
-          detail={activeProjects[0]?.title || '还没有活跃项目'}
-          href="#projects"
-          tone="teal"
-        />
+        <ProjectHealthCard projects={projects} tasks={tasks} today={today} />
       ),
-      defaultFrame: { x: 0, y: 0, w: 2, h: 1, size: '2x1', visible: false },
+      defaultFrame: { x: 0, y: 0, w: 2, h: 2, size: '2x2', visible: false },
     },
     {
       id: 'meetings',
-      label: '会议摘要',
-      hint: '最近会议与转写入口',
+      label: '会议脉搏',
+      hint: '最新纪要、行动项与录音状态',
       content: (
-        <CapabilityCard
-          icon={CalendarClock}
-          title="会议摘要"
-          value={meetingList.length}
-          detail={meetingList[0]?.title || '录入会议后自动汇总'}
-          href="#meetings"
-          tone="blue"
+        <MeetingPulseCard meetings={meetingList} onOpen={(id) => (id ? open(id) : go('meetings'))} />
+      ),
+      defaultFrame: { x: 0, y: 0, w: 2, h: 2, size: '2x2', visible: false },
+    },
+    {
+      id: 'learning',
+      label: '学习节奏',
+      hint: '今日到期卡片与最近学习记录',
+      content: (
+        <LearningPulseCard live={live} data={data} onReview={() => edit({ special: 'reviewQueue' })} />
+      ),
+      defaultFrame: { x: 0, y: 0, w: 2, h: 1, size: '2x1', visible: false },
+    },
+    {
+      id: 'action-inbox',
+      label: '行动收件箱',
+      hint: '聚合逾期待办与待审批动作',
+      content: (
+        <ActionInboxCard
+          pending={pending}
+          tasks={tasks}
+          today={today}
+          onTask={(id) => (id ? open(id) : go('tasks'))}
+          onPending={(id) => go(id ? 'chat/' + id : 'chat/pending')}
         />
       ),
       defaultFrame: { x: 0, y: 0, w: 2, h: 1, size: '2x1', visible: false },
     },
     {
-      id: 'learning',
-      label: '学习复习',
-      hint: '复习提醒与最近学习记录',
-      content: (
-        <CapabilityCard
-          icon={GraduationCap}
-          title="学习复习"
-          value={reviewLogs.length}
-          detail={data.learningReview?.config?.enabled === false ? '复习提醒已暂停' : '保持今天的学习节奏'}
-          href="#learning"
-          tone="amber"
-        />
-      ),
+      id: 'time-budget',
+      label: '时间预算',
+      hint: '时间块与待办估时对照',
+      content: <TimeBudgetCard tasks={tasks} data={data} />,
+      defaultFrame: { x: 0, y: 0, w: 2, h: 1, size: '2x1', visible: false },
+    },
+    {
+      id: 'focus-trend',
+      label: '专注趋势',
+      hint: '近七天专注时长与节奏',
+      content: <FocusTrendCard data={data} />,
       defaultFrame: { x: 0, y: 0, w: 2, h: 1, size: '2x1', visible: false },
     },
   ]
@@ -831,9 +1186,21 @@ export function Today() {
       hint: '今日专注累计',
       content: (
         <section className="today-hero widget-legacy-shell">
-          <FocusCard data={data} tasks={tasks} onFocus={() => edit({ special: 'focusLaunch', initial: {} })} />
+          <FocusCard
+            data={data}
+            tasks={tasks}
+            onFocus={(initial) => edit({ special: 'focusLaunch', initial })}
+            onTask={(taskId) => open(taskId)}
+          />
         </section>
       ),
+    },
+    {
+      id: 'folia',
+      label: 'Folia 音乐',
+      hint: '沉浸式音乐播放与歌词舞台',
+      content: <FoliaHomeCard />,
+      defaultFrame: { x: 2, y: 0, w: 1, h: 1, size: '1x1', visible: true },
     },
     {
       id: 'weather',
@@ -865,13 +1232,27 @@ export function Today() {
       label: '即将提醒',
       hint: '提醒与审批',
       content: <aside className="today-rail widget-legacy-shell">{reminderCard}</aside>,
+      defaultFrame: { x: 3, y: 0, w: 1, h: 1, size: '1x1', visible: true },
     },
     { id: 'tasks', label: '今日待办', hint: '主任务面板', content: taskCard },
     ...capabilityCards,
   ]
   return (
     <>
-      <WidgetBoard catalog={catalog} />
+      <WidgetBoard
+        catalog={catalog}
+        actions={pending.length > 0 && (
+          <button
+            type="button"
+            className="widget-action"
+            aria-label={canBatch ? '批量审批' : '待审批'}
+            title={pending.length + ' 项待审批'}
+            onClick={() => go('chat/pending')}
+          >
+            <ListChecks size={14} /> {canBatch ? '批量审批' : '待审批'} {pending.length}
+          </button>
+        )}
+      />
       <div className="capture">
         <Composer home />
       </div>
@@ -1599,7 +1980,8 @@ export function Project({ id, returnToList, memory }) {
         </aside>
       </div>
       {meetingModalMode && (
-        <StartMeetingModal
+        <React.Suspense fallback={<span role="status">正在打开会议…</span>}>
+          <StartMeetingModal
           initialMode={meetingModalMode}
           initialProjectId={p.id}
           initialTitle={p.title + ' 讨论'}
@@ -1609,7 +1991,8 @@ export function Project({ id, returnToList, memory }) {
             setMeetingModalMode(null)
             go('meetings/' + newMeetingId)
           }}
-        />
+          />
+        </React.Suspense>
       )}
     </div>
   )

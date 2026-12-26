@@ -24,6 +24,7 @@ import {
   Search,
   Download,
   Clapperboard,
+  Music2,
   ExternalLink,
   Pin,
   PinOff,
@@ -46,38 +47,8 @@ import {
 } from '../shared/modules.mjs'
 import { api, go, Modal, PageShell, useStack, formatDate } from './common'
 import { CustomExtensionBuilder } from './custom-extension'
+import { ModuleIcon } from './module-icon'
 import './modules-page.css'
-
-const ICON_MAP = {
-  Database,
-  Plug,
-  Terminal,
-  TrendingUp,
-  Landmark,
-  BookOpen,
-  Briefcase,
-  Blocks,
-  Table2,
-  Kanban,
-  Sparkles,
-  ShoppingBag,
-  Wallet,
-  FlaskConical,
-  Scale,
-  FileSpreadsheet,
-  Package,
-  ClipboardList,
-  Target,
-  BarChart3,
-  Star,
-  Download,
-  Clapperboard,
-}
-
-export function ModuleIcon({ name, size = 19, ...rest }) {
-  const Icon = ICON_MAP[name] || Blocks
-  return <Icon size={size} {...rest} />
-}
 
 function UninstallModuleView({ mod, onClose, onDone }) {
   const { refresh, toast } = useStack()

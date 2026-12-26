@@ -23,7 +23,7 @@ await make('milestone', { projectId: p1.id, title: '确定展品清单', dueDate
 await make('milestone', { projectId: p1.id, title: '完成场地灯光测试', dueDate: day(12) })
 
 const tasks = [
-  { title: '和策展人确认展签文字', priority: 'high', projectId: p1.id, planDate: today, remindAt: at(0, 16, 30) },
+  { title: '和策展人确认展签文字', priority: 'high', projectId: p1.id, planDate: today, remindAt: at(1, 16, 30) },
   { title: '订购竹篾和桑皮纸', projectId: p1.id, planDate: today, description: '数量按 30 件展品的 1.2 倍准备' },
   { title: '整理 2024 年项目案例截图', projectId: p2.id, planDate: today },
   { title: '给妈妈回电话，问体检结果', priority: 'high', planDate: today },

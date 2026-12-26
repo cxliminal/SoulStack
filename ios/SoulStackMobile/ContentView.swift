@@ -7,8 +7,11 @@ struct ContentView: View {
 
     var body: some View {
         Group {
-            if let url = normalizedURL(serverURL) {
-                SoulStackWebView(url: url, onSettings: { showingSettings = true })
+            if let address = WorkspaceAddress(serverURL) {
+                SoulStackWebView(address: address, onSettings: {
+                    draftURL = serverURL
+                    showingSettings = true
+                })
                     .ignoresSafeArea(.container, edges: .bottom)
                     .sheet(isPresented: $showingSettings) {
                         ConnectionSettings(serverURL: $serverURL, draftURL: $draftURL)
@@ -21,14 +24,6 @@ struct ContentView: View {
             if draftURL.isEmpty { draftURL = serverURL }
         }
     }
-
-    private func normalizedURL(_ value: String) -> URL? {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, let url = URL(string: trimmed), ["http", "https"].contains(url.scheme?.lowercased()) else {
-            return nil
-        }
-        return url
-    }
 }
 
 private struct ConnectionSettings: View {
@@ -38,9 +33,7 @@ private struct ConnectionSettings: View {
     @FocusState private var focused: Bool
 
     private var canConnect: Bool {
-        let value = draftURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let url = URL(string: value), let scheme = url.scheme?.lowercased() else { return false }
-        return ["http", "https"].contains(scheme) && url.host != nil
+        WorkspaceAddress(draftURL) != nil
     }
 
     var body: some View {
@@ -48,6 +41,7 @@ private struct ConnectionSettings: View {
             Form {
                 Section {
                     TextField("http://192.168.1.20:4761/?mobileToken=…", text: $draftURL)
+                        .accessibilityIdentifier("workspace-address")
                         .textInputAutocapitalization(.never)
                         .keyboardType(.URL)
                         .autocorrectionDisabled()
@@ -60,20 +54,21 @@ private struct ConnectionSettings: View {
 
                 Section {
                     Button("连接 SoulStack") {
-                        let value = draftURL.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard let url = URL(string: value), ["http", "https"].contains(url.scheme?.lowercased()) else {
+                        guard let address = WorkspaceAddress(draftURL) else {
                             focused = true
                             return
                         }
-                        serverURL = url.absoluteString
+                        serverURL = address.url.absoluteString
                         dismiss()
                     }
                     .disabled(!canConnect)
+                    .accessibilityIdentifier("workspace-connect")
 
                     if !serverURL.isEmpty {
                         Button("清除连接地址", role: .destructive) {
                             serverURL = ""
                             draftURL = ""
+                            dismiss()
                         }
                     }
                 }

@@ -47,6 +47,7 @@ try {
     }
   })
   for (const [id, scene] of Object.entries(scenes)) {
+    if (process.argv.includes('--refresh') && !scene.params && id !== 'lake') continue
     if (process.argv.includes('--pets') && !scene.pet) continue
     if (scene.pet) {
       const [plate, sample] = await page.evaluate((name) => window.petPlate(name), id)

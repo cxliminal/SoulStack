@@ -708,3 +708,68 @@ test('多领域报告保留各领域来源，控制样本数量，同时准确�
   assert.ok(snap.records.some((r) => r.title.startsWith('今日')))
   assert.ok(snap.records.some((r) => r.title.startsWith('已完成')))
 })
+
+test('动态报告先判定北京日期，再统计日报、跨月周报或月报，普通周六不问模型也不推送', async (t) => {
+  const { pool, close } = await fixture()
+  t.after(close)
+  const { automationTemplates } = await import('../shared/automations.mjs')
+  const { id: templateId, summary: _summary, ...template } = automationTemplates.find(
+    (item) => item.id === 'dynamic_daily_reports',
+  )
+  // The first version of this template persisted a fixed monthly window.
+  const { automation } = await tx(pool, (db) =>
+    manageAutomation(db, { op: 'create', changes: { ...template, templateId, timeWindow: 'this_month' } }),
+  )
+  const completed = async (when) => {
+    await pool.query(
+      'INSERT INTO tasks(title,status,"completedAt") VALUES ($1,\'completed\',$2)',
+      ['完成于 ' + when, when + 'T02:00:00Z'],
+    )
+  }
+  for (const date of ['2026-11-30', '2026-12-02', '2026-12-04']) await completed(date)
+  const seen = []
+  const model = async (snapshot) => {
+    seen.push(snapshot)
+    return { inboxTitle: '只读报告', inboxSummary: '已核对', hasFindings: true, sections: [], actions: [] }
+  }
+  const send = async () => ({ delivered: false })
+  for (const [date, window, start, count] of [
+    ['2026-12-04', 'today', '2026-12-04', 1],
+    ['2026-12-06', 'this_week', '2026-11-30', 3],
+    ['2026-12-31', 'this_month', '2026-12-01', 2],
+    ['2027-01-31', 'this_month', '2027-01-01', 0], // Sunday month-end
+    ['2027-07-31', 'this_month', '2027-07-01', 0], // Saturday month-end
+    ['2028-02-29', 'this_month', '2028-02-01', 0],
+  ]) {
+    const now = new Date(date + 'T11:00:00Z')
+    const run = await executeAutomation(pool, automation.id, { trigger: 'manual', now, model, send })
+    assert.equal(run.status, 'completed')
+    assert.equal(run.report.window.key, window)
+    assert.equal(run.report.window.fromDate, start)
+    assert.equal(run.report.window.toDate, date)
+    assert.equal(run.report.metrics.tasks.completedInWindow, count)
+    assert.deepEqual(seen.at(-1).window, run.report.window)
+    assert.equal(seen.at(-1).actionMode, 'readonly')
+    assert.equal(run.proposalCount, 0)
+  }
+  assert.equal(seen.length, 6)
+  await pool.query('UPDATE automations SET "nextRunAt"=$1 WHERE id=$2', ['2026-12-26T11:00:00Z', automation.id])
+  const now = new Date('2026-12-26T11:00:00Z')
+  const unexpected = () => assert.fail('周六静默时不查模型、不生成报告、不发通知')
+  const quiet = await tickAutomations(pool, { now, resolveSelection: unexpected, model: unexpected, send: unexpected })
+  assert.equal(quiet.status, 'archived')
+  assert.equal(quiet.hasFindings, false)
+  assert.equal(quiet.notifiedAt, null)
+  assert.equal(quiet.threadId, null)
+  assert.equal(quiet.conversationId, null)
+  assert.equal(await tickAutomations(pool, { now, model: unexpected, send: unexpected }), null)
+  const next = await one(pool, 'SELECT "nextRunAt" FROM automations WHERE id=$1', [automation.id])
+  assert.equal(next.nextRunAt, '2026-12-27T11:00:00.000Z')
+  // Ordinary monthly rules must keep their chosen window even on Saturdays.
+  const { automation: fixed } = await tx(pool, (db) =>
+    manageAutomation(db, { op: 'create', changes: { ...template, name: '本月固定统计', timeWindow: 'this_month' } }),
+  )
+  const regular = await executeAutomation(pool, fixed.id, { trigger: 'manual', now, model, send })
+  assert.equal(regular.report.window.key, 'this_month')
+  assert.equal(regular.status, 'completed')
+})

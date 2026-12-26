@@ -2,10 +2,16 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+  <key>CFBundleExecutable</key>
+  <string>$(EXECUTABLE_NAME)</string>
+  <key>CFBundleName</key>
+  <string>$(PRODUCT_NAME)</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
   <key>CFBundleDisplayName</key>
   <string>SoulStack</string>
   <key>CFBundleIdentifier</key>
-  <string>local.soulstack.mobile</string>
+  <string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
   <key>CFBundleShortVersionString</key>
   <string>0.1.0</string>
   <key>CFBundleVersion</key>
@@ -15,6 +21,8 @@
     <key>UIColorName</key>
     <string>LaunchBackground</string>
   </dict>
+  <key>NSLocationWhenInUseUsageDescription</key>
+  <string>在今天页使用位置获取所在城市的实况和未来 24 小时天气。</string>
   <key>NSLocalNetworkUsageDescription</key>
   <string>SoulStack 需要访问你私有网络中的工作区。</string>
   <key>NSMicrophoneUsageDescription</key>

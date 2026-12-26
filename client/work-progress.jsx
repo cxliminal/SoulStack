@@ -133,7 +133,7 @@ export default function WorkProgress({ thread, inquiry }) {
           </div>
         </section>
       ) : (
-        <div className="work-waiting" role="status">
+        <div className="meta work-waiting" role="status">
           <Busy /> {inquiry ? '正在查阅资料…' : '工作助手正在处理…'}
           {live?.turnId && (
             <button type="button" className="link" disabled={busy} onClick={() => act('cancel')}>

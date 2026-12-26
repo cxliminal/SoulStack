@@ -53,6 +53,19 @@ export const WEATHER_SCENARIOS = {
     windLabel: '偏南风',
     hint: '雨幕更密，近景水滴与水面反射同步增强',
   },
+  downpour: {
+    label: '大雨',
+    icon: 'rain',
+    kind: 'rain',
+    intensity: 'heavy',
+    temp: 16,
+    feels: 15,
+    humidity: 95,
+    precip: 96,
+    wind: 7,
+    windLabel: '强风',
+    hint: '雨线加密，水面荡起密集涟漪',
+  },
   storm: {
     label: '雷雨',
     icon: 'storm',
@@ -94,9 +107,11 @@ export const WEATHER_SCENARIOS = {
   },
 }
 
+// Waiting for a forecast must never trigger an invented weather effect.
+const unavailable = { label: '暂无实况', kind: 'none', intensity: 'none', icon: 'location' }
 export const WEATHER_DEFAULT = {
   mode: 'loading',
-  scenario: 'drizzle',
+  scenario: null,
   updatedAt: Date.now(),
 }
 
@@ -110,7 +125,9 @@ const reverseGeocodeTimeout = 6000
 const ipLocationTimeout = 8000
 const cacheTtl = 15 * 60 * 1000
 
-const numberOr = (value, fallback = 0) => (Number.isFinite(Number(value)) ? Number(value) : fallback)
+const numberOr = (value, fallback = 0) =>
+  value != null && value !== '' && Number.isFinite(Number(value)) ? Number(value) : fallback
+const reading = (value) => (Number.isFinite(value) ? value : null)
 
 export function scenarioFromCode(code, isDay = true) {
   const value = numberOr(code, 2)
@@ -118,15 +135,16 @@ export function scenarioFromCode(code, isDay = true) {
   if (value === 1) return isDay ? 'clear' : 'cloudy'
   if (value === 2 || value === 3) return 'cloudy'
   if (value === 45 || value === 48) return 'fog'
-  if ([51, 53, 56, 57].includes(value)) return 'drizzle'
-  if ([61, 63, 66, 80, 81].includes(value)) return 'rain'
-  if ([65, 67, 82, 95, 96, 99].includes(value)) return 'storm'
+  if ([51, 53, 55, 56, 57, 61, 66, 80].includes(value)) return 'drizzle'
+  if ([63, 81].includes(value)) return 'rain'
+  if ([65, 67, 82].includes(value)) return 'downpour'
+  if ([95, 96, 99].includes(value)) return 'storm'
   if ([71, 73, 75, 77, 85, 86].includes(value)) return 'snow'
   return 'cloudy'
 }
 
 export function getWeatherScenario(id) {
-  return WEATHER_SCENARIOS[id] || WEATHER_SCENARIOS[WEATHER_DEFAULT.scenario]
+  return Object.hasOwn(WEATHER_SCENARIOS, id) ? WEATHER_SCENARIOS[id] : unavailable
 }
 
 function emitWeather(value) {
@@ -201,8 +219,15 @@ export function applyWeatherRoot(weather) {
   const current = getWeatherScenario(weather.scenario)
   root.dataset.weather = current.kind
   root.dataset.weatherIntensity = current.intensity
-  root.style.setProperty('--weather-temp', current.temp + '°')
-  root.style.setProperty('--weather-precip', current.precip + '%')
+  if (current === unavailable) {
+    root.style.removeProperty('--weather-temp')
+    root.style.removeProperty('--weather-precip')
+  } else {
+    root.style.setProperty('--weather-temp', (weather.current?.temperature ?? current.temp) + '°')
+    const probability = weather.mode === 'live' ? weather.current?.probability : current.precip
+    if (Number.isFinite(probability)) root.style.setProperty('--weather-precip', probability + '%')
+    else root.style.removeProperty('--weather-precip')
+  }
 }
 
 function normalizeLocation(latitude, longitude, extra = {}) {
@@ -269,8 +294,11 @@ async function reverseGeocode(location) {
     })
     const payload = await response.json()
     if (!response.ok) throw new Error('城市名称获取失败')
-    const city = payload.city || payload.locality || payload.principalSubdivision
-    return city ? { ...location, label: city, city } : location
+    const city = [payload.city, payload.locality, payload.principalSubdivision]
+      .find((value) => typeof value === 'string' && value.trim())
+      ?.trim()
+    if (!city) throw new Error('城市名称获取失败')
+    return { ...location, label: city, city }
   } finally {
     clearTimeout(timer)
   }
@@ -289,13 +317,20 @@ async function getIpLocation() {
         if (
           !response.ok ||
           payload.success === false ||
+          payload.latitude == null ||
+          payload.longitude == null ||
+          Math.abs(Number(payload.latitude)) > 90 ||
+          Math.abs(Number(payload.longitude)) > 180 ||
           !Number.isFinite(Number(payload.latitude)) ||
           !Number.isFinite(Number(payload.longitude))
         )
           throw new Error('网络定位失败')
-        const city = payload.city || payload.region || payload.country_name
+        const city = [payload.city, payload.region, payload.country_name]
+          .find((value) => typeof value === 'string' && value.trim())
+          ?.trim()
+        if (!city) throw new Error('网络定位未返回城市')
         return normalizeLocation(payload.latitude, payload.longitude, {
-          label: payload.label || (city ? `${city} · 网络推测` : '当前位置 · 网络推测'),
+          label: payload.label || `${city} · 网络推测`,
           city,
           source: payload.source || 'ip',
           approximate: true,
@@ -375,13 +410,11 @@ function buildForecastUrl(location) {
       'temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,rain,weather_code,wind_speed_10m,wind_direction_10m',
     hourly:
       'temperature_2m,apparent_temperature,precipitation_probability,precipitation,rain,weather_code,wind_speed_10m,relative_humidity_2m',
-    daily:
-      'weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,precipitation_probability_max,precipitation_sum,rain_sum,wind_speed_10m_max,sunrise,sunset',
     temperature_unit: 'celsius',
     wind_speed_unit: 'kmh',
     precipitation_unit: 'mm',
     timezone: 'auto',
-    forecast_days: '7',
+    forecast_hours: '24',
   })
   return weatherApi + '?' + params
 }
@@ -392,39 +425,26 @@ export async function fetchLiveWeather(location, signal) {
   if (!response.ok || payload.error) throw new Error(payload.reason || '天气服务暂时不可用')
   const current = payload.current || {}
   const hourly = payload.hourly || {}
-  const daily = payload.daily || {}
+  if (!Number.isFinite(current.temperature_2m) || !Number.isFinite(current.weather_code))
+    throw new Error('暂时没有当地实况数据，请稍后重试。')
   const currentIndex = nearestHourIndex(hourly.time || [], current.time)
   const scenario = scenarioFromCode(current.weather_code, Boolean(current.is_day))
   const hourlyForecast = (hourly.time || []).slice(currentIndex, currentIndex + 24).map((time, offset) => {
     const index = currentIndex + offset
-    const code = numberOr(itemAt(hourly.weather_code, index), current.weather_code)
+    const code = reading(itemAt(hourly.weather_code, index))
     return {
       time,
-      temperature: numberOr(itemAt(hourly.temperature_2m, index)),
-      apparentTemperature: numberOr(itemAt(hourly.apparent_temperature, index)),
-      probability: numberOr(itemAt(hourly.precipitation_probability, index)),
-      precipitation: numberOr(itemAt(hourly.precipitation, index)),
-      wind: numberOr(itemAt(hourly.wind_speed_10m, index)),
-      humidity: numberOr(itemAt(hourly.relative_humidity_2m, index)),
+      temperature: reading(itemAt(hourly.temperature_2m, index)),
+      apparentTemperature: reading(itemAt(hourly.apparent_temperature, index)),
+      probability: reading(itemAt(hourly.precipitation_probability, index)),
+      precipitation: reading(itemAt(hourly.precipitation, index)),
+      wind: reading(itemAt(hourly.wind_speed_10m, index)),
+      humidity: reading(itemAt(hourly.relative_humidity_2m, index)),
       weatherCode: code,
-      scenario: scenarioFromCode(code, true),
+      scenario: code == null ? null : scenarioFromCode(code, true),
     }
   })
-  const dailyForecast = (daily.time || []).slice(0, 7).map((date, index) => {
-    const code = numberOr(itemAt(daily.weather_code, index), current.weather_code)
-    return {
-      date,
-      temperatureMax: numberOr(itemAt(daily.temperature_2m_max, index)),
-      temperatureMin: numberOr(itemAt(daily.temperature_2m_min, index)),
-      apparentMax: numberOr(itemAt(daily.apparent_temperature_max, index)),
-      probability: numberOr(itemAt(daily.precipitation_probability_max, index)),
-      precipitation: numberOr(itemAt(daily.precipitation_sum, index)),
-      wind: numberOr(itemAt(daily.wind_speed_10m_max, index)),
-      weatherCode: code,
-      scenario: scenarioFromCode(code, true),
-    }
-  })
-  const probability = numberOr(hourlyForecast[0]?.probability, numberOr(dailyForecast[0]?.probability))
+  const probability = hourlyForecast[0]?.probability ?? null
   const timestamp = Date.now()
   const weather = {
     mode: 'live',
@@ -438,19 +458,18 @@ export async function fetchLiveWeather(location, signal) {
     },
     current: {
       time: current.time,
-      temperature: numberOr(current.temperature_2m),
-      apparentTemperature: numberOr(current.apparent_temperature),
-      humidity: numberOr(current.relative_humidity_2m),
-      precipitation: numberOr(current.precipitation),
-      rain: numberOr(current.rain),
+      temperature: reading(current.temperature_2m),
+      apparentTemperature: reading(current.apparent_temperature),
+      humidity: reading(current.relative_humidity_2m),
+      precipitation: reading(current.precipitation),
+      rain: reading(current.rain),
       probability,
-      wind: numberOr(current.wind_speed_10m),
-      windDirection: numberOr(current.wind_direction_10m),
-      windLabel: windLabel(current.wind_direction_10m),
+      wind: reading(current.wind_speed_10m),
+      windDirection: reading(current.wind_direction_10m),
+      windLabel: Number.isFinite(current.wind_direction_10m) ? windLabel(current.wind_direction_10m) : '风速',
       isDay: Boolean(current.is_day),
     },
     hourly: hourlyForecast,
-    daily: dailyForecast,
     updatedAt: timestamp,
     fetchedAt: timestamp,
     source: 'Open-Meteo',
@@ -469,12 +488,18 @@ async function requestLiveWeather(previous) {
   try {
     const previousLocation = previous?.location
     const reusable =
-      previousLocation?.latitude &&
-      previousLocation?.longitude &&
+      Number.isFinite(previousLocation?.latitude) &&
+      Number.isFinite(previousLocation?.longitude) &&
       previousLocation?.label &&
       !['当前位置', '定位不可用'].includes(previousLocation.label)
     const location = reusable ? previousLocation : await getBrowserLocation()
-    return await fetchLiveWeather(location, controller.signal)
+    try {
+      return await fetchLiveWeather(location, controller.signal)
+    } catch (cause) {
+      const error = new Error(controller.signal.aborted ? '天气服务响应超时' : '天气服务暂不可用', { cause })
+      error.location = location
+      throw error
+    }
   } finally {
     clearTimeout(timeout)
   }
@@ -490,6 +515,7 @@ export function useWeather() {
       : 'loading',
   )
   const [error, setError] = useState('')
+  const [pendingLocation, setPendingLocation] = useState(null)
   const mounted = useRef(true)
   const inFlight = useRef(null)
   const refresh = useCallback(
@@ -499,6 +525,7 @@ export function useWeather() {
       const previous = forceLocation ? null : cached || (weather.mode === 'live' ? weather : null)
       setStatus('loading')
       setError('')
+      setPendingLocation(null)
       const task = requestLiveWeather(previous)
         .then((next) => {
           if (!mounted.current) return next
@@ -508,8 +535,10 @@ export function useWeather() {
         })
         .catch((reason) => {
           if (mounted.current) {
+            if (cached) setWeather(cached)
+            setPendingLocation(reason?.location || null)
             setStatus(cached ? 'stale' : 'error')
-            setError(reason?.name === 'AbortError' ? '天气服务响应超时' : reason?.message || '天气暂不可用')
+            setError(reason?.name === 'AbortError' ? '获取位置超时' : reason?.message || '天气暂不可用')
           }
           return null
         })
@@ -529,24 +558,41 @@ export function useWeather() {
     const missingCity = !cached?.location?.label || ['当前位置', '定位不可用'].includes(cached.location.label)
     const shouldRefresh = !cached || missingCity || Date.now() - Number(cached.fetchedAt || 0) > cacheTtl
     if (shouldRefresh) refresh()
-    const onWeather = (event) => setWeather(event.detail || readWeather())
-    const onStorage = () => setWeather(readWeather())
+    const onWeather = (event) => {
+      const next = event?.detail || readWeather()
+      setWeather(next)
+      if (next.mode === 'live' || next.mode === 'demo') {
+        setPendingLocation(null)
+        setStatus('ready')
+        setError('')
+      }
+    }
+    const onStorage = (event) => {
+      if ([storageKey, liveStorageKey, null].includes(event.key)) onWeather()
+    }
     const onVisibility = () => {
-      if (!document.hidden && cached && Date.now() - Number(cached.fetchedAt || 0) > cacheTtl) refresh()
+      const latest = readLiveWeather()
+      if (!document.hidden && Date.now() - Number(latest?.fetchedAt || 0) > cacheTtl) refresh()
     }
     window.addEventListener(eventName, onWeather)
     window.addEventListener('storage', onStorage)
+    window.addEventListener('online', onVisibility)
     document.addEventListener('visibilitychange', onVisibility)
     const timer = setInterval(() => refresh(), cacheTtl)
     return () => {
       mounted.current = false
       window.removeEventListener(eventName, onWeather)
       window.removeEventListener('storage', onStorage)
+      window.removeEventListener('online', onVisibility)
       document.removeEventListener('visibilitychange', onVisibility)
       clearInterval(timer)
     }
   }, [])
 
   useEffect(() => applyWeatherRoot(weather), [weather])
-  return [weather, (scenario) => setWeather(saveWeather({ scenario })), { status, error, refresh }]
+  return [
+    weather,
+    (scenario) => setWeather(saveWeather({ scenario })),
+    { status, error, pendingLocation, refresh },
+  ]
 }

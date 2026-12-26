@@ -52,6 +52,7 @@ try {
   await mkdir('.local', { recursive: true })
   browser = await chromium.launch({ channel: 'chrome' })
   page = await browser.newPage({
+    serviceWorkers: 'block',
     viewport: { width: 1366, height: 900 },
     locale: 'zh-CN',
     timezoneId: 'Asia/Shanghai',
@@ -82,8 +83,23 @@ try {
   }
 
   // 1. Go to plan detail -> 间隔复习 tab -> create 2 cards (SM-2 + Ebbinghaus)
-  await page.goto(url + '/#learning/' + plan.id)
+  // A direct link can load the route before the workspace has arrived.
+  // Keep the request pending until that exact state has been rendered.
+  let release
+  const gate = new Promise((resolve) => { release = resolve })
+  await page.route('**/api/state', async (route) => {
+    await gate
+    await route.continue()
+  })
+  try {
+    await page.goto(url + '/#learning/' + plan.id)
+    await page.locator('.learning-detail [role="status"]').waitFor()
+    assert.equal(await page.getByText(/未找到该学习计划/).count(), 0)
+  } finally {
+    release()
+  }
   await page.getByRole('button', { name: /间隔复习/ }).click()
+  await page.unroute('**/api/state')
 
   await btn('新建卡片').click()
   let dlg = page.locator('[data-page-surface]')
@@ -186,6 +202,12 @@ try {
   await page.goto(url + '/#learning/' + plan.id)
   await page.getByRole('button', { name: /资料与卡点/ }).click()
   await shot('learning-phase2-mobile')
+
+  await page.goto(url + '/#learning/' + mentor.id)
+  await page.getByText(/未找到该学习计划/).waitFor()
+  assert.equal(await page.locator('.learning-detail').getByText(mentor.title).count(), 0)
+  await btn('返回学习列表').click()
+  await page.locator('.learning-overview').waitFor()
 
   assert.deepEqual(errors, [])
   console.log('Chrome learning Phase 2 acceptance passed (desktop + mobile, zero overflow, zero errors)')

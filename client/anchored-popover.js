@@ -11,6 +11,7 @@ export function useAnchoredPopover({
   dismiss,
   initialFocus = 'button',
   sheet = false,
+  suggestions = false,
 }) {
   const close = useRef(dismiss)
   close.current = dismiss
@@ -28,11 +29,20 @@ export function useAnchoredPopover({
         h = viewport?.height || innerHeight
       const dy = viewport?.offsetTop || 0,
         dx = viewport?.offsetLeft || 0
-      node.style.maxHeight = Math.max(80, h - gap * 2) + 'px'
+      const above = r.top - dy - gap * 2
+      const below = h + dy - r.bottom - gap * 2
+      if (suggestions) {
+        // A listbox belongs to the text input. Keep the caret in view and
+        // leave focus there, even when a mobile keyboard shrinks the viewport.
+        node.style.width = Math.min(r.width, w - gap * 2) + 'px'
+        node.style.maxHeight = Math.max(48, Math.min(330, Math.max(above, below))) + 'px'
+      } else node.style.maxHeight = Math.max(80, h - gap * 2) + 'px'
       const { offsetWidth: pw, offsetHeight: ph } = node
       let x = r.left,
         y = r.bottom + gap
-      if (sheet && w <= 600) {
+      if (suggestions) {
+        if (above >= ph || above >= below) y = r.top - ph - gap
+      } else if (sheet && w <= 600) {
         x = dx + (w - pw) / 2
         y = dy + h - ph - 14
       } else if (y + ph > h + dy - gap) {
@@ -89,12 +99,14 @@ export function useAnchoredPopover({
     const resize = new ResizeObserver(position)
     resize.observe(node)
     resize.observe(target)
-    const focus = node.querySelector(initialFocus) || node.querySelector('button:enabled')
-    focus?.focus({ preventScroll: true })
+    if (!suggestions) {
+      const focus = node.querySelector(initialFocus) || node.querySelector('button:enabled')
+      focus?.focus({ preventScroll: true })
+    }
     return () => {
       events.abort()
       resize.disconnect()
       if (node.hidePopover && node.matches(':popover-open')) node.hidePopover()
     }
-  }, [open, anchor, popup, initialFocus, sheet])
+  }, [open, anchor, popup, initialFocus, sheet, suggestions])
 }

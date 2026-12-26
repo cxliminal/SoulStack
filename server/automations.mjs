@@ -10,7 +10,7 @@ import { scopeTaskEdit } from '../shared/recurrence.mjs'
 import { assertThreadIdle, createThread, getThread, recordThreadTurn } from './threads.mjs'
 import { runAutomation, CodexError, selectionSchema } from './codex.mjs'
 import { appUrl, notify } from './notify.mjs'
-import { buildAutomationSnapshot } from './automation-snapshot.mjs'
+import { buildAutomationSnapshot, resolveWindow } from './automation-snapshot.mjs'
 import { guardLearningAction, isLearningParent, learningGuards } from './chat-learning.mjs'
 import { holidayConfig } from './holidays.mjs'
 import {
@@ -19,6 +19,7 @@ import {
   DATA_SCOPES,
   NOTIFICATION_POLICIES,
   TIME_WINDOWS,
+  automationWindow,
   nextOccurrence,
   validateRRule,
 } from '../shared/automations.mjs'
@@ -602,6 +603,25 @@ export async function executeAutomation(
     )
     check(!activeRun, '该自动化规则正在运行中，请稍后再试。', 409)
 
+    // Claiming the schedule and recording a quiet Saturday are one transaction.
+    // No model discovery, business data load, empty chat or notification.
+    const window = resolveWindow(automationWindow(automation), dt)
+    if (window.skip) {
+      await db.query('UPDATE automations SET "lastRunAt"=$2, "updatedAt"=now() WHERE id=$1', [
+        automation.id,
+        nowDate,
+      ])
+      const skipped = await one(
+        db,
+        `INSERT INTO automation_runs("automationId",trigger,status,"hasFindings","inboxTitle","inboxSummary",
+          report,"startedAt","finishedAt","readAt","archivedAt","archivedReason")
+         VALUES ($1,$2,'archived',false,$3,'今天是非月末周六，按规则跳过报告。',$4,$5,$5,$5,$5,'quiet_saturday')
+         RETURNING *`,
+        [automation.id, trigger, automation.name, { ruleVersion: automation.version, window }, nowDate],
+      )
+      return { skipped }
+    }
+
     // Persist the intended selection before discovery, which may be slow or offline.
     const selection = automation.selection ?? (await defaults(db))
 
@@ -639,9 +659,10 @@ export async function executeAutomation(
        VALUES ($1,$2,$3,$4,'running',$5,$6) RETURNING *`,
       [automation.id, thread.id, turn.id, trigger, automation.name, nowDate],
     )
-    return { automation, thread, turn, runRow, selection }
+    return { automation, thread, turn, runRow, selection, window }
   })
   if (!setup) return null
+  if (setup.skipped) return setup.skipped
 
   const { automation, thread, turn, runRow } = setup
   try {
@@ -653,7 +674,7 @@ export async function executeAutomation(
       async (db) => {
         const snapshot = await buildAutomationSnapshot(
           db,
-          { dataScopes: automation.dataScopes, timeWindow: automation.timeWindow },
+          { dataScopes: automation.dataScopes, timeWindow: setup.window.key },
           dt,
         )
         const previous =

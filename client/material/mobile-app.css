@@ -48,3 +48,50 @@ html[data-network-offline] .shell .dock::after {
   line-height: 16px;
   pointer-events: none;
 }
+
+/* The new synchronized widget board gives the task tile only four of its
+   eight logical columns on an iPhone. Keep the compact header readable in
+   that frame and leave the task title a single horizontal line. */
+@media (max-width: 860px) {
+  html[data-mobile-app='true'] .shell .page-today .widget-item[data-widget-id='tasks'] .day-head {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr) auto;
+    gap: 4px;
+    min-height: 34px;
+    padding: 6px 7px 3px;
+  }
+
+  html[data-mobile-app='true'] .shell .page-today .widget-item[data-widget-id='tasks'] .day-head h1 {
+    min-width: 0;
+    overflow: hidden;
+    font-size: 14px;
+    letter-spacing: -0.04em;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  html[data-mobile-app='true'] .shell .page-today .widget-item[data-widget-id='tasks'] .day-count,
+  html[data-mobile-app='true'] .shell .page-today .widget-item[data-widget-id='tasks'] .day-add {
+    width: 24px;
+    min-width: 24px;
+    height: 24px;
+    padding: 0;
+    font-size: 11px;
+  }
+
+  html[data-mobile-app='true'] .shell .page-today .widget-item[data-widget-id='tasks'] .nr-diary,
+  html[data-mobile-app='true'] .shell .page-today .widget-item[data-widget-id='tasks'] .day-head > .subtle {
+    display: none;
+  }
+
+  html[data-mobile-app='true'] .shell .page-today .widget-item[data-widget-id='tasks'] .today-tasks .quick {
+    gap: 4px;
+    padding: 5px 6px;
+  }
+
+  html[data-mobile-app='true'] .shell .page-today .widget-item[data-widget-id='tasks'] .today-tasks .quick input {
+    min-width: 0;
+    font-size: 12px;
+  }
+}

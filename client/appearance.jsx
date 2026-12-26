@@ -4,12 +4,12 @@ import { inMacApp } from './desktop'
 import { useOptics } from './optics'
 import { useKeyboardInset } from './viewport'
 
-import { scenes, faces, decodedPoster, poster, scenePosition } from './scenes/catalog'
+import { scenes, faces, decodedPoster, poster, scenePosition, portraitQuery } from './scenes/catalog'
 import { useWallpaper } from './scenes/wallpaper'
 import { LiquidSelection } from './liquid'
 import { SoundSettings } from './sound-settings'
 import { defaultSounds, updateSounds } from './sounds.mjs'
-import { WeatherAtmosphere } from './weather'
+import { WeatherAtmosphere } from './weather-atmosphere'
 
 const speeds = { still: ['静止', Pause], gentle: ['轻柔', Wind], live: ['流动', Play] }
 const defaults = {
@@ -60,7 +60,9 @@ function wallpaperStyle(scene) {
 function applyAppearance({ scene, transparency, blur, face, motion }) {
   const root = document.documentElement
   const item = scenes[scene]
-  if (root.dataset.scene !== scene || !root.style.getPropertyValue('--scene')) {
+  const source = poster(scene)
+  if (root.dataset.scene !== scene || root.dataset.sceneSource !== source) {
+    root.dataset.sceneSource = source
     for (const [key, value] of Object.entries(wallpaperStyle(scene))) root.style.setProperty(key, value)
     root.dataset.tone = item.tone
     root.dataset.scene = scene
@@ -84,7 +86,7 @@ applyAppearance(initialAppearance)
 // A very small sample of the local wallpaper keeps the light diffused even
 // in software compositors. Reuse it while scrolling instead of filtering a
 // viewport-sized image for every pane on each frame.
-function useFrostSample(scene, blur) {
+function useFrostSample(scene, blur, source) {
   useEffect(() => {
     const root = document.documentElement
     if (!getComputedStyle(root).getPropertyValue('--sample-scene').trim()) return
@@ -136,7 +138,7 @@ function useFrostSample(scene, blur) {
       cancelAnimationFrame(frame)
       window.removeEventListener('resize', schedule)
     }
-  }, [scene, blur])
+  }, [scene, blur, source])
 }
 
 // In Firefox, continuously compositing a backdrop as tall as a task list
@@ -230,21 +232,30 @@ export function Appearance({ locked }) {
   const [preview, setPreview] = useState(false)
   const previewDialog = useRef(null)
   const illustrated = scenes[scene].pet
-  const wall = useWallpaper(scene, motion, preview)
+  const [portrait, setPortrait] = useState(() => matchMedia(portraitQuery).matches)
+  useEffect(() => {
+    const media = matchMedia(portraitQuery)
+    const update = () => setPortrait(media.matches)
+    update()
+    media.addEventListener('change', update)
+    return () => media.removeEventListener('change', update)
+  }, [])
+  const source = poster(scene, portrait ? 0.5 : 1)
+  const wall = useWallpaper(scene, motion, preview, source)
   useLayoutEffect(() => {
     if (preview && !previewDialog.current?.open) previewDialog.current?.showModal()
   }, [preview])
   useEffect(() => {
-    if (preview && (locked || !illustrated)) previewDialog.current?.close()
-  }, [locked, illustrated, preview])
+    if (preview && locked) previewDialog.current?.close()
+  }, [locked, preview])
   useKeyboardInset()
   const glass = useOptics()
-  useFrostSample(scene, blur)
+  useFrostSample(scene, blur, source)
   useViewportFrost()
 
   useLayoutEffect(() => {
     applyAppearance(settings)
-  }, [settings])
+  }, [settings, source])
   useEffect(() => {
     if (locked && panel.current?.matches(':popover-open')) panel.current.hidePopover()
   }, [locked])
@@ -279,21 +290,23 @@ export function Appearance({ locked }) {
         aria-hidden="true"
       />
       <WeatherAtmosphere />
-      {preview && <dialog
-        className="scene-preview"
-        ref={previewDialog}
-        aria-label="壁纸预览"
-        onClick={() => previewDialog.current.close()}
-        onClose={() => {
-          setPreview(false)
-          if (!locked) panel.current?.showPopover()
-        }}
-      >
-        <button type="button" className="subtle" autoFocus>
-          <X size={16} />
-          退出预览
-        </button>
-      </dialog>}
+      {preview && (
+        <dialog
+          className="scene-preview"
+          ref={previewDialog}
+          aria-label="壁纸预览"
+          onClick={() => previewDialog.current.close()}
+          onClose={() => {
+            setPreview(false)
+            if (!locked) panel.current?.showPopover()
+          }}
+        >
+          <button type="button" className="subtle" autoFocus>
+            <X size={16} />
+            退出预览
+          </button>
+        </dialog>
+      )}
       <canvas ref={glass} className="optical-edges" aria-hidden="true" />
       {outgoing && (
         <div
@@ -340,18 +353,22 @@ export function Appearance({ locked }) {
         <div hidden={soundPage}>
           <div className="scene-options" role="group" aria-label="外观主题">
             {Object.entries(scenes).map(([id, { name, movement }]) => (
-              <button
-                type="button"
-                key={id}
-                title={movement}
-                aria-pressed={id === scene}
-                onClick={() => update('scene', id)}
-              >
-                <span style={{ '--preview': 'url(/scenes/samples/' + id + '.jpg)' }}>
-                  {id === scene && <Check size={16} />}
-                </span>
-                {name}
-              </button>
+              <React.Fragment key={id}>
+                {id === 'aurora' && <div className="scene-set-label">电影风景</div>}
+                {id === 'zodiac_rat' && <div className="scene-set-label">十二生肖 · 玉雕与琥珀</div>}
+                {id === 'lamb' && <div className="scene-set-label">插画伙伴</div>}
+                <button
+                  type="button"
+                  title={movement}
+                  aria-pressed={id === scene}
+                  onClick={() => update('scene', id)}
+                >
+                  <span style={{ '--preview': 'url(' + (scenes[id].sample || poster(id)) + ')' }}>
+                    {id === scene && <Check size={16} />}
+                  </span>
+                  {name}
+                </button>
+              </React.Fragment>
             ))}
           </div>
           <div className="appearance-row">
@@ -393,7 +410,7 @@ export function Appearance({ locked }) {
             <RotateCcw size={14} />
             恢复默认
           </button>
-          {illustrated && !soundPage && (
+          {!soundPage && (
             <button
               type="button"
               className="subtle pet-preview-action"

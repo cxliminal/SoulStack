@@ -38,7 +38,7 @@ process.env.SOULSTACK_MEETING_AUDIO_DIR = audioDir
 await writeFile(sampleWavPath, makeMinimalWav(800))
 
 const errors = []
-let browser, page, server
+let browser, page, server, app
 try {
   // Seed a real contact so user can manually link a neutral speaker
   await tx(pool, (db) =>
@@ -57,6 +57,8 @@ try {
     return {
       overview:
         '本次双语评审会拍板 Soul Stack 会议助手本地版按四段式总结交付；确认两项明确落地动作（编写压测脚本、新建语音底座项目），桌面悬浮想法仅作讨论未拍板。',
+      chapters: [{ title: '架构评审', text: '介绍范围并确认交付。', segmentIds: [s0, s1] }],
+      information: [{ text: '本次评审覆盖本地版会议助手。', segmentIds: [s0] }],
       discussions: [
         {
           topic: '桌面悬浮小组件构想（仅讨论，未立项）',
@@ -105,10 +107,12 @@ try {
     }
   }
 
-  server = appFor(pool, {
+  app = appFor(pool, {
     permissions: async () => ({ status: 'granted' }),
+    listModels: async () => [],
     meetingModel,
-  }).listen(0, '127.0.0.1')
+  })
+  server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')
   const url = 'http://127.0.0.1:' + server.address().port
 
@@ -201,6 +205,14 @@ try {
   // 8. Generate 4-part AI summary & verify strict separation
   await page.getByRole('button', { name: 'AI 生成总结' }).click()
   await page.locator('[data-summary-section="decisions"] .summary-item').waitFor()
+  await page.getByRole('button', { name: '打开会议对话' }).waitFor()
+  await page.getByRole('button', { name: /打开同步笔记：会议\// }).waitFor()
+  await page.locator('[data-summary-section="information"] .summary-item').getByText('本次评审覆盖本地版会议助手。').waitFor()
+  const turns = await pool.query(`SELECT text,summary FROM conversations WHERE selection->>'kind'='meeting-summary'`)
+  assert.equal(turns.rowCount, 1)
+  assert.match(turns.rows[0].text, /林远：我周五前补一份会议音频/)
+  assert.match(turns.rows[0].summary, /主题章节/)
+  assert.match(turns.rows[0].summary, /信息同步/)
   assert.equal(await page.locator('[data-summary-section="decisions"] .summary-item').count(), 1)
   assert.equal(await page.locator('[data-summary-section="actionItems"] .summary-item').count(), 2)
   assert.equal(await page.locator('[data-summary-section="discussions"] .summary-item').count(), 1)
@@ -253,7 +265,11 @@ try {
   console.log('✓ Meeting Assistant Chrome E2E verification passed (desktop + mobile)')
 } finally {
   if (browser) await browser.close()
-  if (server) server.close()
+  if (server) {
+    await app.locals.closeAgents()
+    server.closeAllConnections()
+    await server[Symbol.asyncDispose]()
+  }
   if (prevAudioDir === undefined) delete process.env.SOULSTACK_MEETING_AUDIO_DIR
   else process.env.SOULSTACK_MEETING_AUDIO_DIR = prevAudioDir
   await rm(audioDir, { recursive: true, force: true })

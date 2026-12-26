@@ -1,7 +1,7 @@
 import React, { useMemo, useState, useRef, useLayoutEffect } from 'react'
 import { CalendarDay } from './calendar-day'
 import { useVisitState } from './visit-state'
-import { FolderMark, ProjectMenuButton, ProjectPinMark } from './project-directory'
+import { FolderMark, ProjectMenuButton, ProjectPinMark } from './project-marks'
 import { LiquidSelection } from './liquid'
 import { DateTime } from 'luxon'
 import {

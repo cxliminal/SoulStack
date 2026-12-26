@@ -116,6 +116,15 @@ const work = [
   [SquareTerminal, '检查环境', '在第一个工作目录运行 ls，列出文件'],
 ]
 
+export function ChatIntro({ working = false }) {
+  return (
+    <div className="chat-intro">
+      <ChatEmblem />
+      <h2>{working ? '想交给我什么任务？' : '今天想从哪里开始？'}</h2>
+    </div>
+  )
+}
+
 export function ChatStarters({ working, onPick, onPreview }) {
   const [group, setGroup] = useState(0)
   const choices = working ? work : everyday[group]
@@ -158,19 +167,28 @@ export function ChatStarters({ working, onPick, onPreview }) {
   )
 }
 
+// Directory names are unbounded. Show the full list on hover while keeping
+// the approval requirement readable, even on a narrow thread.
+export function ChatMount({ dirs }) {
+  const label = dirs.length ? '只读挂载：' + dirs.map((dir) => dir.label).join('、') : '未挂载本地目录'
+  return <span className="chat-mount truncate" title={label}>{label}</span>
+}
+
 export function ChatPolicy({ working, autoTools, autoRecords, provider, mountedDirs, hasSession }) {
   const automatic = autoRecords || (working && autoTools)
   const Icon = automatic ? Zap : ShieldCheck
-  const policy = working
-    ? [
-        autoTools ? '已授权工具自动执行' : '工具操作逐次确认',
-        autoRecords ? '已授权提案自动执行' : '记录变更需审批',
-        '语音仅使用只读助手',
-      ].join(' · ')
-    : [
-        mountedDirs.length ? '只读挂载：' + mountedDirs.map((d) => d.label).join('、') : '未挂载本地目录',
-        autoRecords ? '已授权的记录操作自动执行' : '修改记录前会请你确认',
-      ].join('，')
+  const policy = working ? (
+    [
+      autoTools ? '已授权工具自动执行' : '工具操作逐次确认',
+      autoRecords ? '已授权提案自动执行' : '记录变更需审批',
+      '语音仅使用只读助手',
+    ].join(' · ')
+  ) : (
+    <>
+      <ChatMount dirs={mountedDirs} />
+      ，{autoRecords ? '已授权的记录操作自动执行' : '修改记录前会请你确认'}
+    </>
+  )
   return (
     <div className={'chat-policy' + (automatic ? ' automatic' : '')}>
       <Icon size={14} />

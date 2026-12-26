@@ -908,7 +908,11 @@ const automationSchema = (allowProposals) =>
         }),
       )
       .max(8),
-    actions: allowProposals ? proposalSchema(false).shape.actions : z.array(z.never()).max(0),
+    // Keep readonly runs structurally compatible with Codex's strict JSON
+    // schema validator. `z.never()` emits an array item schema with only
+    // `{ not: {} }`, while the CLI requires object items to declare
+    // `properties`. `max(0)` still makes any returned action invalid.
+    actions: allowProposals ? proposalSchema(false).shape.actions : z.array(z.strictObject({})).max(0),
   })
 
 const automationInstructions = `你是 Soul Stack 的定时自动化执行引擎。只按给定 JSON 结构回答，不调用工具、不读文件、不直接改数据。

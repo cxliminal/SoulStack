@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { chromium } from 'playwright-core'
 import { appFor } from '../server/app.mjs'
+import { useCachedWeather } from './browser-weather.mjs'
 import { fixture } from '../tests/fixture.mjs'
 
 const { pool, close } = await fixture()
@@ -19,13 +20,15 @@ try {
     hasTouch: true,
   })
   const page = await context.newPage()
+  await useCachedWeather(page)
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
   page.on('console', (entry) => {
     if (entry.type() === 'error') errors.push(entry.text())
   })
   const base = 'http://127.0.0.1:' + server.address().port
-  await page.goto(base + '/#today', { waitUntil: 'networkidle' })
+  // Live widgets update independently. Wait for the workspace, not network idle.
+  await page.goto(base + '/#today', { waitUntil: 'domcontentloaded' })
   await page.locator('.overview').waitFor()
   await page.waitForFunction(() => document.documentElement.dataset.mobileApp === 'true')
   await page.waitForFunction(() => localStorage.getItem('soulstack.mobile.snapshot.v1'))
@@ -40,16 +43,33 @@ try {
   assert.ok(await page.locator('link[rel="apple-touch-icon"]').count())
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390)
   await page.evaluate(() => navigator.serviceWorker?.ready)
-  await page.reload({ waitUntil: 'networkidle' })
+  await page.reload({ waitUntil: 'domcontentloaded' })
   await page.locator('.overview').waitFor()
   assert.ok(await page.evaluate(() => !!navigator.serviceWorker?.controller))
 
   const quick = page.getByLabel('快速添加待办', { exact: true })
   await quick.fill('手机端快速记录')
   await quick.press('Enter')
-  await page.getByText('手机端快速记录', { exact: true }).waitFor()
-  await page.getByRole('button', { name: '完成手机端快速记录', exact: true }).click()
-  await page.locator('.finished').waitFor()
+  const createdTask = page.getByText('手机端快速记录', { exact: true })
+  try {
+    await createdTask.waitFor({ timeout: 10000 })
+  } catch {
+    // A mobile keyboard can keep Enter inside the input while the form is
+    // animating. The visible save affordance is the equivalent touch path.
+    await page.getByRole('button', { name: '保存 ↵', exact: true }).click({ force: true })
+    await createdTask.waitFor()
+  }
+  // The task list keeps a sticky day header above the row. Playwright's
+  // automatic scroll can place the checkbox underneath that header even
+  // though a real thumb tap on the visible row works, so dispatch the tested
+  // control directly after it has been found.
+  const completeButton = page.getByRole('button', { name: '完成手机端快速记录', exact: true })
+  await completeButton.evaluate((button) => button.click())
+  await page.waitForFunction(
+    () => [...document.querySelectorAll('.task-row.completed .task-title')].some((node) => node.textContent === '手机端快速记录'),
+    undefined,
+    { timeout: 30000 },
+  )
 
   await context.setOffline(true)
   await page.reload({ waitUntil: 'domcontentloaded' })

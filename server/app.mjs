@@ -10,6 +10,7 @@ import {mountNoteMedia} from './note-media.mjs'
 import { mountNotes } from './note-api.mjs'
 import { searchDetails } from './search.mjs'
 import express from 'express'
+import { z } from 'zod'
 import { fileURLToPath } from 'node:url'
 import { check, tx, local, zone, one } from './db.mjs'
 import { mutate, records, list, normalizeTags } from './store.mjs'
@@ -31,6 +32,7 @@ import {
   summarizeMeeting,
   assistSql,
   classifyGithubStars,
+  runAgentStep,
 } from './codex.mjs'
 import { defaults, modelSettings } from './models.mjs'
 import { notificationStatus, requestPermission } from './notify.mjs'
@@ -103,7 +105,6 @@ import {
   manageMeetingSpeaker,
   manageMeetingSegment,
   generateMeetingSummary,
-  createMeetingSummaryConversation,
   enqueueMeetingProposals,
   syncMeetingActions,
 } from './meetings.mjs'
@@ -175,6 +176,32 @@ import {
   exportGithubStars,
 } from './github-stars.mjs'
 import { MOBILE_HEADER, mobilePathAllowed, mobileRequestAllowed, mobileStateView } from './mobile-access.mjs'
+import {
+  searchMusic,
+  connectNavidrome,
+  searchNavidrome,
+  navidromeLyrics,
+  navidromeStream,
+  navidromeCover,
+  connectGateway,
+  startGatewayQrLogin,
+  pollGatewayQrLogin,
+  searchGateway,
+  streamSource,
+  getGatewayLyrics,
+  sessionInfo,
+  fallbackTheme,
+  matchLyrics,
+} from './music.mjs'
+
+const musicThemeSchema = z.strictObject({
+  gradientA: z.string().max(80),
+  gradientB: z.string().max(80),
+  accent: z.string().max(80),
+  orbMotion: z.enum(['slow-drift', 'breathing', 'orbit']),
+  grain: z.enum(['soft', 'clear']),
+  summary: z.string().max(180),
+})
 
 export function appFor(
   pool,
@@ -215,6 +242,7 @@ export function appFor(
   const summarize = (id) =>
     generateMeetingSummary(pool, id, {
       model: meetingModel,
+      withConversation: true,
       resolveSelection: () => settings.resolve(),
       now: clock?.() || local(),
     })
@@ -234,8 +262,9 @@ export function appFor(
     res.set({
       'Cache-Control': 'no-store',
       'Content-Security-Policy':
-        "default-src 'self'; connect-src 'self' https://api.open-meteo.com https://api.bigdatacloud.net https://ipwho.is; img-src 'self' data: blob:; media-src 'self' blob:; frame-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+        "default-src 'self'; connect-src 'self' https://api.open-meteo.com https://api.bigdatacloud.net https://ipwho.is https://ipapi.co; img-src 'self' data: blob: https://is1-ssl.mzstatic.com; media-src 'self' blob: https:; frame-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'no-referrer',
     })
     const localRequest =
       allowed.includes(req.headers.host) &&
@@ -280,6 +309,7 @@ export function appFor(
     }
     next()
   })
+  app.use('/api/home-layout', express.json({ limit: '2mb' }))
   app.use('/api/notes', express.json({ limit: '8mb' }))
   app.use('/api/agent/native', express.json({ limit: '1mb' }))
   app.use('/api/records', express.json({ limit: '8mb' }))
@@ -576,8 +606,20 @@ export function appFor(
   app.get('/api/meetings/:id', async (req, res) => {
     res.json(transcripts.decorate(await tx(pool, (db) => meetingDetail(db, req.params.id), false)))
   })
+  async function refreshMeetingNote(id) {
+    // A separate transaction keeps a note conflict from undoing transcript edits.
+    try {
+      await syncMeetingTranscriptNote(pool, id)
+    } catch (error) {
+      console.warn('会议笔记同步未完成，逐字稿已保存。', error.code || error.status || error.name)
+    }
+  }
   app.post('/api/meetings', async (req, res) => {
-    res.json(await tx(pool, (db) => manageMeeting(db, req.body, clock?.() || local())))
+    const result = await tx(pool, (db) => manageMeeting(db, req.body, clock?.() || local()))
+    if (req.body?.op === 'update' &&
+        ['title', 'taskId', 'projectId', 'speechOptions'].some((key) => key in (req.body.changes || {})))
+      await refreshMeetingNote(result.meeting.id)
+    res.json(result)
   })
   app.post('/api/meetings/:id/audio', async (req, res) => {
     const meta = await receiveMeetingAudio(req)
@@ -611,10 +653,14 @@ export function appFor(
     res.json(saved)
   })
   app.post('/api/meetings/:id/audio/:audioId/transcribe', async (req, res) => {
-    res.json(await transcripts.change(req.params.id, req.params.audioId, req.body))
+    const result = await transcripts.change(req.params.id, req.params.audioId, req.body)
+    if (req.body?.op === 'apply') await refreshMeetingNote(req.params.id)
+    res.json(result)
   })
   app.post('/api/meetings/:id/transcript', async (req, res) => {
-    res.json(await tx(pool, (db) => changeTranscript(db, req.params.id, req.body)))
+    const result = await tx(pool, (db) => changeTranscript(db, req.params.id, req.body))
+    if (['merge', 'split', 'replace'].includes(req.body?.op)) await refreshMeetingNote(req.params.id)
+    res.json(result)
   })
   app.post('/api/meetings/:id/audio/:audioId/preview', async (req, res) => {
     const row = await tx(pool, (db) => getMeetingAudio(db, req.params.id, req.params.audioId), false)
@@ -626,7 +672,9 @@ export function appFor(
     await streamMeetingAudio(row, req, res)
   })
   app.post('/api/meetings/:id/speakers', async (req, res) => {
-    res.json(await tx(pool, (db) => manageMeetingSpeaker(db, req.params.id, req.body)))
+    const result = await tx(pool, (db) => manageMeetingSpeaker(db, req.params.id, req.body))
+    if (req.body?.op === 'update') await refreshMeetingNote(req.params.id)
+    res.json(result)
   })
   app.post('/api/meetings/:id/segments/:segmentId/check', async (req, res) => {
     const result = await inspectSentence(pool, voiceWorker, req.params, req.body, assistOptions(res).signal)
@@ -638,20 +686,17 @@ export function appFor(
     const result = await tx(pool, (db) => manageMeetingSegment(db, req.params.id, req.body))
     const shouldSync =
       ['import', 'update', 'delete'].includes(req.body?.op) ||
-      (req.body?.op === 'append' && req.body?.source === 'manual')
-    if (shouldSync) {
-      try {
-        await syncMeetingTranscriptNote(pool, req.params.id)
-      } catch {
-        // A note conflict or library issue must not discard the transcript edit.
-      }
-    }
+      (req.body?.op === 'append' && (!req.body?.source || req.body.source === 'manual'))
+    if (shouldSync) await refreshMeetingNote(req.params.id)
     res.json(result)
   })
   app.post('/api/meetings/:id/summarize', async (req, res) => {
-    const meeting = await summarize(req.params.id)
-    const conversation = await createMeetingSummaryConversation(pool, req.params.id)
-    res.json({ meeting, ...conversation })
+    res.json(await summarize(req.params.id))
+  })
+  app.post('/api/meetings/:id/sync-note', async (req, res) => {
+    const result = await syncMeetingTranscriptNote(pool, req.params.id)
+    check(result, '这场会议未开启笔记同步，或没有可同步的内容。', 409)
+    res.json({ id: result.note.id, path: result.path })
   })
   app.post('/api/meetings/:id/proposals', async (req, res) => {
     res.json(await tx(pool, (db) => enqueueMeetingProposals(db, req.params.id, req.body)))
@@ -768,7 +813,6 @@ export function appFor(
       voicePermissions('status', config.language),
       speechInfo(),
     ])
-    if (config.version === 1 && speech.ready) config.sttEngine = 'local'
     res.json({ config, voices, permission, speech })
   })
   app.post('/api/voice/config', async (req, res) => {
@@ -860,6 +904,72 @@ export function appFor(
   const mediaQueue = mountMedia(app, pool, mediaOptions)
   app.use('/api/video-encoder', requireInstalledModule(pool, 'video-encoder'))
   const encoder = mountVideoEncoder(app, pool, encoderOptions)
+
+  // ===== Music Player Extension (/api/music/*) =====
+  app.use('/api/music', requireInstalledModule(pool, 'music-player'))
+  app.get('/api/music/search', async (req, res) => {
+    res.json(await searchMusic(req.query.term))
+  })
+  app.post('/api/music/navidrome/session', async (req, res) => {
+    res.json(await connectNavidrome(req.body || {}))
+  })
+  app.post('/api/music/navidrome/search', async (req, res) => {
+    res.json(await searchNavidrome(req.body?.sessionId, req.body?.query))
+  })
+  app.get('/api/music/navidrome/session/:sessionId', async (req, res) => {
+    res.json(sessionInfo(req.params.sessionId))
+  })
+  app.get('/api/music/navidrome/stream/:sessionId/:songId', async (req, res) => {
+    await navidromeStream(req.params.sessionId, req.params.songId, req, res)
+  })
+  app.get('/api/music/navidrome/cover/:sessionId/:coverId', async (req, res) => {
+    await navidromeCover(req.params.sessionId, req.params.coverId, res)
+  })
+  app.post('/api/music/navidrome/lyrics', async (req, res) => {
+    res.json(await navidromeLyrics(req.body?.sessionId, req.body?.songId))
+  })
+  app.post('/api/music/source/session', async (req, res) => {
+    res.json(await connectGateway(req.body || {}))
+  })
+  app.post('/api/music/source/qr/start', async (req, res) => {
+    res.json(await startGatewayQrLogin(req.body || {}))
+  })
+  app.post('/api/music/source/qr/poll', async (req, res) => {
+    res.json(await pollGatewayQrLogin(req.body?.loginSessionId))
+  })
+  app.post('/api/music/source/search', async (req, res) => {
+    res.json(await searchGateway(req.body?.sessionId, req.body?.query))
+  })
+  app.get('/api/music/source/stream/:sessionId/:trackId', async (req, res) => {
+    await streamSource(req.params.sessionId, req.params.trackId, req, res)
+  })
+  app.post('/api/music/source/lyrics', async (req, res) => {
+    res.json(await getGatewayLyrics(req.body?.sessionId, req.body?.trackId))
+  })
+  app.post('/api/music/theme', async (req, res) => {
+    const input = {
+      title: String(req.body?.title || '').slice(0, 160),
+      artist: String(req.body?.artist || '').slice(0, 160),
+      category: String(req.body?.category || '').slice(0, 100),
+    }
+    try {
+      const selection = await settings.resolve()
+      const generated = await runAgentStep(
+        musicThemeSchema,
+        '为音乐播放器生成一组受控视觉设计令牌。只返回 JSON。不要输出 CSS、JS、URL 或歌词正文。根据 title、artist、category 选择低饱和、适合长时间聆听的渐变色，orbMotion 只能是 slow-drift、breathing、orbit，grain 只能是 soft、clear。',
+        input,
+        selection,
+        [],
+        AbortSignal.timeout(5000),
+      )
+      return res.json(generated)
+    } catch {
+      return res.json(fallbackTheme(input))
+    }
+  })
+  app.post('/api/music/lyrics/match', async (req, res) => {
+    res.json(await matchLyrics(req.body || {}))
+  })
 
   // ===== GitHub Star Classification Extension (/api/github-stars/*) =====
   app.use('/api/github-stars', requireInstalledModule(pool, 'github-stars'))

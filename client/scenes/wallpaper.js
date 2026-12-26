@@ -47,7 +47,9 @@ function start(canvas, initialSettings) {
     const delta = then ? Math.min(90, Math.max(0, now - then)) : 0
     if (then && delta < interval - 1 && !dirty) return
     if (then) {
-      seconds = (seconds + delta * 0.001 * (current.motion === 'gentle' ? 0.52 : 1)) % 600
+      // Scene periods are independent. A shared modulo used to teleport
+      // every subject when a window stayed open for ten minutes.
+      seconds += delta * 0.001 * (current.motion === 'gentle' ? 0.52 : 1)
       frameCount++
       if (delta > interval * 1.65) slow++
       else slow = Math.max(slow - 1, 0)
@@ -78,6 +80,7 @@ function start(canvas, initialSettings) {
     }
     renderer.frame(illustrated && !enabled() ? 0 : seconds, current.preview)
     if (canvas.dataset.scene !== prepared) canvas.dataset.scene = prepared
+    if (canvas.dataset.source !== current.source) canvas.dataset.source = current.source
   }
 
   async function load() {
@@ -113,7 +116,7 @@ function start(canvas, initialSettings) {
     }
   }
   function update(settings) {
-    if (settings.scene !== current?.scene) {
+    if (settings.scene !== current?.scene || settings.source !== current?.source) {
       version++
       cancelAnimationFrame(frame)
       pending = null
@@ -196,16 +199,16 @@ function start(canvas, initialSettings) {
   }
 }
 
-export function useWallpaper(scene, motion, preview) {
+export function useWallpaper(scene, motion, preview, source) {
   const illustrated = scenes[scene].pet
   const canvas = useRef(null)
   const pipeline = useRef(null)
   useEffect(() => {
-    pipeline.current = start(canvas.current, { scene, motion, preview })
+    pipeline.current = start(canvas.current, { scene, motion, preview, source })
     return () => pipeline.current.destroy()
   }, [illustrated])
   useEffect(() => {
-    pipeline.current.update({ scene, motion, preview })
-  }, [scene, motion, preview])
+    pipeline.current.update({ scene, motion, preview, source })
+  }, [scene, motion, preview, source])
   return canvas
 }

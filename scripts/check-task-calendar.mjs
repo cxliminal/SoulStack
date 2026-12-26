@@ -7,6 +7,7 @@ import { local, tx } from '../server/db.mjs'
 import { mutate } from '../server/store.mjs'
 import { manageMeeting } from '../server/meetings.mjs'
 import { appFor } from '../server/app.mjs'
+import { useCachedWeather } from './browser-weather.mjs'
 
 const { pool, close } = await fixture()
 let browser, page, server, app
@@ -127,6 +128,52 @@ try {
   assert.equal(await field('筛选来源').inputValue(), 'meetings')
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
   await page.screenshot({ path: '.local/task-calendar-merged-mobile.png', animations: 'disabled' })
+
+  // Hold the first state response. Local midnight, old links and compact
+  // snapshots must not briefly show the previous day or report deleted data.
+  const morning = new Date('2027-01-01T00:23:44+08:00')
+  const snapshot = await (await fetch(url + '/api/state')).json()
+  for (const route of ['today', 'tasks/' + task.id, 'task/' + task.id, 'project/' + project.id]) {
+    const cold = await browser.newPage({ timezoneId: 'America/Los_Angeles', reducedMotion: 'reduce' })
+    cold.setDefaultTimeout(6000)
+    cold.on('pageerror', (e) => errors.push(e.message))
+    await cold.clock.setFixedTime(morning)
+    await useCachedWeather(cold, morning.getTime())
+    if (route.startsWith('task/')) {
+      await cold.addInitScript((data) => {
+        localStorage.setItem('soulstack.mobile.snapshot.v1', JSON.stringify({ savedAt: Date.now(), data }))
+      }, { ...snapshot, records: [] })
+    }
+    const { promise, resolve } = Promise.withResolvers()
+    await cold.route('**/api/state', async (request) => {
+      await promise
+      await request.fulfill({ json: { ...snapshot, today: '2027-01-01' } })
+    })
+    const response = cold.waitForResponse(url + '/api/state')
+    try {
+      await cold.goto(url + '/#' + route)
+      if (route === 'today') {
+        await cold.locator('.week-days [aria-current=date][data-date="2027-01-01"]').waitFor()
+        assert.equal(await cold.locator('.clock-face').getAttribute('aria-label'), '00:23')
+      } else {
+        await cold.getByText('正在加载工作区…', { exact: true }).waitFor()
+        assert.doesNotMatch(await cold.locator('body').innerText(), /不存在|已删除|回收站查看/)
+      }
+    } finally {
+      resolve()
+    }
+    await (await response).finished()
+    if (route.startsWith('task')) {
+      await cold.waitForURL(url + '/#task/' + task.id)
+      const title = cold.getByLabel('待办标题', { exact: true })
+      await title.waitFor()
+      assert.equal(await title.inputValue(), task.title)
+    } else if (route.startsWith('project/')) {
+      await cold.locator('.project-brief').getByText(project.title, { exact: true }).first().waitFor()
+    }
+    await cold.close()
+  }
+  console.log('慢速启动通过 · 北京时间元旦凌晨、待办新旧链接、缺项快照和项目详情')
   assert.deepEqual(errors, [])
   console.log('待办日历通过 · 七视图复合筛选、返回恢复、关联会议、生日草稿及防重复、旧链接、窄屏')
 } catch (e) {

@@ -1,4 +1,5 @@
-const VERSION = 'soulstack-shell-v1'
+const PREFIX = 'soulstack-shell-'
+const VERSION = PREFIX + 'v3'
 const SHELL = [
   '/',
   '/index.html',
@@ -26,7 +27,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== VERSION).map((key) => caches.delete(key))))
+      .then((keys) => Promise.all(keys.filter((key) => key.startsWith(PREFIX) && key !== VERSION).map((key) => caches.delete(key))))
       .then(() => self.clients.claim()),
   )
 })
@@ -39,8 +40,10 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          const copy = response.clone()
-          caches.open(VERSION).then((cache) => cache.put('/index.html', copy))
+          if (response.ok && response.headers.get('content-type')?.includes('text/html')) {
+            const copy = response.clone()
+            caches.open(VERSION).then((cache) => cache.put('/index.html', copy))
+          }
           return response
         })
         .catch(() => caches.match('/index.html')),

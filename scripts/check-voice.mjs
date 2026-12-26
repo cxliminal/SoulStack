@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { DateTime } from 'luxon'
 import { chromium } from 'playwright-core'
 import { appFor } from '../server/app.mjs'
@@ -9,7 +11,12 @@ import { fixture } from '../tests/fixture.mjs'
 
 const { pool, close } = await fixture()
 const errors = []
-let browser, server
+let browser, server, app
+// The synthetic oscillator checks WAV capture and the macOS callback after
+// two browser disconnects. A real local model cannot transcribe a pure tone.
+const emptyModels = await mkdtemp(join(tmpdir(), 'ss-voice-browser-'))
+const originalModels = process.env.SOULSTACK_SPEECH_DIR
+process.env.SOULSTACK_SPEECH_DIR = emptyModels
 
 try {
   const now = DateTime.now().setZone('Asia/Shanghai').plus({days:1}).startOf('day').plus({hours:14})
@@ -46,18 +53,21 @@ try {
     }
   }
 
-  server = appFor(pool, {
+  let macTranscriptions = 0
+  app = appFor(pool, {
     clock: fixedNow,
     model: mockModel,
     voiceTranscribe: async ({buffer}) => {
       assert.equal(buffer.subarray(0,4).toString(),'RIFF')
       assert.ok(buffer.length>5000)
+      macTranscriptions++
       return {text:'本机识别的语句'}
     },
     permissions: async () => ({ status: 'granted', detail: '测试授权' }),
     voicePermissions: async () => ({ status: 'granted', detail: '已授权离线中文识别', onDeviceAvailable: true }),
     voiceList: async () => [{ id: 'Tingting', shortName: 'Tingting', locale: 'zh_CN', label: 'Tingting · 中文（普通话）' }],
-  }).listen(0, '127.0.0.1')
+  })
+  server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')
   const url = `http://127.0.0.1:${server.address().port}`
 
@@ -261,8 +271,14 @@ try {
   await page.waitForSelector('.voice-orb.state-listening')
   await page.waitForFunction(()=>window.__mockVoice.activeRec)
   const beforeMute=inputs.length
-  await page.evaluate(()=>window.__mockVoice.emit('请勿发送这条未完成的口述'))
-  await page.getByRole('button',{name:'静音',exact:true}).click()
+  const mute = page.getByRole('button', { name: '静音', exact: true })
+  await mute.click({ trial: true })
+  // Deliver both events before the silence deadline, even on a busy test host.
+  await mute.evaluate((button) => {
+    window.__mockVoice.emit('请勿发送这条未完成的口述')
+    button.click()
+  })
+  await page.getByRole('button', { name: '已静音', exact: true }).waitFor()
   await page.waitForTimeout(850)
   assert.equal(inputs.length,beforeMute)
   assert.equal(await page.evaluate(()=>window.__mockVoice.activeRec),null)
@@ -301,6 +317,7 @@ try {
   await page.locator('.voice-history-panel').getByText('本机识别的语句',{exact:true}).first().waitFor({timeout:10000})
   await page.waitForSelector('.voice-orb.state-listening')
   assert.equal(inputs.at(-1),'本机识别的语句')
+  assert.equal(macTranscriptions, 1, '一次断线恢复只应提交一次音频')
   await page.locator('.voice-hangup-btn').click()
   assert.equal(await page.evaluate(()=>window.lateMic.active),false)
   await page.evaluate(()=>window.syntheticAudio.close())
@@ -361,9 +378,13 @@ try {
   console.log('Chrome 实时语音验收通过：全双工状态机、提案审批红线、一次性视觉确认码、专注锁屏自动挂断与 375px 窄屏均正常。')
 } finally {
   if (browser) await browser.close()
+  await app?.locals.closeAgents()
   if (server) {
     server.closeAllConnections?.()
     await new Promise((resolve) => server.close(resolve))
   }
   await close()
+  if (originalModels === undefined) delete process.env.SOULSTACK_SPEECH_DIR
+  else process.env.SOULSTACK_SPEECH_DIR = originalModels
+  await rm(emptyModels, { recursive: true, force: true })
 }

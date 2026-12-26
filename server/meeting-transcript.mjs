@@ -218,6 +218,9 @@ export function meetingTranscriber(pool, { run, ready = speechStatus, summary, a
       check(durationMs + audio.offsetMs <= 86400000, '音频超出会议的 24 小时时间范围。')
       const offset = audio.offsetMs || 0
       const draft = segments.map((s) => ({ ...s, startMs: s.startMs + offset, endMs: s.endMs + offset }))
+      // The saved transcription can become visible before its note and
+      // optional AI report. Keep clients polling through this last step.
+      job.syncingNote = true
       const result = await save(async (db, meeting, row) => {
         await db.query('UPDATE meeting_audios SET "durationSeconds"=$2 WHERE id=$1', [
           row.id,
@@ -332,6 +335,7 @@ export function meetingTranscriber(pool, { run, ready = speechStatus, summary, a
       if (!t) continue
       const job = pending.get(t.runId)
       if (job?.summarizing) t.summarizing = true
+      else if (job?.syncingNote && t.status === 'done') t.syncingNote = true
       else if (job?.progress && ['running', 'queued'].includes(t.status)) t.progress = job.progress
       else if (t.sessionId !== sessionId && ['queued', 'running'].includes(t.status)) {
         t.status = 'failed'

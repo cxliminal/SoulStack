@@ -28,7 +28,7 @@ import {
 import { api, go, Modal, EditorForm, PageShell, Busy, useStack, formatDate } from './common'
 import { TemporalField } from './temporal-field'
 import { LiquidTabs } from './liquid'
-import { ModuleIcon } from './modules-page'
+import { ModuleIcon } from './module-icon'
 import './custom-extension.css'
 
 const FIELD_TYPE_LABEL = Object.fromEntries(EXTENSION_FIELD_TYPES.map((t) => [t.id, t.label]))

@@ -74,7 +74,7 @@ function identity(item) {
 export async function summarizeTranscript(detail, model, selection, dt, zone) {
   const { meeting, segments, speakers } = detail
   const previous = new Map(
-    (meeting.summary?.actionItems || []).filter((a) => a.proposalId).map((a) => [identity(a), a]),
+    (meeting.summary?.actionItems || []).filter((a) => a.proposalId || a.linkedRecord).map((a) => [identity(a), a]),
   )
   const uncertain = segments.filter((s) => s.alternativeText)
   const batches = transcriptBatches(segments.filter((s) => !s.alternativeText))
@@ -146,7 +146,15 @@ export async function summarizeTranscript(detail, model, selection, dt, zone) {
       const key = identity(item)
       if (items.has(key)) continue
       const old = previous.get(key)
-      items.set(key, { ...item, id: old?.id || randomUUID(), proposalId: old?.proposalId || null })
+      // A repeated summary must not turn an already confirmed action back
+      // into a new one. Only the database can supply a prior sync result.
+      delete item.linkedRecord
+      items.set(key, {
+        ...item,
+        id: old?.id || randomUUID(),
+        proposalId: old?.proposalId || null,
+        ...(old?.linkedRecord ? { linkedRecord: old.linkedRecord } : {}),
+      })
     }
   }
   if (unmatched) overviews.push(`${unmatched} 项行动无法在所引原文中核实，已从拟议行动排除。`)

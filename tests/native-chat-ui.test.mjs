@@ -8,6 +8,7 @@ import express from 'express'
 import { chromium } from 'playwright-core'
 import { appFor } from '../server/app.mjs'
 import { fixture } from './fixture.mjs'
+import { useCachedWeather } from '../scripts/browser-weather.mjs'
 
 test('图形原生对话复用 Codex composer，显示审批和回复，不渲染终端', async (t) => {
   const { pool, close } = await fixture()
@@ -59,6 +60,15 @@ rl.on('line', (s) => {
   const url = 'http://127.0.0.1:' + server.address().port
   const browser = await chromium.launch({ channel: 'chrome' })
   const page = await browser.newPage({ viewport: { width: 1100, height: 760 }, locale: 'zh-CN' })
+  await useCachedWeather(page)
+  const capture = async (state) => {
+    const path = process.env.PARITY_PATH
+    if (!path) return
+    await mkdir(path, { recursive: true })
+    await page.screenshot({ path: path + '/' + state + '.png', animations: 'disabled' })
+  }
+  const pageErrors = []
+  page.on('pageerror', (error) => pageErrors.push(error.message))
   // The first workspace snapshot can take several seconds on a cold fixture
   // connection. Keep the UI assertions strict while giving hydration enough
   // time to mount the home composer before the mode switch flow starts.
@@ -74,30 +84,95 @@ rl.on('line', (s) => {
   await page.route('**/api/agent/native/git/stage', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...gitState, hasStagedChanges: true, stagedFiles: ['README.md'], files: [{ ...gitState.files[0], staged: true, status: 'M ', index: 'M', worktree: ' ', stagedAdded: 2, stagedRemoved: 1 }] }) }))
   await page.route('**/api/agent/native/git/push', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...gitState, output: 'origin/main 已是最新' }) }))
   await page.route('**/api/agent/native/git/pr', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...gitState, url: 'https://github.com/example/project/pull/1', output: 'https://github.com/example/project/pull/1' }) }))
+  // Opening Native must work before the initial snapshot arrives. Delay
+  // only that response so the refresh after creating the thread can win.
+  const initial = await page.request.get(url + '/api/state')
+  assert.ok(initial.ok())
+  const releaseInitial = Promise.withResolvers()
+  await page.route('**/api/state', async (route) => {
+    await releaseInitial.promise
+    await route.fulfill({ response: initial })
+  }, { times: 1 })
+  const firstRequest = page.waitForRequest(url + '/api/state')
   await page.goto(url + '/#today')
-  // Workspace data loads asynchronously before the Today composer mounts.
-  // Wait for the visible field so this end-to-end flow does not race the
-  // initial state request on slower CI or a cold browser profile.
-  await page.getByLabel('对话输入').waitFor({ state: 'visible' })
-  await page.getByLabel('对话输入').fill('检查项目')
-  await page.locator('.home-compose .agent-mode-button').click()
-  await page.getByRole('radio', { name: /原生 Agent/ }).click()
-  await page.locator('.native-chat').waitFor()
+  const request = await firstRequest
+  try {
+    await page.getByLabel('对话输入').fill('检查项目')
+    await page.locator('.home-compose .agent-mode-button').click()
+    await page.getByRole('radio', { name: /原生 Agent/ }).click()
+    await page.locator('.native-chat').waitFor()
+  } finally {
+    releaseInitial.resolve()
+  }
+  assert.equal(await (await request.response()).finished(), null)
+  assert.equal(await page.locator('.native-chat').getByLabel('对话输入').inputValue(), '检查项目')
   assert.equal(await page.locator('.xterm, .native-tty').count(), 0)
+  await page.locator('.codex-thread-header .codex-actions-menu > summary').waitFor()
   assert.equal(await page.locator('.codex-thread-header').count(), 1)
-  assert.equal(await page.locator('.native-empty-composer .chat-starters').count(), 0)
-  assert.equal(await page.locator('.codex-native-policy').count(), 0)
-  assert.equal(await page.locator('.native-agent-lane').count(), 0)
-  assert.deepEqual(await page.locator('.native-empty-composer').evaluate((node) => [...node.children].map((child) => child.className)), [
-    'native-chat-composer',
-  ])
+  assert.equal(await page.locator('.native-chat .chat-starters, .native-chat .chat-policy, .native-agent-lane').count(), 0)
+  assert.equal(await page.locator('.chat-page.welcome .chat-bottom > .composer').count(), 1)
+  assert.equal(await page.locator('.native-chat').evaluate(node => getComputedStyle(node).boxShadow), 'none')
+  await capture('native-empty')
   const input = page.getByLabel('对话输入')
+  // A failed first launch must restore the draft and the empty layout.
+  const launch = Promise.withResolvers()
+  await page.route('**/api/agent/native/send', async (route) => {
+    await launch.promise
+    await route.fulfill({ status: 503, json: { error: '本机 Agent 启动失败，请重试。' } })
+  }, { times: 1 })
+  await input.fill('首次请求')
+  await input.press('Enter')
+  try {
+    await page.locator('.native-optimistic-turn .bubble').filter({ hasText: '首次请求' }).waitFor()
+    assert.equal(await page.locator('.chat-page.welcome').count(), 0)
+    assert.equal(await page.locator('.transcript').count(), 1)
+    await capture('native-first-send')
+  } finally {
+    launch.resolve()
+  }
+  await page.getByText('本机 Agent 启动失败，请重试。').waitFor()
+  await page.locator('.chat-page.welcome .composer').waitFor()
+  assert.equal(await input.inputValue(), '首次请求')
+  assert.equal(await page.locator('.page-error, .native-optimistic-turn').count(), 0)
+  await capture('native-first-error')
   await input.fill('/')
   await page.getByRole('listbox', { name: 'Codex 命令' }).waitFor()
   assert.ok(await page.locator('.composer-command-menu [role="option"]').count() >= 4)
+  assert.equal(await input.evaluate((node) => node === document.activeElement), true)
+  await input.dispatchEvent('keydown', { isComposing: true, key: 'Enter' })
+  assert.equal(await input.inputValue(), '/')
+  await input.press('ArrowUp')
+  const selected = page.locator('.composer-command-menu [aria-selected="true"]')
+  assert.equal(await input.getAttribute('aria-activedescendant'), await selected.getAttribute('id'))
+  assert.equal(await selected.evaluate((node) => {
+    const b = node.getBoundingClientRect()
+    const menu = node.parentElement.getBoundingClientRect()
+    return b.top >= menu.top && b.bottom <= menu.bottom + 1
+  }), true)
+  await capture('native-slash-menu')
+  await input.press('Escape')
+  assert.equal(await page.locator('.composer-command-menu').count(), 0)
+  await input.fill('请解释 /clear')
+  assert.equal(await page.locator('.composer-command-menu').count(), 0)
+  await input.fill('/plan')
+  await input.press('Enter')
+  assert.equal(await input.inputValue(), '')
+  await page.locator('.codex-actions-menu > summary').click()
+  const plan = page.locator('.codex-actions-popover [aria-pressed]').filter({hasText:'计划'})
+  assert.equal(await plan.getAttribute('aria-pressed'), 'true')
+  await plan.click()
+  await input.fill('/fast')
+  await page.locator('.composer .send').click()
+  assert.equal(await input.inputValue(), '')
+  await page.locator('.codex-actions-menu > summary').click()
+  const fast = page.locator('.codex-actions-popover [aria-pressed]').filter({ hasText: '快速' })
+  assert.equal(await fast.getAttribute('aria-pressed'), 'true')
+  await fast.click()
   await input.fill('$')
   await page.getByRole('option', { name: /\$ command/ }).click()
   assert.equal(await input.inputValue(), '$ ')
+  assert.equal(await page.locator('.composer-command-menu').count(), 0)
+  assert.equal(await page.locator('.composer .send').isDisabled(), true)
   await input.fill('$ printf shell-ui')
   await input.press('Enter')
   await page.locator('.native-activity').filter({ hasText: '执行命令' }).waitFor()
@@ -109,6 +184,9 @@ rl.on('line', (s) => {
     contentType: 'application/json',
     body: JSON.stringify({ ok: true, target: 'finder', cwd: root }),
   }))
+  await page.locator('.codex-open-menu > summary').click()
+  await page.keyboard.press('Escape')
+  assert.equal(await page.locator('.codex-open-menu[open]').count(), 0)
   await page.locator('.codex-open-menu > summary').click()
   assert.equal(await page.locator('.codex-open-menu[open]').count(), 1)
   assert.equal(await page.locator('.codex-open-popover button').count(), 8)
@@ -143,8 +221,23 @@ rl.on('line', (s) => {
   await page.locator('.codex-actions-menu > summary').click()
   assert.equal(await actions.locator('button[aria-pressed="true"]').count(), 2)
   await page.locator('.codex-actions-menu > summary').click()
-  await page.getByLabel('对话输入').fill('检查项目')
-  await page.getByLabel('对话输入').press('Enter')
+  const release = Promise.withResolvers()
+  await page.route('**/api/agent/native/send', async (route) => {
+    await release.promise
+    await route.continue()
+  }, { times: 1 })
+  await input.fill('检查项目')
+  await input.press('Enter')
+  try {
+    // Keep the second request in flight. An existing transcript must still
+    // show its new prompt, even before the server assigns the turn an ID.
+    await page.locator('.native-optimistic-turn .native-user-bubble').filter({ hasText: '检查项目' }).waitFor({ timeout: 4000 })
+    assert.equal(await page.locator('.native-optimistic-turn [role="status"]').count(), 1)
+    assert.equal(await page.locator('.native-optimistic-turn .model-history').count(), 1)
+    await capture('native-inflight')
+  } finally {
+    release.resolve()
+  }
   // The user bubble must switch out of the empty layout immediately, even if
   // the first status refresh has already replaced the optimistic turn.
   await page.locator('.native-user-bubble').filter({ hasText: '检查项目' }).waitFor()
@@ -158,6 +251,8 @@ rl.on('line', (s) => {
   // for approval. The Composer send button remains busy, but cancellation is
   // available throughout the generating state.
   assert.equal(await page.locator('.codex-stop-button').isEnabled(), true)
+  assert.equal(await page.locator('.native-user-bubble').filter({ hasText: '检查项目' }).count(), 1)
+  await capture('native-approval')
   await page.getByRole('button', { name: '允许这一次' }).click()
   await page.getByText('图形回复').waitFor()
   assert.equal(await page.locator('.native-markdown').count() > 0, true)
@@ -185,9 +280,31 @@ rl.on('line', (s) => {
   assert.ok(replyLayout.sparkLeft < replyLayout.answerLeft)
   assert.ok(replyLayout.composerWidth <= 800)
   assert.ok(replyLayout.composerTop > replyLayout.transcriptTop)
+  await capture('native-reply')
   await page.setViewportSize({ width: 390, height: 844 })
   await page.reload()
   await page.locator('.native-chat').waitFor()
   const clipped = await page.evaluate(() => [...document.querySelectorAll('.native-chat, .native-chat-toolbar, .native-chat-composer')].some(n => { const b=n.getBoundingClientRect(); return b.right > innerWidth + 1 }))
   assert.equal(clipped, false)
+  await input.fill('测试结束会话')
+  await input.press('Enter')
+  await page.locator('.native-approval').waitFor({timeout: 8000})
+  const threadId = new URL(page.url()).hash.split('/')[1]
+  const state = async () => (await (await fetch(url + '/api/state')).json())
+  const before = (await state()).threads.find((thread) => thread.id === threadId)
+  await capture('native-active-mobile')
+  await page.locator('.codex-actions-menu > summary').click()
+  await capture('native-more-mobile')
+  await page.getByRole('button', { name: '结束会话' }).click({timeout: 5000})
+  await page.locator('.native-approval').waitFor({state:'detached',timeout: 5000})
+  await page.getByText(/已重置 CLI 会话/).waitFor({timeout:5000})
+  const finalState = await state()
+  const ended = finalState.threads.find((thread) => thread.id === threadId)
+  assert.notEqual(ended.agentEpoch, before.agentEpoch)
+  assert.equal(ended.nativeActive, false)
+  assert.equal(finalState.conversations.some((turn) => turn.threadId === threadId && turn.status === 'generating'), false)
+  assert.equal(await page.locator('.native-user-bubble').filter({ hasText: '测试结束会话' }).count(), 1)
+  assert.equal(await page.locator('.codex-stop-button').count(), 0)
+  await capture('native-ended-mobile')
+  assert.deepEqual(pageErrors, [])
 })

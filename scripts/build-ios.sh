@@ -12,4 +12,5 @@ if ! command -v xcodegen >/dev/null 2>&1; then
 fi
 
 xcodegen generate
-xcodebuild -project SoulStackMobile.xcodeproj -scheme SoulStackMobile -sdk iphoneos build
+xcodebuild -project SoulStackMobile.xcodeproj -scheme SoulStackMobile \
+  -destination 'generic/platform=iOS' -sdk iphoneos "$@" build

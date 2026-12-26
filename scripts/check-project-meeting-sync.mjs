@@ -15,11 +15,7 @@ import { fixture } from '../tests/fixture.mjs'
 const { pool, close } = await fixture()
 let browser
 let server
-const finishWithin = (promise, timeoutMs = 3000) =>
-  Promise.race([
-    Promise.resolve(promise).catch(() => {}),
-    new Promise((resolve) => setTimeout(resolve, timeoutMs)),
-  ])
+let app
 try {
   const project = (
     await tx(pool, (db) =>
@@ -65,29 +61,33 @@ try {
       text: '新增项目回归测试。',
     }),
   )
-  await generateMeetingSummary(pool, meeting.id, {
-    model: async () => ({
-      overview: '确认项目行动项',
-      actionItems: [
-        {
-          kind: 'task',
-          title: '已有项目行动项',
-          detail: '继续跟进',
-          quote: duplicateSegment.text,
-          segmentIds: [duplicateSegment.id],
-        },
-        {
-          kind: 'task',
-          title: '新增项目回归测试',
-          detail: '验证项目会议直连流程',
-          quote: createdSegment.text,
-          segmentIds: [createdSegment.id],
-        },
-      ],
-    }),
+  const meetingModel = async () => ({
+    overview: '确认项目行动项',
+    actionItems: [
+      {
+        kind: 'task',
+        title: '已有项目行动项',
+        detail: '继续跟进',
+        quote: duplicateSegment.text,
+        segmentIds: [duplicateSegment.id],
+      },
+      {
+        kind: 'task',
+        title: '新增项目回归测试',
+        detail: '验证项目会议直连流程',
+        quote: createdSegment.text,
+        segmentIds: [createdSegment.id],
+      },
+    ],
   })
+  await generateMeetingSummary(pool, meeting.id, { model: meetingModel })
 
-  server = appFor(pool, { permissions: async () => ({ status: 'granted' }) }).listen(0, '127.0.0.1')
+  app = appFor(pool, {
+    meetingModel,
+    permissions: async () => ({ status: 'granted' }),
+    listModels: async () => [],
+  })
+  server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')
   const url = 'http://127.0.0.1:' + server.address().port
   browser = await chromium.launch({ channel: 'chrome' })
@@ -116,6 +116,7 @@ try {
   const syncDialog = page.locator('[data-page-surface]')
   await syncDialog.getByText('项目内同名待办会自动跳过').waitFor()
   await syncDialog.getByRole('radio', { name: /直接创建到关联项目/ }).check()
+  assert.equal((await pool.query('SELECT id FROM tasks WHERE "projectId"=$1', [project.id])).rowCount, 1)
   await syncDialog.getByRole('button', { name: '确认同步' }).click()
 
   // The toast confirms one creation and one project-local duplicate skip.
@@ -124,19 +125,28 @@ try {
   assert.match(await toast.innerText(), /已创建 1 项，跳过 1 项项目内重复待办/)
 
   const createdTask = (
-    await pool.query(
-      'SELECT title,"projectId" FROM tasks WHERE title=$1 AND "deletedAt" IS NULL',
-      ['新增项目回归测试'],
-    )
+    await pool.query('SELECT title,"projectId" FROM tasks WHERE title=$1 AND "deletedAt" IS NULL', [
+      '新增项目回归测试',
+    ])
   ).rows[0]
   assert.equal(createdTask.projectId, project.id)
   assert.equal(
-    (await pool.query('SELECT count(*)::int AS count FROM tasks WHERE title=$1 AND "deletedAt" IS NULL', ['已有项目行动项']))
-      .rows[0].count,
+    (
+      await pool.query('SELECT count(*)::int AS count FROM tasks WHERE title=$1 AND "deletedAt" IS NULL', [
+        '已有项目行动项',
+      ])
+    ).rows[0].count,
     1,
   )
   assert.equal(await actionItems.filter({ hasText: '已直接创建到项目' }).count(), 1)
   assert.equal(await actionItems.filter({ hasText: '已跳过项目内重复待办' }).count(), 1)
+  assert.equal((await pool.query('SELECT id FROM proposals')).rowCount, 0)
+  await page.getByRole('button', { name: '重新生成总结' }).click()
+  await page.getByRole('button', { name: '打开会议对话' }).waitFor()
+  await actionItems.filter({ hasText: '已直接创建到项目' }).waitFor()
+  await actionItems.filter({ hasText: '已跳过项目内重复待办' }).waitFor()
+  assert.equal((await pool.query('SELECT id FROM tasks WHERE "projectId"=$1', [project.id])).rowCount, 2)
+  assert.equal((await pool.query('SELECT id FROM proposals')).rowCount, 0)
   assert.deepEqual(errors, [], '项目会议回归不应产生浏览器错误：' + errors.join('; '))
 
   // Return to the project and verify its meeting relationship remains visible.
@@ -145,14 +155,11 @@ try {
   await page.locator('.project-meetings').getByRole('button', { name: meeting.title }).waitFor()
   console.log('✓ Project meeting direct-sync Chrome regression passed')
 } finally {
-  await browser?.close().catch(() => {})
+  await browser?.close()
   if (server) {
-    server.closeAllConnections?.()
-    await finishWithin(new Promise((resolve) => server.close(resolve)))
+    await app.locals.closeAgents()
+    server.closeAllConnections()
+    await server[Symbol.asyncDispose]()
   }
-  await finishWithin(close())
+  await close()
 }
-
-// Fixture teardown can leave a PostgreSQL drop request pending in local environments.
-// All assertions have completed by this point, so exit explicitly after bounded cleanup.
-process.exit(0)

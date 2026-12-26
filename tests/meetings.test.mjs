@@ -769,3 +769,70 @@ test('实时会议分段保存与状态变更同事务，断线重试按录制�
   const imports=[{id:'a',durationSeconds:3},{id:'b',durationSeconds:6}]
   assert.deepEqual(meetingAudioAt(imports,'b',3000),{id:'b',time:3})
 })
+
+test('重复总结保留行动项的同步记录，重试不会再次追加原待办或新建重复对话', async (t) => {
+  const { pool, close } = await fixture()
+  t.after(close)
+  const task = (await tx(pool, (db) => mutate(db, {
+    kind: 'task', op: 'create', changes: { title: '原待办' },
+  }))).record
+  const { meeting } = await tx(pool, (db) =>
+    manageMeeting(db, { op: 'create', changes: { title: '回顾', status: 'completed', taskId: task.id } }),
+  )
+  const segment = await tx(pool, (db) =>
+    manageMeetingSegment(db, meeting.id, { op: 'append', text: '准备新的演示材料。' }),
+  )
+  const model = async () => ({
+    overview: '需要准备演示',
+    actionItems: [{ kind: 'task', title: '准备演示', quote: segment.text, segmentIds: [segment.id] }],
+  })
+  const first = await generateMeetingSummary(pool, meeting.id, { model })
+  const sync = (id) => tx(pool, (db) =>
+    syncMeetingActions(db, meeting.id, { itemIds: [id], mode: 'progress', taskId: task.id }),
+  )
+  const synced = await sync(first.summary.actionItems[0].id)
+  const again = await generateMeetingSummary(pool, meeting.id, { model })
+  assert.deepEqual(again.summary.actionItems[0].linkedRecord, synced.summary.actionItems[0].linkedRecord)
+  await assert.rejects(sync(again.summary.actionItems[0].id), (error) => error.status === 409)
+  assert.equal((await pool.query('SELECT * FROM task_notes WHERE "taskId"=$1', [task.id])).rowCount, 1)
+  const turns = await Promise.all([1, 2].map(() => createMeetingSummaryConversation(pool, meeting.id)))
+  assert.equal(turns[0].conversationId, turns[1].conversationId)
+  assert.equal((await pool.query('SELECT * FROM conversations')).rowCount, 1)
+})
+
+test('回填有审批对话但无纪要对话的旧会议，不重复创建、不恢复回收站', async (t) => {
+  const { pool, close } = await fixture()
+  t.after(close)
+  const { meeting } = await tx(pool, (db) =>
+    manageMeeting(db, { op: 'create', changes: { title: '已有行动', status: 'completed' } }),
+  )
+  const segment = await tx(pool, (db) =>
+    manageMeetingSegment(db, meeting.id, { op: 'append', text: '发送报价单。' }),
+  )
+  const { summary } = await generateMeetingSummary(pool, meeting.id, {
+    model: async () => ({
+      overview: '发送报价',
+      actionItems: [{ kind: 'task', title: '发送报价', quote: segment.text, segmentIds: [segment.id] }],
+    }),
+  })
+  const proposal = await tx(pool, (db) =>
+    enqueueMeetingProposals(db, meeting.id, { itemIds: [summary.actionItems[0].id] }),
+  )
+  const removed = await tx(pool, (db) =>
+    manageMeeting(db, { op: 'create', changes: { title: '已删除', status: 'completed' } }),
+  )
+  await tx(pool, (db) => manageMeetingSegment(db, removed.meeting.id, { op: 'append', text: '跳过。' }))
+  await tx(pool, (db) =>
+    manageMeeting(db, { op: 'delete', id: removed.meeting.id, version: removed.meeting.version }),
+  )
+  const backfilled = await backfillHistoricalMeetings(pool)
+  assert.equal(backfilled.meetings, 1)
+  assert.equal(backfilled.conversations, 1)
+  const after = (await meetingDetail(pool, meeting.id)).meeting
+  assert.equal(after.summary.threadId, proposal.threadId)
+  assert.notEqual(after.summary.conversationId, proposal.conversationId)
+  assert.equal((await backfillHistoricalMeetings(pool)).conversations, 0)
+  assert.equal((await pool.query('SELECT * FROM conversations')).rowCount, 2)
+  assert.equal((await pool.query('SELECT * FROM note_pages')).rowCount, 1)
+  assert.equal((await pool.query('SELECT * FROM proposals')).rowCount, 1)
+})

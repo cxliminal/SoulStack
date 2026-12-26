@@ -11,6 +11,11 @@
     "start": "npm run db && node server/index.mjs",
     "mcp": "node server/mcp.mjs",
     "build": "vite build",
+    "browser:home-widgets": "npm run build && bash scripts/db.sh && node scripts/check-home-widgets.mjs",
+    "browser:chat-parity": "npm run build && bash scripts/db.sh && node scripts/check-chat-parity.mjs",
+    "browser:music-player": "npm run build && bash scripts/db.sh && node scripts/check-music-player.mjs",
+    "browser:meeting-history": "npm run build && bash scripts/db.sh && node scripts/check-meeting-history.mjs",
+    "browser:project-meeting-sync": "npm run build && bash scripts/db.sh && node scripts/check-project-meeting-sync.mjs",
     "browser:mobile-app": "npm run build && node scripts/check-mobile-app.mjs",
     "browser:mobile-remote": "npm run build && node scripts/check-mobile-remote.mjs",
     "check:ios-scaffold": "node scripts/check-ios-scaffold.mjs",
@@ -81,9 +86,7 @@
     "browser:learning-phase2": "npm run build && bash scripts/db.sh && node scripts/check-learning-phase2.mjs",
     "browser:automations": "npm run build && bash scripts/db.sh && node scripts/check-automations.mjs",
     "browser:meetings": "npm run build && bash scripts/db.sh && node scripts/check-meetings.mjs",
-    "browser:meeting-history": "npm run build -- --bypass-lock && bash scripts/db.sh && node scripts/check-meeting-history.mjs",
     "meetings:backfill": "bash scripts/db.sh && node scripts/backfill-meetings.mjs",
-    "browser:project-meeting-sync": "npm run build -- --bypass-lock && bash scripts/db.sh && node scripts/check-project-meeting-sync.mjs",
     "browser:project-views": "npm run build && bash scripts/db.sh && node scripts/check-project-views.mjs",
     "browser:project-order": "npm run build && bash scripts/db.sh && node scripts/check-project-order.mjs",
     "browser:notifications": "npm run build && bash scripts/db.sh && node scripts/check-notifications.mjs",
@@ -96,7 +99,10 @@
     "browser:productivity": "npm run build && bash scripts/db.sh && node scripts/check-productivity.mjs",
     "browser:voice": "npm run build && bash scripts/db.sh && node scripts/check-voice.mjs",
     "browser:dbstudio": "npm run build && bash scripts/db.sh && node scripts/check-dbstudio.mjs",
-    "check:wallpapers:cross": "bash scripts/check-wallpapers-cross-browser.sh"
+    "check:wallpapers:cross": "bash scripts/check-wallpapers-cross-browser.sh",
+    "check:wallpapers:continuity": "bash scripts/check-cinema-continuity-cross-browser.sh",
+    "test:core": "node --test tests/calendar-consistency.test.mjs tests/contact-dates.test.mjs tests/focus-library.test.mjs tests/note-document.test.mjs tests/note-session.test.mjs tests/planning.test.mjs tests/reminder-time.test.mjs tests/reminder-views.test.mjs tests/task-filters.test.mjs tests/task-query.test.mjs tests/task-sort.test.mjs tests/task-status.test.mjs tests/thread-list.test.mjs tests/music-player.test.mjs",
+    "test:integration": "node --test --test-concurrency=1 tests/approval.test.mjs tests/auto-reminder-migration.test.mjs tests/auto-reminders.test.mjs tests/birthdays.test.mjs tests/notes.test.mjs tests/planning-api.test.mjs tests/recurrence.test.mjs tests/undo.test.mjs tests/worker.test.mjs tests/workspaces.test.mjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",
@@ -147,5 +153,9 @@
   "bugs": {
     "url": "https://github.com/cxliminal/SoulStack/issues"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "allowScripts": {
+    "node-pty@1.1.0": true,
+    "fsevents": false
+  }
 }

@@ -1,6 +1,7 @@
-import React, { useMemo, useRef, useLayoutEffect, useState } from 'react'
+import React, { useId, useRef, useLayoutEffect, useState } from 'react'
 import { ArrowUp, Command, FileSearch, PhoneCall, Search, Terminal, Wrench, Zap } from 'lucide-react'
 import { useStack, go, Busy } from './common'
+import { useAnchoredPopover } from './anchored-popover'
 import { useNoteMention } from './note-mention'
 import { SaveDraftNote } from './note-diary'
 import { ChatStarters } from './chat-start'
@@ -38,22 +39,15 @@ const shellCommand = {
   icon: Terminal,
 }
 
-function commandToken(value, cursor) {
-  const end = Math.max(0, cursor ?? value.length)
-  const before = value.slice(0, end)
-  const match = before.match(/(?:^|\s)(\/[^\s/]*|\$)\s*$/u)
-  if (!match) return null
-  return { prefix: match[1], start: end - match[1].length }
-}
-
-function commandOptions(value, cursor, nativeMode) {
-  const token = commandToken(value, cursor)
-  if (!token) return { token: null, options: [] }
-  const source = token.prefix.startsWith('$')
-    ? (nativeMode ? [shellCommand] : [])
-    : [...(nativeMode ? nativeCommands : []), ...sharedCommands]
-  const query = token.prefix.toLowerCase()
-  return { token, options: source.filter((item) => item.key.toLowerCase().startsWith(query)) }
+function commandOptions(value, nativeMode) {
+  // Commands operate on the entire prompt. Never discard prose which happens
+  // to end in "/clear", or complete a second time after inserting a space.
+  const match = value.match(/^\s*(\/[^\s/]*|\$)$/u)
+  if (!match) return []
+  if (match[1] === '$') return nativeMode ? [shellCommand] : []
+  const query = match[1].toLowerCase()
+  const source = nativeMode ? [...nativeCommands, ...sharedCommands] : sharedCommands
+  return source.filter((item) => item.key.toLowerCase().startsWith(query))
 }
 
 export function AgentModePicker(props) {
@@ -76,7 +70,8 @@ export function Composer({ home = false, threadId = null, recordsOnly = false, s
   const { drag, paste } = useFileDrop(undefined, undefined, undefined, false, nativeMode)
   const filesInTranscript = !home && outgoingTurn?.attachments === attachments.items
   const [savingNote, setSavingNote] = useState(false)
-  const ready = !!(draft.trim() || attachments.items.length) && (!sending || nativeMode) && !attachments.reading && !savingNote
+  const ready = !!(draft.trim() || attachments.items.length) && (!sending || nativeMode) &&
+    !attachments.reading && !savingNote && !(nativeMode && draft.trim() === '$')
   const input = useRef(null)
   const mention = useNoteMention(input, draft, setDraft, !!attachments.items.length || sending)
   const [preview, setPreview] = useState('')
@@ -86,13 +81,26 @@ export function Composer({ home = false, threadId = null, recordsOnly = false, s
   const [commandIndex, setCommandIndex] = useState(0)
   const [commandOpen, setCommandOpen] = useState(false)
   const withFiles = attachments.items.length > 0 && !filesInTranscript
-  const commandState = useMemo(() => commandOptions(draft, input.current?.selectionStart ?? draft.length, nativeMode), [draft, nativeMode, commandOpen])
-  const commands = commandState.options
-
+  const menu = useRef(null)
+  const menuId = useId()
+  const commands = commandOptions(draft, nativeMode)
+  const showCommands = commandOpen && commands.length > 0
+  useAnchoredPopover({
+    open: showCommands,
+    anchor: form,
+    popup: menu,
+    dismiss: () => setCommandOpen(false),
+    suggestions: true,
+  })
   useLayoutEffect(() => {
     setCommandIndex(0)
-    setCommandOpen(commands.length > 0)
-  }, [commands.length, commandState.token?.prefix])
+    setCommandOpen(commands.length > 0 && input.current === document.activeElement)
+  }, [draft, commands.length, nativeMode])
+  useLayoutEffect(() => {
+    if (!showCommands) return
+    const selected = menu.current?.children[commandIndex]
+    selected?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [showCommands, commandIndex, commands.length])
 
   function insert(text, starter = false) {
     const field = input.current
@@ -116,7 +124,7 @@ export function Composer({ home = false, threadId = null, recordsOnly = false, s
 
   function chooseCommand(command) {
     const field = input.current
-    if (!field || !commandState.token) return
+    if (!field || !command) return
     if (command.action && nativeCommandActions?.[command.action]) {
       setCommandOpen(false)
       setDraft('')
@@ -124,23 +132,21 @@ export function Composer({ home = false, threadId = null, recordsOnly = false, s
       field.focus({ preventScroll: true })
       return
     }
-    const start = commandState.token.start
-    const next = draft.slice(0, start) + command.insert + draft.slice(field.selectionStart ?? draft.length)
-    setDraft(next)
+    setDraft(command.insert)
     setCommandOpen(false)
     field.focus({ preventScroll: true })
     requestAnimationFrame(() => {
-      if (input.current === field) {
-        const position = start + command.insert.length
-        field.setSelectionRange(position, position)
-      }
+      if (input.current === field && field.value === command.insert)
+        field.setSelectionRange(command.insert.length, command.insert.length)
     })
   }
   function submit(e) {
     e.preventDefault()
     if (!ready) return
+    const action = commands.find((command) => command.action && command.key === draft.trim().toLowerCase())
+    if (showCommands && action) return chooseCommand(action)
     if (starting) origin.current = form.current.getBoundingClientRect()
-    const shell = nativeMode && /^\s*\$\s*\S/u.test(draft) ? { operation: 'shell' } : {}
+    const shell = nativeMode && /^\s*\$\s+\S/u.test(draft) ? { operation: 'shell', plan: false } : {}
     if (nativeMode) sendNative(draft, threadId, { dirId: nativeDirId, ...(nativeOptions || {}), ...shell })
     else send(draft, null, null, home ? null : threadId, recordsOnly)
   }
@@ -180,18 +186,23 @@ export function Composer({ home = false, threadId = null, recordsOnly = false, s
       onMouseDown={(event) => {
         // When the field is expanded, keep each button under the pointer
         // until click. A blur on mousedown would start collapsing the form.
-        if (home && document.activeElement === input.current && event.target.closest('button'))
+        if (
+          document.activeElement === input.current &&
+          ((home && event.target.closest('button')) || (showCommands && event.target.closest('.send')))
+        )
           event.preventDefault()
       }}
     >
-      {commandOpen && commands.length > 0 && (
-        <div className="composer-command-menu" role="listbox" aria-label="Codex 命令">
+      {showCommands && (
+        <div ref={menu} id={menuId} popover="manual" className="composer-command-menu" role="listbox" aria-label="Codex 命令">
           {commands.map((command, index) => {
             const Icon = command.icon
             return (
               <button
                 type="button"
                 role="option"
+                tabIndex={-1}
+                id={menuId + '-' + index}
                 aria-selected={index === commandIndex}
                 key={command.key}
                 onMouseDown={(event) => event.preventDefault()}
@@ -213,6 +224,19 @@ export function Composer({ home = false, threadId = null, recordsOnly = false, s
           rows="1"
           ref={input}
           {...mention.attrs}
+          {...(showCommands ? {
+            'aria-controls': menuId,
+            'aria-autocomplete': 'list',
+            'aria-activedescendant': menuId + '-' + commandIndex,
+          } : {})}
+          onFocus={(event) => {
+            mention.attrs.onFocus?.(event)
+            if (commands.length) setCommandOpen(true)
+          }}
+          onBlur={(event) => {
+            mention.attrs.onBlur?.(event)
+            if (!menu.current?.contains(event.relatedTarget)) setCommandOpen(false)
+          }}
           aria-label="对话输入"
           value={draft}
           placeholder={
@@ -231,8 +255,8 @@ export function Composer({ home = false, threadId = null, recordsOnly = false, s
             setDraft(e.target.value)
           }}
           onKeyDown={(e) => {
-            if (mention.handle(e)) return
-            if (commandOpen && commands.length) {
+            if (e.nativeEvent.isComposing || e.keyCode === 229 || mention.handle(e)) return
+            if (showCommands) {
               if (e.key === 'ArrowDown') {
                 e.preventDefault()
                 setCommandIndex((index) => (index + 1) % commands.length)
@@ -254,7 +278,7 @@ export function Composer({ home = false, threadId = null, recordsOnly = false, s
                 return
               }
             }
-            if (!e.nativeEvent.isComposing && e.keyCode !== 229 && e.key === 'Enter' && !e.shiftKey) submit(e)
+            if (e.key === 'Enter' && !e.shiftKey) submit(e)
           }}
         />
         {starting && (

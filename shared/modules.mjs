@@ -83,6 +83,7 @@ export const EXTENSION_ICON_NAMES = [
   'Star',
   'Download',
   'Clapperboard',
+  'Music2',
 ]
 
 export const MODULE_CATALOG = [
@@ -163,6 +164,26 @@ export const MODULE_CATALOG = [
     ],
     tags: ['yt-dlp', 'gallery-dl', 'FFmpeg', 'X / Twitter', '视频下载', '批量归档'],
     dataNote: '卸载将停止下载。保留任务和去重记录后，重装可手动续传。已下载的本机文件始终保留。',
+  },
+  {
+    id: 'music-player',
+    name: 'Folia 音乐舞台',
+    shortName: '音乐舞台',
+    route: 'music',
+    industry: 'creative_services',
+    status: 'available',
+    builtin: true,
+    icon: 'Music2',
+    version: '1.0',
+    summary: '以 Folia 的沉浸式歌词体验为灵感，把本地曲库、用户自有音频 URL、播放队列、收藏与歌词舞台放进 SoulStack。',
+    highlights: [
+      '本地优先播放，支持导入多个音频文件与添加用户拥有使用权的音频 URL',
+      '队列、收藏、搜索、单曲循环、音量与键盘快捷键',
+      'LRC 歌词解析与全屏沉浸式舞台，播放时同步高亮歌词',
+      '与 SoulStack 专注曲库共享安全的本地音频资产，不上传用户导入的文件',
+    ],
+    tags: ['音乐播放器', '歌词舞台', '本地音乐', '播放队列', 'LRC'],
+    dataNote: '音乐库设置保存在本机浏览器。卸载扩展不会删除你导入的原始音频文件。',
   },
   {
     id: 'video-encoder',

@@ -18,8 +18,14 @@ import {
   X,
 } from 'lucide-react'
 import { useStack } from './common'
+import { LEGACY_LAYOUT_KEY as STORAGE_KEY } from './mobile-app.mjs'
+import {
+  widgetImageLimit,
+  widgetImageBudget,
+  imageBytesInLayout,
+  pictureTypes,
+} from '../shared/widget-images.mjs'
 
-const STORAGE_KEY = 'soulstack.home.widgets.v3'
 const COLUMNS = 8
 const MIN_W = 1
 const MIN_H = 1
@@ -38,21 +44,22 @@ const TASK_SIZE_PRESETS = [
   { id: 'task-standard', label: '标准', w: 4, h: 6 },
   { id: 'task-large', label: '宽屏', w: 8, h: 8 },
 ]
-const OPTIONAL_CARD_IDS = new Set(['projects', 'meetings', 'learning'])
-const OPTIONAL_CARD_MIGRATION_KEY = 'soulstack.home.widgets.optional-v2'
-
 const DEFAULT_LAYOUT = {
   clock: { x: 0, y: 0, w: 1, h: 1, size: '1x1', visible: true },
   focus: { x: 1, y: 0, w: 1, h: 1, size: '1x1', visible: true },
+  folia: { x: 2, y: 0, w: 1, h: 1, size: '1x1', visible: true },
   weather: { x: 0, y: 1, w: 2, h: 2, size: '2x2', visible: true },
   calendar: { x: 2, y: 1, w: 2, h: 2, size: '2x2', visible: true },
-  reminders: { x: 0, y: 3, w: 2, h: 1, size: '2x1', visible: true },
+  reminders: { x: 3, y: 0, w: 1, h: 1, size: '1x1', visible: true },
   // The task surface visually fits the weather tile's bottom edge. Its grid
   // height is recalculated at render time when the neighboring tile changes.
   tasks: { x: 4, y: 0, w: 4, h: 6, size: 'task-standard', visible: true, fit: 'weather' },
   projects: { x: 0, y: 0, w: 2, h: 1, size: '2x1', visible: false },
   meetings: { x: 0, y: 0, w: 2, h: 1, size: '2x1', visible: false },
   learning: { x: 0, y: 0, w: 2, h: 1, size: '2x1', visible: false },
+  'action-inbox': { x: 0, y: 0, w: 2, h: 1, size: '2x1', visible: false },
+  'time-budget': { x: 0, y: 0, w: 2, h: 1, size: '2x1', visible: false },
+  'focus-trend': { x: 0, y: 0, w: 2, h: 1, size: '2x1', visible: false },
 }
 
 function clamp(value, min, max) {
@@ -68,9 +75,49 @@ function overlaps(a, b) {
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y
 }
 
-function resolveCollisions(layout, activeId) {
+// The task card keeps a generous preset frame for its content, while its
+// rendered height is fitted to the weather card's bottom edge. Collision
+// checks must use that same effective frame or a tile placed in the visible
+// gap below weather will be treated as overlapping an invisible row and push
+// Today tasks downward.
+function collisionFrame(layout, id, item) {
+  if (!item) return item
+  const weather = layout?.weather
+  if (id === 'tasks' && item.fit === 'weather' && weather && weather.visible !== false) {
+    if (item.y >= weather.y + weather.h) return item
+    return {
+      ...item,
+      h: Math.max(1, weather.y + weather.h - item.y),
+    }
+  }
+  return item
+}
+
+function layoutOverlaps(layout, firstId, first, secondId, second) {
+  return overlaps(collisionFrame(layout, firstId, first), collisionFrame(layout, secondId, second))
+}
+
+function resolveCollisions(layout, activeId = null, persistedOrder = null) {
   const next = { ...layout }
-  const order = [activeId, ...Object.keys(next).filter((id) => id !== activeId)]
+  // A fitted task and the weather tile cannot share columns. Moving the
+  // weather tile directly over tasks would otherwise cause a feedback loop:
+  // pushing weather down makes the fitted task grow back over it.
+  const { tasks, weather } = next
+  if (
+    tasks?.fit === 'weather' &&
+    (!weather?.visible || (tasks.x < weather.x + weather.w && weather.x < tasks.x + tasks.w))
+  ) {
+    next.tasks = { ...tasks, fit: null }
+  }
+  const sourceOrder = Array.isArray(persistedOrder)
+    ? [...persistedOrder, ...Object.keys(next).filter((id) => !persistedOrder.includes(id))]
+    : Object.keys(next)
+  const order = activeId ? [activeId, ...sourceOrder.filter((id) => id !== activeId)] : sourceOrder
+  if (next.tasks?.fit === 'weather' && order.indexOf('weather') > order.indexOf('tasks')) {
+    // Resolve the anchor before calculating the dependent height.
+    order.splice(order.indexOf('weather'), 1)
+    order.splice(order.indexOf('tasks'), 0, 'weather')
+  }
   for (let index = 0; index < order.length; index += 1) {
     const id = order[index]
     const item = next[id]
@@ -80,15 +127,53 @@ function resolveCollisions(layout, activeId) {
     while (guard < 100) {
       const blocker = order
         .slice(0, index)
-        .map((previousId) => next[previousId])
-        .find((previous) => previous && previous.visible !== false && overlaps(placed, previous))
+        .map((previousId) => ({ id: previousId, item: next[previousId] }))
+        .find(
+          ({ id: previousId, item: previous }) =>
+            previous && previous.visible !== false && layoutOverlaps(next, id, placed, previousId, previous),
+        )
       if (!blocker) break
-      placed = { ...placed, y: clamp(blocker.y + blocker.h, 0, MAX_Y) }
+      const blockerFrame = collisionFrame(next, blocker.id, blocker.item)
+      placed = { ...placed, y: clamp(blockerFrame.y + blockerFrame.h, 0, MAX_Y) }
       guard += 1
     }
-    next[id] = placed
+    next[id] =
+      id === 'tasks' && placed.fit === 'weather' && placed.y >= next.weather.y + next.weather.h
+        ? { ...placed, fit: null }
+        : placed
   }
   return next
+}
+
+function hasLayoutOverlap(layout) {
+  const visible = Object.entries(layout).filter(([, item]) => item?.visible !== false)
+  for (let index = 0; index < visible.length; index += 1) {
+    for (let nextIndex = index + 1; nextIndex < visible.length; nextIndex += 1) {
+      const [firstId, first] = visible[index]
+      const [secondId, second] = visible[nextIndex]
+      if (layoutOverlaps(layout, firstId, first, secondId, second)) return true
+    }
+  }
+  return false
+}
+
+// Repair only invalid saved state. Valid user positions are kept verbatim so
+// catalog additions or a code reload cannot silently reflow the whole board.
+function repairLoadedLayout(layout) {
+  const next = { ...layout }
+  const weather = next.weather
+  const tasks = next.tasks
+  if (tasks?.fit === 'weather' && weather && weather.visible !== false && tasks.y >= weather.y + weather.h) {
+    // A task card moved below the weather tile is no longer attached to it.
+    // Keep the user's chosen size and only clear the stale relationship.
+    next.tasks = { ...tasks, fit: null }
+  }
+  if (!hasLayoutOverlap(next)) return next
+  // Old versions repaired collisions by pushing every later card downward.
+  // That produced a valid but extremely sparse board. Rebuild only this
+  // invalid state with the deterministic compact placer, while leaving every
+  // valid saved layout untouched on future loads.
+  return autoArrangeLayout(next)
 }
 
 function compactLayout(layout) {
@@ -100,10 +185,111 @@ function compactLayout(layout) {
     let y = 0
     while (y < MAX_Y) {
       const candidate = { ...item, y }
-      if (!Object.values(next).some((previous) => overlaps(candidate, previous))) break
+      if (
+        !Object.entries(next).some(([previousId, previous]) =>
+          layoutOverlaps(layout, id, candidate, previousId, previous),
+        )
+      )
+        break
       y += 1
     }
     next[id] = { ...item, y: clamp(y, 0, MAX_Y) }
+  }
+  for (const [id, item] of Object.entries(layout)) if (item?.visible === false) next[id] = item
+  return next
+}
+
+const AUTO_LAYOUT_PRIORITY = ['weather', 'calendar', 'tasks', 'clock', 'focus', 'folia', 'reminders']
+const AUTO_LAYOUT_ANCHORS = {
+  weather: { x: 0, y: 1 },
+  calendar: { x: 2, y: 1 },
+  tasks: { x: 4, y: 0 },
+  clock: { x: 0, y: 0 },
+  focus: { x: 1, y: 0 },
+  folia: { x: 2, y: 0 },
+  reminders: { x: 3, y: 0 },
+}
+
+function effectiveBottom(layout, id, item) {
+  if (!item || item.visible === false) return 0
+  const frame = collisionFrame(layout, id, item)
+  return frame.y + frame.h
+}
+
+function autoPlacementScore(layout, id, item, candidate, preferred = null) {
+  const next = { ...layout, [id]: candidate }
+  const bottom = Math.max(
+    ...Object.entries(next)
+      .filter(([, value]) => value?.visible !== false)
+      .map(([entryId, value]) => effectiveBottom(next, entryId, value)),
+    0,
+  )
+  const distance = preferred ? Math.abs(candidate.x - preferred.x) + Math.abs(candidate.y - preferred.y) : 0
+  const rowWaste =
+    bottom * COLUMNS -
+    Object.entries(next)
+      .filter(([, value]) => value?.visible !== false)
+      .reduce(
+        (total, [entryId, value]) =>
+          total + collisionFrame(next, entryId, value).w * collisionFrame(next, entryId, value).h,
+        0,
+      )
+  return [bottom, rowWaste, distance, candidate.y, candidate.x]
+}
+
+function comparePlacementScore(left, right) {
+  for (let index = 0; index < left.length; index += 1) {
+    if (left[index] !== right[index]) return left[index] - right[index]
+  }
+  return 0
+}
+
+function findAutoPlacement(layout, id, item, preferred = null) {
+  const candidates = []
+  const minX = preferred ? clamp(preferred.x, 0, COLUMNS - item.w) : 0
+  const maxX = preferred ? minX : COLUMNS - item.w
+  const minY = preferred ? clamp(preferred.y, 0, MAX_Y) : 0
+  const maxY = preferred ? minY : MAX_Y
+  for (let y = minY; y <= maxY; y += 1) {
+    for (let x = minX; x <= maxX; x += 1) {
+      const candidate = { ...item, x, y, visible: true }
+      const blocked = Object.entries(layout).some(
+        ([otherId, other]) =>
+          otherId !== id && other?.visible !== false && layoutOverlaps(layout, id, candidate, otherId, other),
+      )
+      if (blocked) continue
+      candidates.push({ candidate, score: autoPlacementScore(layout, id, item, candidate, preferred) })
+    }
+  }
+  if (!candidates.length && preferred) return findAutoPlacement(layout, id, item)
+  return (
+    candidates.sort((a, b) => comparePlacementScore(a.score, b.score))[0]?.candidate || {
+      ...item,
+      x: 0,
+      y: MAX_Y,
+      visible: true,
+    }
+  )
+}
+
+function autoArrangeLayout(layout) {
+  const visible = Object.entries(layout)
+    .filter(([, item]) => item?.visible !== false)
+    .sort(([leftId, left], [rightId, right]) => {
+      const leftPriority = AUTO_LAYOUT_PRIORITY.indexOf(leftId)
+      const rightPriority = AUTO_LAYOUT_PRIORITY.indexOf(rightId)
+      if (leftPriority !== -1 || rightPriority !== -1) {
+        return (
+          (leftPriority === -1 ? AUTO_LAYOUT_PRIORITY.length : leftPriority) -
+          (rightPriority === -1 ? AUTO_LAYOUT_PRIORITY.length : rightPriority)
+        )
+      }
+      return right.w * right.h - left.w * left.h || leftId.localeCompare(rightId)
+    })
+  const next = {}
+  for (const [id, item] of visible) {
+    const candidate = findAutoPlacement(next, id, item, AUTO_LAYOUT_ANCHORS[id] || null)
+    next[id] = candidate
   }
   for (const [id, item] of Object.entries(layout)) if (item?.visible === false) next[id] = item
   return next
@@ -138,7 +324,7 @@ function normalizeBox(raw, fallback) {
     h: height,
     size: requestedSize,
     visible: raw ? raw.visible !== false : fallback?.visible !== false,
-    fit: raw?.fit || fallback?.fit || null,
+    fit: raw && Object.prototype.hasOwnProperty.call(raw, 'fit') ? raw.fit : fallback?.fit || null,
   }
 }
 
@@ -164,6 +350,7 @@ function frameForSize(item, frame, size) {
   return {
     ...frame,
     size: preset.id,
+    fit: item.id === 'tasks' ? null : frame.fit,
     w: preset.w,
     h: preset.h,
     x: clamp(frame.x, 0, COLUMNS - preset.w),
@@ -171,80 +358,75 @@ function frameForSize(item, frame, size) {
   }
 }
 
+// Migrate only layouts from before the Folia widget existed. The presence of
+// its record (even if hidden) is the marker shared by all devices.
+function restoreLayout(catalog, saved, legacy) {
+  const migrating = !saved.folia && !!saved.focus
+  const loaded = Object.fromEntries(
+    catalog.map((item) => {
+      const value = legacy && !['custom', 'stack'].includes(item.kind) ? null : saved[item.id]
+      const box = normalizeBox(value, defaultFrame(item))
+      if (migrating && item.id === 'folia') box.visible = false
+      return [item.id, box]
+    }),
+  )
+  if (migrating && loaded.folia) {
+    const { focus, reminders } = loaded
+    // Only shrink a reminder in the former default slot. An intentionally
+    // moved or hidden reminder belongs to the user.
+    if (
+      reminders?.visible &&
+      reminders.x === 2 &&
+      reminders.y === 0 &&
+      reminders.w === 2 &&
+      reminders.h === 1 &&
+      focus.x === 1 &&
+      focus.y === 0
+    ) {
+      loaded.reminders = { ...DEFAULT_LAYOUT.reminders }
+    }
+    loaded.folia = findAutoPlacement(loaded, 'folia', loaded.folia, { x: focus.x + focus.w, y: focus.y })
+  }
+  return repairLoadedLayout(loaded)
+}
+
 function readLayout(catalog) {
   try {
     const raw = JSON.parse(localStorage.getItem(STORAGE_KEY))
-    if (!raw || typeof raw !== 'object')
-      return hideStaleOptionalCards(
-        Object.fromEntries(catalog.map((item) => [item.id, defaultFrame(item)])),
-        catalog,
-      )
-    const legacy = !raw.layout || Number(raw.gridColumns) !== COLUMNS
-    const saved = raw.layout || raw
-    const loaded = Object.fromEntries(
-      catalog.map((item) => [
-        item.id,
-        legacy && item.kind === 'builtin'
-          ? defaultFrame(item)
-          : normalizeBox(saved[item.id], defaultFrame(item)),
-      ]),
-    )
-    return hideStaleOptionalCards(resolveCollisions(loaded, catalog[0]?.id), catalog)
+    if (raw && typeof raw === 'object')
+      return restoreLayout(catalog, raw.layout || raw, Number(raw.gridColumns) !== COLUMNS)
   } catch {
-    return hideStaleOptionalCards(
-      Object.fromEntries(catalog.map((item) => [item.id, defaultFrame(item)])),
-      catalog,
-    )
+    // The board remains usable when storage is unavailable.
   }
-}
-
-function hideStaleOptionalCards(layout, catalog) {
-  let migrate = false
-  try {
-    migrate = !localStorage.getItem(OPTIONAL_CARD_MIGRATION_KEY)
-    if (migrate) localStorage.setItem(OPTIONAL_CARD_MIGRATION_KEY, '1')
-  } catch {
-    // The layout remains usable when storage is unavailable.
-  }
-  if (!migrate) return layout
-  const next = { ...layout }
-  for (const item of catalog) {
-    if ((!item.kind || item.kind === 'builtin') && OPTIONAL_CARD_IDS.has(item.id) && next[item.id]) {
-      next[item.id] = { ...next[item.id], visible: false }
-    }
-  }
-  return next
+  return Object.fromEntries(catalog.map((item) => [item.id, defaultFrame(item)]))
 }
 
 function layoutFromServer(catalog, homeLayout) {
-  const saved = new Map((homeLayout?.widgets || []).map((item) => [item.id, item]))
-  const legacyGrid = Number(homeLayout?.columns) < COLUMNS
-  const loaded = Object.fromEntries(
-    catalog.map((item) => {
-      const serverItem = saved.get(item.id)
-      return [
-        item.id,
-        normalizeBox(
-          legacyGrid && item.kind === 'builtin'
-            ? undefined
-            : serverItem?.frame
-              ? { ...serverItem.frame, size: serverItem.size }
-              : undefined,
-          defaultFrame(item),
-        ),
-      ]
-    }),
+  const saved = Object.fromEntries(
+    homeLayout.widgets.map(({ id, frame, size, fit, visible }) => [id, { ...frame, size, fit, visible }]),
   )
-  return hideStaleOptionalCards(resolveCollisions(loaded, catalog[0]?.id), catalog)
+  return restoreLayout(catalog, saved, Number(homeLayout.columns) < COLUMNS)
+}
+
+function snappedSize(id, item, dx, dy) {
+  if (!dx && !dy) return item
+  const width = item.w + dx
+  const height = item.h + dy
+  const distance = (preset) => Math.abs(preset.w - width) + Math.abs(preset.h - height)
+  const preset = [...sizePresets({ id })].sort((a, b) => distance(a) - distance(b))[0]
+  return frameForSize({ id }, item, preset.id)
 }
 
 function nextPlacement(layout, item) {
   const base = defaultFrame(item)
-  const entries = Object.values(layout).filter((value) => value?.visible !== false)
+  const entries = Object.entries(layout).filter(([, value]) => value?.visible !== false)
   for (let y = 0; y < MAX_Y; y += 1) {
     for (let x = 0; x <= COLUMNS - base.w; x += 1) {
-      const candidate = { x, y, w: base.w, h: base.h }
-      if (!entries.some((value) => overlaps(candidate, value))) return { ...candidate, visible: true }
+      const candidate = { ...base, x, y, visible: true }
+      if (
+        !entries.some(([existingId, value]) => layoutOverlaps(layout, item.id, candidate, existingId, value))
+      )
+        return { ...candidate, visible: true }
     }
   }
   return { x: 0, y: MAX_Y, w: base.w, h: base.h, visible: true }
@@ -264,6 +446,7 @@ function moveWithKeyboard(layout, id, direction) {
     ...layout,
     [id]: {
       ...item,
+      fit: id === 'tasks' ? null : item.fit,
       x: clamp(item.x + delta[0], 0, COLUMNS - item.w),
       y: clamp(item.y + delta[1], 0, MAX_Y),
     },
@@ -343,6 +526,7 @@ function CustomCard({ item, preview = false }) {
       {custom.image && (
         <img
           className="custom-widget-image"
+          referrerPolicy="no-referrer"
           src={custom.image}
           alt={custom.imageAlt || custom.title || '自定义卡片图片'}
           loading="lazy"
@@ -411,7 +595,9 @@ function customCatalogItem(record, sourceCatalog = []) {
     hint: record.hint || '自定义内容卡片',
     custom: record.custom,
     children: record.children || [],
-    defaultFrame: record.frame || { x: 0, y: 0, w: 2, h: 2, size: '2x2', visible: true },
+    defaultFrame: record.frame
+      ? { ...record.frame, size: record.size, visible: record.visible }
+      : { x: 0, y: 0, w: 2, h: 2, size: '2x2', visible: true },
     content:
       record.kind === 'stack' ? (
         <WidgetStackCard item={record} catalog={sourceCatalog} />
@@ -432,6 +618,7 @@ function serializeLayout(catalog, layout) {
       hint: item.hint || '',
       frame: { x: box.x, y: box.y, w: box.w, h: box.h },
       size: box.size || sizeForFrame(item, box),
+      fit: box.fit || null,
       visible: box.visible !== false,
       locked: Boolean(item.locked),
       custom: item.custom || null,
@@ -440,11 +627,12 @@ function serializeLayout(catalog, layout) {
   })
 }
 
-export function WidgetBoard({ catalog }) {
+export function WidgetBoard({ catalog, actions }) {
   const { data, saveHomeLayout, toast } = useStack()
   const boardRef = useRef(null)
   const revisionRef = useRef(data?.homeLayout?.revision ?? null)
-  const suppressSaveRef = useRef(false)
+  const saveQueue = useRef(Promise.resolve())
+  const remoteRevision = useRef(revisionRef.current)
   const [editing, setEditing] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [customEditor, setCustomEditor] = useState(null)
@@ -463,6 +651,12 @@ export function WidgetBoard({ catalog }) {
   const [interaction, setInteraction] = useState(null)
   const [pushedIds, setPushedIds] = useState([])
 
+  // Loading, resizing the window or switching tabs must not write back a
+  // new revision. Compare actual data, never the catalog's React elements.
+  const snapshot = JSON.stringify(serializeLayout(allCatalog, layout))
+  const lastSaved = useRef(snapshot)
+  const lastQueued = useRef(snapshot)
+
   // Keep one logical grid cell square at every viewport size. The board width
   // changes with the window, so the physical cell is measured instead of
   // being inferred from a preset or an internal scale factor.
@@ -473,14 +667,21 @@ export function WidgetBoard({ catalog }) {
     const updateCellSize = () => {
       const styles = getComputedStyle(board)
       const gap = Number.parseFloat(styles.columnGap) || 0
-      // Use the scroll container's content width. The border box includes the
-      // vertical scrollbar, which otherwise creates a one-pixel horizontal
-      // overflow and steals desktop history-swipe gestures.
-      const width = board.clientWidth
-      // The board now uses eight literal columns. The cell follows the usable
-      // width and remains bounded by the viewport so every tile stays square.
-      const horizontalCell = (width - gap * (COLUMNS - 1)) / COLUMNS
-      const cell = Math.max(72, Math.min(220, horizontalCell))
+      // A phone folds the saved desktop rows into four visible columns.
+      // The editor still uses the real eight-column coordinate space.
+      const narrow = window.matchMedia('(max-width: 860px)').matches
+      const folded = getComputedStyle(board).getPropertyValue('--fold-widget-grid').trim() === '1'
+      const columns = folded && !editing ? 4 : COLUMNS
+      const inset = parseFloat(styles.paddingLeft) + parseFloat(styles.paddingRight)
+      const available = (board.clientWidth - inset - gap * (columns - 1)) / columns
+      // Landscape phones put editing in a side rail so that all three
+      // default rows remain reachable without scrolling past the composer.
+      const compact = styles.getPropertyValue('--fit-home-rows').trim() === '3'
+      const availableHeight =
+        board.clientHeight - parseFloat(styles.paddingTop) - parseFloat(styles.paddingBottom)
+      const cell = compact
+        ? Math.min(available, Math.max(64, (availableHeight - gap * 2) / 3))
+        : Math.max(narrow && editing ? 96 : 24, available)
       const current = Number.parseFloat(styles.getPropertyValue('--widget-cell-size')) || 0
       if (Math.abs(current - cell) > 0.25) board.style.setProperty('--widget-cell-size', `${cell}px`)
     }
@@ -491,11 +692,13 @@ export function WidgetBoard({ catalog }) {
     schedule()
     const observer = new ResizeObserver(schedule)
     observer.observe(board)
+    window.addEventListener('resize', schedule)
     return () => {
+      window.removeEventListener('resize', schedule)
       cancelAnimationFrame(frame)
       observer.disconnect()
     }
-  }, [])
+  }, [editing])
 
   const items = useMemo(
     () => allCatalog.filter((item) => layout[item.id] && layout[item.id].visible !== false),
@@ -504,43 +707,58 @@ export function WidgetBoard({ catalog }) {
 
   useEffect(() => {
     const server = data?.homeLayout
-    if (!server?.widgets?.length || server.revision === revisionRef.current) return
+    // A fresh workspace or restored backup can legitimately have no saved
+    // layout. Drop cards from an older cached revision without saving them.
+    if (!Array.isArray(server?.widgets) || server.revision === revisionRef.current) return
     const customs = server.widgets
       .filter((item) => ['custom', 'stack'].includes(item.kind))
       .map((item) => customCatalogItem(item, catalog))
-    suppressSaveRef.current = true
+    const nextCatalog = [...catalog, ...customs]
+    const next = layoutFromServer(nextCatalog, server)
+    remoteRevision.current = server.revision
     revisionRef.current = server.revision
+    lastSaved.current = JSON.stringify(serializeLayout(nextCatalog, next))
+    lastQueued.current = lastSaved.current
+    setInteraction(null)
+    setPushedIds([])
     setCustomWidgets(customs)
-    setLayout(layoutFromServer([...catalog, ...customs], server))
+    setLayout(next)
   }, [data?.homeLayout?.revision])
 
   useEffect(() => {
-    const timer = window.setTimeout(async () => {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({ gridColumns: COLUMNS, layout }))
-      } catch {
-        // The board remains usable when local storage is unavailable.
-      }
-      if (suppressSaveRef.current) {
-        suppressSaveRef.current = false
-        return
-      }
-      if (!saveHomeLayout) return
+    // A drag can span several renders. Only persist the committed
+    // drop (never a preview that can still be cancelled with Escape).
+    if (interaction || lastQueued.current === snapshot) return
+    lastQueued.current = snapshot
+    const remoteAtEdit = remoteRevision.current
+    // Queue the committed layout immediately so navigating away cannot
+    // discard the last click. In-progress pointer moves are ignored above.
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ gridColumns: COLUMNS, layout }))
+    } catch {
+      // Local storage is an optional fallback.
+    }
+    if (!saveHomeLayout) return
+    saveQueue.current = saveQueue.current.then(async () => {
+      if (lastSaved.current === snapshot) return
+      // Never apply an edit on top of another device's revision.
+      if (remoteRevision.current !== remoteAtEdit) return
       try {
         const result = await saveHomeLayout({
           revision: revisionRef.current,
-          widgets: serializeLayout(allCatalog, layout),
+          widgets: JSON.parse(snapshot),
           columns: COLUMNS,
           rowHeight: 64,
           gap: 14,
         })
         revisionRef.current = result.revision
+        lastSaved.current = snapshot
       } catch (error) {
+        if (lastQueued.current === snapshot) lastQueued.current = lastSaved.current
         toast?.(error.message || '首页组件同步失败，请稍后重试。')
       }
-    }, 450)
-    return () => window.clearTimeout(timer)
-  }, [layout, customWidgets])
+    })
+  }, [snapshot, interaction])
 
   useEffect(() => {
     if (!interaction) return undefined
@@ -571,15 +789,15 @@ export function WidgetBoard({ catalog }) {
                 ...item,
                 x: clamp(interaction.origin.x + dx, 0, COLUMNS - item.w),
                 y: clamp(interaction.origin.y + dy, 0, MAX_Y),
+                // Moving the task card intentionally detaches it from the
+                // weather-aligned frame. Otherwise a stale `fit` relation can
+                // collapse it when it is dragged below the weather tile.
+                fit: interaction.id === 'tasks' ? null : item.fit,
               },
             }
           : {
               ...baseLayout,
-              [interaction.id]: {
-                ...item,
-                w: clamp(interaction.origin.w + dx, MIN_W, COLUMNS - item.x),
-                h: clamp(interaction.origin.h + dy, MIN_H, MAX_H),
-              },
+              [interaction.id]: snappedSize(interaction.id, item, dx, dy),
             }
       const resolved = resolveCollisions(proposed, interaction.id)
       const displaced = Object.keys(resolved).filter((id) => {
@@ -655,7 +873,6 @@ export function WidgetBoard({ catalog }) {
   }
 
   const reset = () => {
-    suppressSaveRef.current = false
     setCustomWidgets([])
     setLayout(Object.fromEntries(Object.entries(DEFAULT_LAYOUT).map(([id, item]) => [id, { ...item }])))
     setPickerOpen(false)
@@ -674,20 +891,16 @@ export function WidgetBoard({ catalog }) {
         for (const childId of item.children || [])
           if (next[childId]) next[childId] = { ...next[childId], visible: true }
       }
-      return compactLayout(next)
+      // Preserve deliberate spaces. A fitted task returns to its preset
+      // height when weather is hidden, which may push a neighboring tile.
+      if (id === 'weather' && current.tasks?.fit === 'weather') {
+        next.tasks = { ...current.tasks, fit: null }
+      }
+      return resolveCollisions(next)
     })
   }
 
-  const autoArrange = () => setLayout((current) => compactLayout(current))
-
-  const applySizePreset = (id, size) => {
-    setLayout((current) => {
-      const item = allCatalog.find((candidate) => candidate.id === id)
-      const frame = current[id]
-      if (!item || !frame || size === 'custom') return current
-      return resolveCollisions({ ...current, [id]: frameForSize(item, frame, size) }, id)
-    })
-  }
+  const autoArrange = () => setLayout((current) => autoArrangeLayout(current))
 
   const changeSize = (id, size) => {
     const item = allCatalog.find((candidate) => candidate.id === id)
@@ -695,6 +908,21 @@ export function WidgetBoard({ catalog }) {
     setLayout((current) => {
       const value = current[id]
       if (!value) return current
+      if (size === 'fit-weather' && id === 'tasks' && current.weather?.visible) {
+        const weather = current.weather
+        const standard = frameForSize(item, value, 'task-standard')
+        const right = weather.x < COLUMNS / 2
+        const x = right ? COLUMNS - standard.w : 0
+        const anchorX = right ? Math.min(weather.x, x - weather.w) : Math.max(weather.x, standard.w)
+        return resolveCollisions(
+          {
+            ...current,
+            weather: { ...weather, x: anchorX },
+            tasks: { ...standard, fit: 'weather', x, y: Math.max(0, weather.y - 1) },
+          },
+          'tasks',
+        )
+      }
       return resolveCollisions({ ...current, [id]: frameForSize(item, value, size) }, id)
     })
   }
@@ -716,6 +944,7 @@ export function WidgetBoard({ catalog }) {
     setLayout((current) => {
       const next = { ...current, [record.id]: nextPlacement(current, record) }
       for (const child of record.children) if (next[child]) next[child] = { ...next[child], visible: false }
+      if (next.tasks?.fit === 'weather') next.tasks = { ...next.tasks, fit: null }
       return compactLayout(next)
     })
     setPickerOpen(false)
@@ -784,15 +1013,58 @@ export function WidgetBoard({ catalog }) {
       actions: (current.actions || []).filter((_, actionIndex) => actionIndex !== index),
     }))
 
+  const loadPicture = async (event) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    if (!pictureTypes.includes(file.type) || !file.size || file.size > widgetImageLimit) {
+      toast?.('请选择不超过 150 KB 的 PNG、JPEG 或 WebP 图片。')
+      return
+    }
+    // Only the active editor may receive the result of this specific read.
+    const request = Symbol()
+    setCustomEditor((current) => current && { ...current, reading: request })
+    try {
+      const image = await new Promise((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(reader.result)
+        reader.onerror = reader.onabort = reject
+        reader.readAsDataURL(file)
+      })
+      const preview = new Image()
+      preview.src = image
+      await preview.decode()
+      setCustomEditor((current) =>
+        current?.reading === request ? { ...current, reading: null, image, fileName: file.name } : current,
+      )
+    } catch {
+      setCustomEditor((current) => (current?.reading === request ? { ...current, reading: null } : current))
+      toast?.('无法读取这张图片，请重新选择。')
+    }
+  }
+
   const saveCustom = () => {
     const draft = customEditor
-    if (!draft?.title.trim()) return
+    if (!draft?.title.trim() || draft.reading) return
+    if (draft.image.trim() && !draft.image.startsWith('data:')) {
+      try {
+        const url = new URL(draft.image.trim())
+        if (url.username || url.password || !['http:', 'https:'].includes(url.protocol)) throw new Error()
+        if (url.origin !== location.origin && url.origin !== 'https://is1-ssl.mzstatic.com') {
+          toast?.('这个站点的图片不能直接显示，请选择本机图片。')
+          return
+        }
+      } catch {
+        toast?.('图片地址格式不正确。')
+        return
+      }
+    }
     const id = draft.id || uid()
     const record = {
       id,
       kind: 'custom',
       type: 'custom-card',
-      label: draft.title.trim(),
+      label: draft.title.trim().slice(0, 40),
       hint: '自定义内容卡片',
       custom: {
         title: draft.title.trim(),
@@ -806,6 +1078,11 @@ export function WidgetBoard({ catalog }) {
           .filter((action) => action.label && action.url),
       },
       defaultFrame: { x: 0, y: 0, w: 2, h: 2, size: '2x2', visible: true },
+    }
+    const revised = [...customWidgets.filter((item) => item.id !== id), record]
+    if (imageBytesInLayout(revised) > widgetImageBudget) {
+      toast?.('首页图片总量过大，请移除部分图片再保存。')
+      return
     }
     setCustomWidgets((current) => {
       const next = current.filter((item) => item.id !== id)
@@ -840,6 +1117,7 @@ export function WidgetBoard({ catalog }) {
           </small>
         </div>
         <div className="widget-board-actions">
+          {!editing && actions}
           {editing && (
             <>
               <button
@@ -867,7 +1145,12 @@ export function WidgetBoard({ catalog }) {
             </>
           )}
           {!editing && (
-            <button className="widget-action" onClick={() => setEditing(true)}>
+            <button
+              className="widget-action"
+              aria-label="编辑组件"
+              title="编辑组件"
+              onClick={() => setEditing(true)}
+            >
               <Pencil size={14} /> 编辑组件
             </button>
           )}
@@ -959,14 +1242,45 @@ export function WidgetBoard({ catalog }) {
                   <ImageIcon size={13} /> 图片 URL
                 </span>
                 <input
-                  value={customEditor.image}
+                  value={customEditor.image.startsWith('data:') ? '' : customEditor.image}
+                  disabled={Boolean(customEditor.reading)}
                   onChange={(event) =>
-                    setCustomEditor((current) => ({ ...current, image: event.target.value }))
+                    setCustomEditor((current) => ({ ...current, image: event.target.value, fileName: '' }))
                   }
                   placeholder="可选 https://…"
                   type="url"
                 />
               </label>
+              <div className="widget-file-row">
+                <label className="widget-action">
+                  <input
+                    type="file"
+                    aria-label="选择本机图片"
+                    accept={pictureTypes.join(',')}
+                    onChange={loadPicture}
+                  />
+                  选择本机图片
+                </label>
+                <small>
+                  {customEditor.reading
+                    ? '正在读取…'
+                    : customEditor.image.startsWith('data:')
+                      ? customEditor.fileName || '已添加图片'
+                      : 'PNG、JPEG、WebP · 150 KB 以内'}
+                </small>
+                {customEditor.image && (
+                  <button
+                    type="button"
+                    aria-label="移除图片"
+                    className="widget-action"
+                    onClick={() =>
+                      setCustomEditor((current) => ({ ...current, image: '', reading: null, fileName: '' }))
+                    }
+                  >
+                    <X size={13} />
+                  </button>
+                )}
+              </div>
               <input
                 value={customEditor.imageAlt}
                 onChange={(event) =>
@@ -1034,7 +1348,11 @@ export function WidgetBoard({ catalog }) {
               <button className="widget-action" onClick={() => setCustomEditor(null)}>
                 取消
               </button>
-              <button className="widget-action primary" onClick={saveCustom}>
+              <button
+                className="widget-action primary"
+                disabled={!customEditor.title.trim() || Boolean(customEditor.reading)}
+                onClick={saveCustom}
+              >
                 保存卡片
               </button>
             </div>
@@ -1082,7 +1400,7 @@ export function WidgetBoard({ catalog }) {
         const box = layout[item.id]
         if (!box) return null
         return (
-        <article
+          <article
             key={item.id}
             className={
               'widget-item' +
@@ -1094,12 +1412,11 @@ export function WidgetBoard({ catalog }) {
             data-fit={box.fit || undefined}
             data-push-tick={interaction?.pushTick || 0}
             style={(() => {
-              const weather = layout.weather
-              const fitSpan =
-                item.id === 'tasks' && box.fit === 'weather' && weather?.visible !== false
-                  ? Math.max(1, weather.y + weather.h - box.y)
-                  : box.h
+              const fitSpan = collisionFrame(layout, item.id, box).h
               return {
+                '--tile-order': box.y * COLUMNS + box.x,
+                '--tile-width': Math.min(4, box.w),
+                '--tile-height': item.id === 'tasks' ? Math.max(3, Math.min(5, fitSpan)) : box.h,
                 gridColumn: `${box.x + 1} / span ${box.w}`,
                 gridRow: `${box.y + 1} / span ${fitSpan}`,
               }
@@ -1121,9 +1438,14 @@ export function WidgetBoard({ catalog }) {
                     <select
                       className="widget-size-select"
                       aria-label={item.label + '尺寸'}
-                      value={sizeForFrame(item, box)}
+                      value={
+                        item.id === 'tasks' && box.fit === 'weather' ? 'fit-weather' : sizeForFrame(item, box)
+                      }
                       onChange={(event) => changeSize(item.id, event.target.value)}
                     >
+                      {item.id === 'tasks' && layout.weather?.visible !== false && (
+                        <option value="fit-weather">与天气对齐</option>
+                      )}
                       {sizeForFrame(item, box) === 'custom' && <option value="custom">自定义</option>}
                       {sizePresets(item).map((preset) => (
                         <option key={preset.id} value={preset.id}>
@@ -1175,17 +1497,13 @@ export function WidgetBoard({ catalog }) {
                     event.preventDefault()
                     setLayout((current) => {
                       const value = current[item.id]
-                      const delta = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0
-                      const vertical = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0
+                      const sizes = sizePresets(item)
+                      const direction = ['ArrowUp', 'ArrowLeft'].includes(event.key) ? -1 : 1
+                      const index = sizes.findIndex((preset) => preset.id === sizeForFrame(item, value))
+                      const preset = sizes[clamp(index + direction, 0, sizes.length - 1)]
+                      if (preset.id === value.size && !value.fit) return current
                       return resolveCollisions(
-                        {
-                          ...current,
-                          [item.id]: {
-                            ...value,
-                            w: clamp(value.w + delta, MIN_W, COLUMNS - value.x),
-                            h: clamp(value.h + vertical, MIN_H, MAX_H),
-                          },
-                        },
+                        { ...current, [item.id]: frameForSize(item, value, preset.id) },
                         item.id,
                       )
                     })

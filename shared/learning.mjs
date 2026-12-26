@@ -70,13 +70,13 @@ export const focusPresets = [
 ]
 
 export const reflectionTemplate = `【今天学了什么】
--
+-\x20
 
 【费曼一句话复述】
--
+-\x20
 
 【遇到的卡点 / 疑问】
--
+-\x20
 
 【下次行动】
 - `

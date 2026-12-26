@@ -99,7 +99,7 @@ export default function AgentModePicker({ thread = null, home = false }) {
           </div>
           <div className="agent-mode-hint">
             {thread ? '切换后保留聊天记录，开启新上下文。' : '选择工作或原生模式将新建一段对话。'}
-            {data.approvalSettings?.enabled.length
+            {data.approvalSettings?.enabled?.length
               ? '已授权的文字对话操作将自动执行，可在对话顶部调整审批设置。'
               : 'Soul Stack 业务提案单独审批。'}
           </div>

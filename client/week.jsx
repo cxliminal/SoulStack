@@ -21,7 +21,7 @@ export function Week({ today, selected, onSelect, scheduled }) {
     const start = first.startOf('week')
     const count = expanded ? Math.ceil((first.weekday - 1 + first.daysInMonth) / 7) * 7 : 7
     return (
-      <div className="week-days">
+      <div className="week-days" style={{ '--week-rows': count / 7 }}>
         {Array.from({ length: count }, (_, i) => {
           const day = start.plus({ days: i })
           const iso = day.toISODate()
@@ -72,7 +72,7 @@ export function Week({ today, selected, onSelect, scheduled }) {
           <div className="row week-heading">
             <a href={selected === today ? '#tasks/calendar' : '#tasks/calendar/' + selected} title="打开日历">
               <CalendarDays size={18} />
-              {date.year} 年 {date.month} 月
+              <span className="calendar-year">{date.year} 年 </span>{date.month} 月
             </a>
             <button
               className="icon expand-month"
@@ -85,7 +85,7 @@ export function Week({ today, selected, onSelect, scheduled }) {
           </div>
           <div className="row week-arrows">
             {today !== selected && (
-              <button type="button" className="link" onClick={() => onSelect(today)}>
+              <button type="button" className="link" aria-label="回到今天" onClick={() => onSelect(today)}>
                 回到今天
               </button>
             )}

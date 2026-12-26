@@ -9,7 +9,7 @@ import { tx, local } from '../server/db.mjs'
 import { mutate } from '../server/store.mjs'
 
 const { pool, close } = await fixture()
-let browser, server, page
+let browser, server, page, app
 const errors = []
 const screenshots = process.env.PLANNING_SCREENSHOTS
 async function capture(label) {
@@ -32,15 +32,17 @@ try {
     remindAt: tomorrow + 'T11:15',
   })
   const b = await task({ title: '校对文稿', planDate: date, estimateMinutes: 60 })
-  server = appFor(pool, {
+  app = appFor(pool, {
     clock: () => day.set({ hour: 8 }),
     permissions: async () => ({ status: 'granted' }),
+    listModels: async () => [],
     planningModel: async (_pool, { tasks, instruction }) => {
       assert.equal(instruction, '下午写作')
       assert.equal(tasks.length, 2)
       return [{ taskId: b.id, date, start: '14:30', reason: '下午集中校对' }]
     },
-  }).listen(0, '127.0.0.1')
+  })
+  server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')
   const base = 'http://127.0.0.1:' + server.address().port
   const state = async () => (await fetch(base + '/api/state')).json()
@@ -64,7 +66,25 @@ try {
   const action = (name) => btn(name, pane).click()
   const fit = async (scope) =>
     assert.ok(await scope.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), '横向溢出')
-  await page.goto(base + '/#calendar')
+  // Force a cold start where the shell renders before the state request.
+  // The real workspace date is deliberately different from the browser's.
+  const ready = Promise.withResolvers()
+  await page.route(
+    '**/api/state',
+    async (route) => {
+      await ready.promise
+      await route.continue()
+    },
+    { times: 1 },
+  )
+  try {
+    await page.goto(base + '/#calendar', { waitUntil: 'domcontentloaded' })
+    await page.getByRole('status').filter({ hasText: '正在读取日历和工作时间' }).waitFor()
+    assert.equal(await btn('空闲时间分析').count(), 0)
+  } finally {
+    ready.resolve()
+  }
+  await page.locator('.cal-panel-head').getByText(date, { exact: false }).first().waitFor()
   await btn('空闲时间分析').click()
   await action('工作时间')
   const work = pane.locator('input[type=checkbox]').last()
@@ -89,6 +109,10 @@ try {
   await pane.getByText('仍然保留重叠时段').click()
   await action('保存时间块')
   await page.locator('.cal-cell.selected .cal-conflict-flag').waitFor()
+  assert.deepEqual(
+    (await state()).timeBlocks.map((block) => block.date),
+    [date, date],
+  )
   await page.locator('.conflict-count').click()
   await pane.getByText(/10:00–10:30 冲突/).waitFor()
   await capture('capacity')
@@ -171,6 +195,10 @@ try {
   throw e
 } finally {
   await browser?.close()
-  if (server) await new Promise((resolve) => server.close(resolve))
+  if (server) {
+    await app.locals.closeAgents()
+    server.closeAllConnections()
+    await server[Symbol.asyncDispose]()
+  }
   await close()
 }

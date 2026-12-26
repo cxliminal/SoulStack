@@ -29,7 +29,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { api, colorFor, go, labels, useStack } from './common'
-import { CATEGORY_COLORS } from './project-categories'
+import { CATEGORY_COLORS } from './category-pill'
 import { buildCategoryTree, indentedLabel, isDescendant, levelBadge } from '../shared/project-categories.mjs'
 import { changeTaskStatus, editableTaskStates } from './task-status'
 import { TASK_VISUAL_STATES, taskStatus } from '../shared/task-status.mjs'

@@ -20,13 +20,22 @@ for (const entry of entries.split('\0').filter(Boolean)) {
     /\.(?:dump|db|backup|sqlite3?|key|pem|pfx|p12|app|dmg|pkg|mov|webm|log|zip|har)(?:\/|$)/i.test(path)
   )
     issues.push('Local or private artifact: ' + path)
-  if (
-    /\.(?:png|m4a|jpg)$/i.test(path) &&
-    !/^(?:docs\/images\/[\w-]+\.png|public\/focus-audio\/[\w-]+\.m4a|public\/(?:scenes\/(?:samples\/)?)?[\w-]+\.jpg)$/.test(
-      path,
-    )
-  )
-    issues.push('Review asset provenance: ' + path)
+  if (/\.(?:png|m4a|jpg|jpeg|webp|bin|mp4)$/i.test(path)) {
+    const approved = [
+      /^docs\/images\/[\w-]+\.(?:png|webp)$/,
+      /^docs\/voice-screens\/(?:projects-(?:cards|list)|speech-(?:answer|import|interpreter|listening|mic-check|recording|result|review|speakers|two-inputs|video))\.png$/,
+      /^ios\/SoulStackMobile\/Assets\.xcassets\/AppIcon\.appiconset\/icon-(?:40|58|60|80|87|120|180|1024)\.png$/,
+      /^public\/icons\/soulstack-(?:180|192|512)\.png$/,
+      /^public\/focus-audio\/[\w-]+\.m4a$/,
+      /^public\/(?:scenes\/(?:samples\/)?)?[\w-]+\.jpg$/,
+      /^public\/scenes\/koi-top\.png$/,
+      /^public\/scenes\/atlas\/[a-z]+\.jpg$/,
+      /^public\/scenes\/atlas\/(?:portrait\/)?zodiac_(?:rat|ox|tiger|rabbit|dragon|snake|horse|goat|monkey|rooster|dog|pig)\.(?:jpg|bin)$/,
+    ]
+    if (!approved.some((pattern) => pattern.test(path))) issues.push('Review asset provenance: ' + path)
+    if (path.endsWith('.bin') && readFileSync(path).length !== 256 * 144 * 2)
+      issues.push('Unexpected relief grid size: ' + path)
+  }
   if (/\.md$/.test(path) && !path.includes('/notes-example/')) {
     const md = readFileSync(path, 'utf8')
     for (const [, ref] of md.matchAll(/\]\(([^)\s]+)\)/g)) {

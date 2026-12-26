@@ -112,7 +112,7 @@ try {
   await docked('bottom')
   await click('暂停', corner)
   await button('继续', corner).waitFor()
-  await click('开始专注')
+  await click('查看当前专注')
   await button('收起专注面板', corner).waitFor()
   assert.equal(await launch.count(), 0)
   await shot('expanded')

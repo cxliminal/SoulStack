@@ -3,6 +3,7 @@ import { once } from 'node:events'
 import { mkdir } from 'node:fs/promises'
 import { chromium } from 'playwright-core'
 import { appFor } from '../server/app.mjs'
+import { useCachedWeather } from './browser-weather.mjs'
 import { fixture } from '../tests/fixture.mjs'
 
 const { pool, close } = await fixture()
@@ -60,6 +61,7 @@ try {
   browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--no-first-run'] })
   const context = await browser.newContext({ viewport: { width: 1380, height: 900 } })
   const page = await context.newPage()
+  await useCachedWeather(page)
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message))
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push('console: ' + m.text())

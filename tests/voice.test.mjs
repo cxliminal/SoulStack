@@ -190,16 +190,18 @@ test('HTTP 语音接口闭环：配置保存、multipart WAV 上传白名单、�
       ],
     }
   }
-  const server = appFor(pool, {
+  const app = appFor(pool, {
     model: mockModel,
     voiceSpeak: async () => ({ audio: Buffer.from('0000ftypM4A '), contentType: 'audio/mp4' }),
     voiceTranscribe: async ({ buffer, language }) => transcribeWav({ buffer, language }),
     voicePermissions: async () => ({ status: 'granted', detail: '测试授权', onDeviceAvailable: true }),
     voiceList: async () => [{ id: 'Tingting', shortName: 'Tingting', locale: 'zh_CN', label: 'Tingting · 中文' }],
-  }).listen(0, '127.0.0.1')
+  })
+  const server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')
   const base = `http://127.0.0.1:${server.address().port}`
   t.after(async () => {
+    await app.locals.closeAgents()
     server.closeAllConnections?.()
     await new Promise((resolve) => server.close(resolve))
     await close()

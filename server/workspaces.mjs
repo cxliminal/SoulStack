@@ -118,6 +118,17 @@ export async function ensureDefaultWorkspaceDirs(pool) {
   await tx(pool, async (db) => {
     const current = await one(db, 'SELECT seeded FROM workspace_settings WHERE singleton')
     if (current?.seeded) return
+    // An explicit mount may have been created before the first state/chat
+    // request (for example while importing a workspace). In that case it is
+    // already the user's chosen starting point. Seeding the configured
+    // machine default as an additional default would make otherwise
+    // unambiguous relative paths appear in multiple roots. Preserve the
+    // explicit mount and only seed when the workspace is still empty.
+    const existing = await one(db, 'SELECT 1 FROM workspace_dirs LIMIT 1')
+    if (existing) {
+      await db.query('UPDATE workspace_settings SET seeded = true WHERE singleton')
+      return
+    }
     const configuredDefault =
       process.env.SOULSTACK_DEFAULT_WORKSPACE_DIR !== undefined
         ? process.env.SOULSTACK_DEFAULT_WORKSPACE_DIR

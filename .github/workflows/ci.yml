@@ -52,6 +52,17 @@ jobs:
           echo "SOUL_HOME=$(mktemp -d /tmp/soulstack.XXXXXX)" >> "$GITHUB_ENV"
       - run: npm run setup
       - run: npm run test:integration
+      - name: Build the iPhone app and test first launch on a simulator
+        run: |
+          npm run check:ios-scaffold
+          brew list --versions xcodegen || brew install xcodegen
+          npm run ios:build -- -quiet CODE_SIGNING_ALLOWED=NO
+          cd ios/SoulStackMobile
+          project=(-project SoulStackMobile.xcodeproj -scheme SoulStackMobile)
+          device=$(xcodebuild "${project[@]}" -showdestinations | sed -nE 's/.*platform:iOS Simulator,.*id:([0-9A-Fa-f-]{36}),.*name:iPhone .*/\1/p' | sed -n '1p')
+          test -n "$device" || { echo 'No available iPhone simulator'; exit 1; }
+          xcodebuild "${project[@]}" -destination "platform=iOS Simulator,id=$device" \
+            -parallel-testing-enabled NO test
       - if: always() && env.SOUL_HOME != ''
         run: |
           if [[ -e "$SOUL_HOME/pg/postmaster.pid" ]]; then bash scripts/db.sh stop; fi

@@ -3,8 +3,7 @@ import { captureState, useRecordingActivity } from './recording-activity.mjs'
 import { MeetingReminder, QuickRecording } from './meeting-reminders'
 import { MediaHost } from './media-dock'
 import { FullscreenButton } from './fullscreen'
-import { ProjectCategoryManager } from './project-categories'
-import { ProjectPinMark } from './project-directory'
+import { ProjectPinMark } from './project-marks'
 import { DEFAULT_PROJECT_SORT, orderProjects, sortChange, moveProject } from '../shared/project-order.mjs'
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -40,35 +39,24 @@ import {
   Star,
   Download,
   Clapperboard,
+  Music2,
 } from 'lucide-react'
 import { createNavigation } from './navigation.mjs'
 import { workspacePages as launchPages, defaultDockItems, dockLimit } from '../shared/dock.mjs'
 import { dockTargets, dockButton } from './dock-targets'
-import { PageShell, AppContext, api, go, labels, Dot, Modal, Busy, useStack, SmallAdd } from './common'
-import { Today, Tasks, Projects, Project, HistoryPage, Trash } from './lists'
-import { ChatPage, Receipt } from './chat'
+import { PageShell, AppContext, api, formatDate, go, labels, Dot, Busy, useStack, SmallAdd } from './common'
 import { useThreadActivity } from './thread-activity.mjs'
 import { chatTarget, mergeChatResponse } from './chat-state.mjs'
 import { submitApprovals } from '../shared/approval-requests.mjs'
 import { deriveTitle } from '../shared/thread-title.mjs'
-import { Editor } from './editor'
-import { People, PeopleEditor } from './people'
 import { focusLocksWorkspace } from '../shared/focus-clock.mjs'
-import { FocusBar, FocusLauncherModal, FocusSettleModal } from './focus'
-import { AutomationsPage, AutomationEditor } from './automations'
-import { ModulesPage, ModuleNotInstalledPage, ModuleIcon } from './modules-page'
-import { CustomExtensionPage } from './custom-extension'
 import { getModule, moduleByRoute } from '../shared/modules.mjs'
 import { recordWriter } from './record-requests.mjs'
 import { scopeTaskEdit } from '../shared/recurrence.mjs'
 import { isCardDue } from '../shared/spaced-repetition.mjs'
-import { ContextMenuHost } from './context-menu'
-import { ModelDialog } from './models'
-import { RelationTypeManager } from './relation-types'
-import { WorkspaceDialog } from './workspaces'
-import { PurgePage } from './purge-page'
 import { useAttachmentDraft, uploadFiles } from './attachments'
 import { Appearance, AppearanceButton } from './appearance'
+import { ModuleIcon } from './module-icon'
 import {
   cancelTap,
   checkReminderSounds,
@@ -96,11 +84,15 @@ import './glass.css'
 import './liquid.css'
 import './today-redesign.css'
 import './agent-modes.css'
+import './ux-polish.css'
 import { AnimatePresence, motion, MotionConfig } from 'motion/react'
 import { spring } from './liquid'
 import { Dock } from './dock'
 import { SearchWindow } from './search-window'
-import { cacheWorkspaceSnapshot, loadWorkspaceSnapshot, registerMobileApp } from './mobile-app.mjs'
+import { cacheWorkspaceSnapshot, clearPairedSnapshot, loadWorkspaceSnapshot, registerMobileApp } from './mobile-app.mjs'
+// Keep the final quality layer after feature styles so cross-surface fallbacks
+// remain consistent for lazily loaded routes.
+import './quality.css'
 
 // Keep the default dock destinations ready on first paint. Secondary
 // pages resolve under the route's PageBoundary.
@@ -131,20 +123,54 @@ const MediaDownloadsPage = lazyRoute(() => import('./media-downloads'), 'MediaDo
 const VideoEncoderPage = lazyRoute(() => import('./video-encoder'), 'VideoEncoderPage')
 const GithubStarsPage = lazyRoute(() => import('./github-stars'), 'GithubStarsPage')
 const McpPage = lazyRoute(() => import('./mcp'), 'McpPage')
+const MusicPlayerPage = lazyRoute(() => import('./music-player'), 'MusicPlayerPage')
+
+// Keep the first workspace shell small. The large workspaces and editors are
+// only requested when their route or editor is actually opened.
+const Today = lazyRoute(() => import('./lists'), 'Today')
+const Tasks = lazyRoute(() => import('./lists'), 'Tasks')
+const Projects = lazyRoute(() => import('./lists'), 'Projects')
+const Project = lazyRoute(() => import('./lists'), 'Project')
+const HistoryPage = lazyRoute(() => import('./lists'), 'HistoryPage')
+const Trash = lazyRoute(() => import('./lists'), 'Trash')
+const ChatPage = lazyRoute(() => import('./chat'), 'ChatPage')
+const Receipt = lazyRoute(() => import('./chat'), 'Receipt')
+const Editor = lazyRoute(() => import('./editor'), 'Editor')
+const People = lazyRoute(() => import('./people'), 'People')
+const PeopleEditor = lazyRoute(() => import('./people'), 'PeopleEditor')
+const ContextMenuHost = lazyRoute(() => import('./context-menu'), 'ContextMenuHost')
+const FocusBar = lazyRoute(() => import('./focus'), 'FocusBar')
+const FocusLauncherModal = lazyRoute(() => import('./focus'), 'FocusLauncherModal')
+const FocusSettleModal = lazyRoute(() => import('./focus'), 'FocusSettleModal')
+const AutomationsPage = lazyRoute(() => import('./automations'), 'AutomationsPage')
+const AutomationEditor = lazyRoute(() => import('./automations'), 'AutomationEditor')
+const ModulesPage = lazyRoute(() => import('./modules-page'), 'ModulesPage')
+const ModuleNotInstalledPage = lazyRoute(() => import('./modules-page'), 'ModuleNotInstalledPage')
+const CustomExtensionPage = lazyRoute(() => import('./custom-extension'), 'CustomExtensionPage')
+const ProjectCategoryManager = lazyRoute(() => import('./project-categories'), 'ProjectCategoryManager')
+const ModelDialog = lazyRoute(() => import('./models'), 'ModelDialog')
+const RelationTypeManager = lazyRoute(() => import('./relation-types'), 'RelationTypeManager')
+const WorkspaceDialog = lazyRoute(() => import('./workspaces'), 'WorkspaceDialog')
+const PurgePage = lazyRoute(() => import('./purge-page'), 'PurgePage')
 
 class PageBoundary extends React.Component {
   state = { failed: false }
   static getDerivedStateFromError() {
     return { failed: true }
   }
+  componentDidUpdate(previousProps) {
+    if (this.state.failed && previousProps.resetKey !== this.props.resetKey) {
+      this.setState({ failed: false })
+    }
+  }
   render() {
     if (this.state.failed)
       return (
-        <div role="alert" className="loading">
-          <AlertCircle size={18} />
-          页面没能打开
+        <div role="alert" className="loading page-error">
+          <AlertCircle size={18} aria-hidden="true" />
+          <span>页面暂时没能打开</span>
           <button className="outline" onClick={() => window.location.reload()}>
-            重新加载
+            刷新页面
           </button>
         </div>
       )
@@ -265,6 +291,7 @@ const nav = {
   'github-stars': ['GitHub Stars', Star, GithubStarsPage],
   'media-downloads': ['媒体下载', Download, MediaDownloadsPage],
   'video-encoder': ['视频编码', Clapperboard, VideoEncoderPage],
+  music: ['音乐舞台', Music2, MusicPlayerPage],
   people: ['人脉', UsersRound, People],
   notes: ['笔记', NotebookPen, NotesPage],
   memory: ['记忆', Brain, MemoryPage],
@@ -474,6 +501,7 @@ function Workbar({ navigation, page, arg, compact, saveNavigation, drawer, setDr
           {recording && (
             <a
               className="recording-status"
+              aria-live="polite"
               data-paused={recordingState !== 'recording'}
               href={'#meetings/' + recording.id}
               title={'返回会议 · ' + recording.title}
@@ -608,6 +636,14 @@ function Workbar({ navigation, page, arg, compact, saveNavigation, drawer, setDr
             )}
           </div>
           <nav className="library-settings">
+            {window.webkit?.messageHandlers?.soulstackSettings && (
+              <button type="button" onClick={() => {
+                close()
+                window.webkit.messageHandlers.soulstackSettings.postMessage('open')
+              }}>
+                <SlidersHorizontal size={17} /> 连接设置
+              </button>
+            )}
             {['history', 'trash'].map((key) => {
               const [name, Icon] = nav[key]
               return (
@@ -688,7 +724,36 @@ function Dialogs({ dialog: d, close }) {
 
 function App() {
   useEffect(installSounds, [])
-  useEffect(registerMobileApp, [])
+  const emptyWorkspace = React.useMemo(
+    () => ({
+      // Keep the shell renderable during the first state request. This also
+      // gives a useful empty/offline view when a fresh browser has no cached
+      // snapshot yet instead of crashing on a missing collection.
+      records: [],
+      threads: [],
+      conversations: [],
+      proposals: [],
+      receipts: [],
+      modules: [],
+      customExtensions: [],
+      homeLayout: { widgets: [], columns: 8, rowHeight: 64, gap: 14, revision: null },
+      meetings: [],
+      memoryConflicts: [],
+      personFields: [],
+      relationTypes: [],
+      projectCategories: [],
+      today: formatDate(new Date()),
+      defaults: {},
+      navigation: { items: defaultDockItems(), revision: null, compact: null },
+      observations: { pending: [] },
+      notifications: { channels: [] },
+      automations: { unreadCount: 0, rules: [] },
+      focus: {},
+      learningReview: { config: null },
+      approvalSettings: {},
+    }),
+    [],
+  )
   const [legacyCompact] = useState(() => {
     try {
       return localStorage.getItem('soulstack_compact') === '1'
@@ -705,11 +770,19 @@ function App() {
   const background = entry.route === 'search' ? navigation.parent(entry) : null
   const view = background || entry
   const route = view.route === 'search' ? 'today' : view.route
-  const [data, setData] = useState(() => loadWorkspaceSnapshot()),
+  const [data, setData] = useState(() => loadWorkspaceSnapshot() || emptyWorkspace),
+    [pairingExpired, setPairingExpired] = useState(false),
     [offline, setOffline] = useState(() => typeof navigator !== 'undefined' && !navigator.onLine),
     [permission, setPermission] = useState(null)
   const locked = focusLocksWorkspace(data?.focus?.active)
   const [expandedFocus, setExpandedFocus] = useState(null)
+  // Stay mounted after the first session so ending it can still open the
+  // reflection dialog. Fresh workspaces do not need the timer module yet.
+  const activeFocus = Boolean(data?.focus?.active)
+  const [focusLoaded, setFocusLoaded] = useState(activeFocus)
+  useEffect(() => {
+    if (activeFocus) setFocusLoaded(true)
+  }, [activeFocus])
   const compact = data?.navigation?.compact ?? legacyCompact
   const recordingActivity = useRecordingActivity()
   const recordingActivityRef = useRef(recordingActivity)
@@ -791,7 +864,13 @@ function App() {
     timer = useRef(),
     fetchId = useRef(0),
     stateRequest = useRef({ tag: null, active: 0 })
+  const suppressedConnectionToast = /^the client is online(?:,\s*encryption is enabled)?[.!]?$/i
   const toast = (text, action = null) => {
+    // A third-party connection callback occasionally forwards its English
+    // handshake status into the shared toast channel. It is not actionable
+    // feedback for the workspace and should never cover the home surface.
+    if (typeof text === 'string' && suppressedConnectionToast.test(text.trim())) return
+    // Do not dismiss a meaningful message or its Undo action on a handshake.
     clearTimeout(timer.current)
     setMessage(text)
     setToastAction(action)
@@ -907,12 +986,23 @@ function App() {
         if (serial === fetchId.current) setOffline(false)
         return null
       }
+      if (response.status === 403 && window.__soulStackMobileFetch) {
+        if (serial === fetchId.current) {
+          clearPairedSnapshot()
+          request.tag = null
+          setData(emptyWorkspace)
+          setOffline(false)
+          setPairingExpired(true)
+        }
+        return null
+      }
       if (!response.ok) throw new Error('状态读取失败')
       const result = await response.json()
       if (serial === fetchId.current) {
         request.tag = response.headers.get('ETag')
         setData(result)
         cacheWorkspaceSnapshot(result)
+        setPairingExpired(false)
         setOffline(false)
       }
       return result
@@ -973,18 +1063,27 @@ function App() {
     const focus = () => {
       if (!document.hidden) refresh(true)
     }
+    const online = () => {
+      setOffline(false)
+      refresh()
+    }
+    const offline = () => setOffline(true)
     const interval = setInterval(() => {
       if (!document.hidden) refresh(true)
     }, 5000)
     window.addEventListener('hashchange', change)
     window.addEventListener('keydown', key)
     window.addEventListener('focus', focus)
+    window.addEventListener('online', online)
+    window.addEventListener('offline', offline)
     document.addEventListener('visibilitychange', focus)
     return () => {
       clearInterval(interval)
       window.removeEventListener('keydown', key)
       window.removeEventListener('hashchange', change)
       window.removeEventListener('focus', focus)
+      window.removeEventListener('online', online)
+      window.removeEventListener('offline', offline)
       document.removeEventListener('visibilitychange', focus)
     }
   }, [])
@@ -1079,23 +1178,29 @@ function App() {
       entry.memory.searchWindow = search
     }
   }, [entry, search, locked])
-  // A direct task link opens once. Periodic state refreshes must not reopen a dismissed editor.
-  const ready = !!data
+  // An empty shell or a compact offline snapshot cannot prove a record was deleted.
+  const awaitingWorkspace = !data || data === emptyWorkspace || data.__mobileSnapshotAt != null
+  // Learning has its own detail shell and keeps its back button available while loading.
+  const recordLink =
+    /^[0-9a-f-]{36}$/i.test(arg) && ['tasks', 'task', 'project', 'people'].includes(page)
+  const awaitingRecord = awaitingWorkspace && recordLink && !data?.records?.some((r) => r.id === arg)
+  // Resolve legacy task links once, replacing the old URL so Back cannot reopen it.
   useEffect(() => {
-    if (ready && page === 'tasks' && /^[0-9a-f-]{36}$/i.test(arg)) {
-      if (data.records.some((r) => r.kind === 'task' && r.id === arg)) open(arg)
+    if (!awaitingRecord && page === 'tasks' && recordLink) {
+      if (data.records.some((r) => r.kind === 'task' && r.id === arg))
+        open(arg, (next) => setEntry(navigation.replaceRoute(view, next)))
       else toast('这条待办已不存在。')
     }
-  }, [ready, route])
+  }, [awaitingRecord, route])
   useEffect(() => {
     document.title = title + ' · Soul Stack'
   }, [title])
   if (!data)
     return (
-      <div className="loading">
+      <div className="loading" role="status" aria-live="polite" aria-busy="true">
         {offline ? (
           <>
-            <WifiOff />
+            <WifiOff aria-hidden="true" />
             无法连接本机服务
             <button className="outline" onClick={refresh}>
               重试
@@ -1615,6 +1720,7 @@ function App() {
     <AppContext.Provider
       value={{
         data,
+        workspaceLoading: awaitingWorkspace && !offline && !pairingExpired,
         saveHomeLayout,
         live,
         projects,
@@ -1660,6 +1766,9 @@ function App() {
       }}
     >
       <div className={'shell ' + (drawer ? 'show' : '') + (compact ? ' compact' : '')}>
+        <a className="skip-link" href="#main-content">
+          跳到主要内容
+        </a>
         <Appearance locked={locked} />
         <Workbar
           navigation={navigation}
@@ -1685,17 +1794,41 @@ function App() {
           return (
             <>
               <main
+                id="main-content"
+                tabIndex={-1}
+                aria-label={title}
                 inert={locked || drawer}
                 key={page}
                 className={routeBlocked ? 'page-modules' : 'page-' + page}
               >
-                {offline && (
-                  <div className="warning">
-                    <AlertCircle size={15} /> 本机连接已中断，显示上次读取的内容。正在重试…
+                {pairingExpired ? (
+                  <div className="warning network-warning" role="status" aria-live="polite">
+                    <AlertCircle size={15} aria-hidden="true" />
+                    <span>移动设备配对已失效，请重新打开工作区配对地址。</span>
+                    {window.webkit?.messageHandlers?.soulstackSettings && (
+                      <button type="button" className="quiet"
+                        onClick={() => window.webkit.messageHandlers.soulstackSettings.postMessage('open')}>
+                        连接设置
+                      </button>
+                    )}
+                  </div>
+                ) : offline && (
+                  <div className="warning network-warning" role="status" aria-live="polite">
+                    <AlertCircle size={15} aria-hidden="true" />
+                    <span>本机连接已中断，显示上次读取的内容。正在重试…</span>
+                    <button type="button" className="quiet" onClick={() => refresh()}>
+                      立即重试
+                    </button>
                   </div>
                 )}
-                <PageBoundary>
-                  {STANDALONE_PAGES.has(page) ? (
+                <PageBoundary resetKey={route}>
+                  {awaitingRecord || (awaitingWorkspace && routeBlocked) ? (
+                    !offline && !pairingExpired && (
+                      <div className="loading" role="status" aria-busy="true">
+                        正在加载工作区…
+                      </div>
+                    )
+                  ) : STANDALONE_PAGES.has(page) ? (
                     <StandaloneRouteHost
                       key={route}
                       page={page}
@@ -1767,11 +1900,22 @@ function App() {
             </SearchWindow>
           </PageBoundary>
         )}
-        <PageBoundary key={dialog?.kind || dialog?.special || 'closed'}>
+        <PageBoundary
+          key={dialog?.id || dialog?.kind || dialog?.special || 'closed'}
+          resetKey={dialog?.id || dialog?.kind || dialog?.special || 'closed'}
+        >
           <Dialogs dialog={dialog} close={() => setDialog(null)} />
         </PageBoundary>
-        <ContextMenuHost menu={contextMenu} onClose={() => setContextMenu(null)} />
-        <FocusBar route={route} expandedId={expandedFocus} setExpandedId={setExpandedFocus} />
+        {contextMenu && (
+          <PageBoundary>
+            <ContextMenuHost menu={contextMenu} onClose={() => setContextMenu(null)} />
+          </PageBoundary>
+        )}
+        {(activeFocus || focusLoaded) && (
+          <React.Suspense fallback={null}>
+            <FocusBar route={route} expandedId={expandedFocus} setExpandedId={setExpandedFocus} />
+          </React.Suspense>
+        )}
         {quickRecording && !locked && <QuickRecording onClose={() => setQuickRecording(false)} />}
         <MeetingReminder
           blocked={
@@ -1793,6 +1937,8 @@ function App() {
     </AppContext.Provider>
   )
 }
+// Pair before reading the first snapshot or mounting any data-fetching widgets.
+registerMobileApp()
 createRoot(document.getElementById('root')).render(
   <MotionConfig reducedMotion="user">
     <App />

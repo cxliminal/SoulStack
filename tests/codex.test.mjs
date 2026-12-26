@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { crc32, deflateSync } from 'node:zlib'
-import { generate, suggestTags, listModels } from '../server/codex.mjs'
+import { generate, runAutomation, suggestTags, listModels } from '../server/codex.mjs'
 
 const input = {
   text: '今晚八点提醒我去吃麦当劳',
@@ -104,6 +104,37 @@ test('Codex receives minimal context over stdin with no inherited secrets or exe
   assert.equal(call.schema.additionalProperties, false)
   assert.equal(call.schema.properties.actions.items.additionalProperties, false)
   await assert.rejects(readFile(join(call.cwd, 'output.schema.json')), { code: 'ENOENT' })
+})
+
+test('readonly automation schema declares an object-shaped empty actions array', async (t) => {
+  const inspect = await fake(t, {
+    reply: {
+      inboxTitle: '日报',
+      inboxSummary: '无变化',
+      hasFindings: false,
+      sections: [],
+      actions: [],
+    },
+  })
+  const result = await runAutomation(
+    {
+      automationName: '日报',
+      prompt: '汇总真实记录',
+      actionMode: 'readonly',
+      now: '2026-12-25 19:00',
+      timeZone: 'Asia/Shanghai',
+      window: { key: 'today', fromDate: '2026-12-25', toDate: '2026-12-25' },
+      metrics: {},
+      records: [],
+      memories: [],
+    },
+    { model: 'gpt-example', effort: 'low' },
+  )
+  assert.equal(result.actions.length, 0)
+  const call = await inspect()
+  assert.deepEqual(call.schema.properties.actions.items.properties, {})
+  assert.equal(call.schema.properties.actions.items.additionalProperties, false)
+  assert.equal(call.schema.properties.actions.maxItems, 0)
 })
 
 // Two 128 × 128 RGB fixtures generated in memory, without external files.

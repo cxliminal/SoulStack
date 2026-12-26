@@ -171,11 +171,21 @@ try {
     .locator('.home-compose')
     .evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
   await checkFit()
-  const toolRows = await page
-    .locator('.home-compose :is(.model-trigger, .agent-mode-button, .send, .composer-voice-btn)')
-    .evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().top))
-  assert.ok(Math.max(...toolRows) - Math.min(...toolRows) < 8, '首页按钮没有排在同一行')
+  const checkHomeRow = async (expanded) => {
+    // The compact bar deliberately reveals the model picker on focus.
+    const selectors = ['.agent-mode-button', '.send', '.composer-voice-btn']
+    if (expanded) selectors.push('.model-trigger')
+    const controls = page.locator('.home-compose :is(' + selectors.join(', ') + '):visible')
+    const tops = await controls.evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().top))
+    assert.equal(tops.length, selectors.length, '首页缺少可见的操作按钮')
+    assert.ok(Math.max(...tops) - Math.min(...tops) < 8, '首页按钮没有排在同一行')
+  }
+  await checkHomeRow(false)
   await shot('today-mobile')
+  await page.getByLabel('对话输入').focus()
+  await page.locator('.home-compose .model-trigger').waitFor()
+  await checkHomeRow(true)
+  await shot('today-mobile-expanded')
   assert.deepEqual(errors, [])
   console.log('三种助手模式、草稿迁移、跨刷新审批、业务提案隔离、原生图形对话及移动布局通过')
 } catch (error) {

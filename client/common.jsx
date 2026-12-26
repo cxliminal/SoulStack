@@ -185,8 +185,33 @@ export async function api(path, body, { signal } = {}) {
         }
       : { signal },
   )
-  const result = await response.json()
-  if (!response.ok) throw Object.assign(new Error(result.error), { status: response.status })
+  // A few endpoints may return an empty body or a proxy-generated HTML error
+  // page. Parsing through `response.json()` directly turns those failures into
+  // an unhelpful SyntaxError and hides the actual HTTP status from the UI.
+  // Keep the transport helper predictable by accepting either JSON or text.
+  const contentType = response.headers.get('content-type') || ''
+  let result = null
+  if (response.status !== 204) {
+    const text = await response.text()
+    if (text) {
+      if (contentType.includes('json')) {
+        try {
+          result = JSON.parse(text)
+        } catch {
+          if (response.ok) throw new Error('服务响应不完整，请稍后重试。')
+          result = { error: text }
+        }
+      } else {
+        result = { error: text }
+      }
+    }
+  }
+  if (!response.ok) {
+    const message =
+      (result && typeof result === 'object' && (result.error || result.message)) ||
+      `请求失败（${response.status}）`
+    throw Object.assign(new Error(String(message)), { status: response.status, details: result })
+  }
   return result
 }
 let surfaceDepth = 0
@@ -372,7 +397,11 @@ export function Empty({ children, icon: Icon, title, action }) {
   )
 }
 export const colorFor = (id) =>
-  ['#8774e6', '#e49b5e', '#51a892', '#e07182', '#6499ce'][parseInt(id[0], 16) % 5]
+  ['#8774e6', '#e49b5e', '#51a892', '#e07182', '#6499ce'][
+    Number.isFinite(Number.parseInt(String(id || '')[0], 16))
+      ? Number.parseInt(String(id || '')[0], 16) % 5
+      : 0
+  ]
 export function Dot({ id }) {
   return <span className="dot" style={{ background: colorFor(id) }} />
 }

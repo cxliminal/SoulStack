@@ -379,6 +379,15 @@ html .appearance-panel .scene-options {
   gap: 14px 10px;
   margin: 19px 0;
 }
+html .appearance-panel .scene-set-label {
+  grid-column: 1 / -1;
+  margin-top: 6px;
+  padding: 4px 2px 0;
+  color: var(--deep);
+  font-size: 12px;
+  font-weight: 640;
+  letter-spacing: 0.04em;
+}
 html .appearance-panel .scene-options button {
   padding: 0;
   gap: 7px;

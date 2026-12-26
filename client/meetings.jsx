@@ -613,6 +613,14 @@ function MeetingPurgeModal({ meeting, onClose, onPurged }) {
   )
 }
 
+function isProcessingAudio({ transcription }) {
+  return (
+    transcription?.syncingNote ||
+    transcription?.summarizing ||
+    ['queued', 'running'].includes(transcription?.status)
+  )
+}
+
 function MeetingStudio({ id, focusSegmentId, mini, retainRecording, dismissMini, minimize }) {
   const { live, refresh, toast } = useStack()
   const [detail, setDetail] = useState(null)
@@ -671,7 +679,7 @@ function MeetingStudio({ id, focusSegmentId, mini, retainRecording, dismissMini,
   // AI summary & proposal enqueueing
   const [summarizing, setSummarizing] = useState(false)
   const [enqueueing, setEnqueueing] = useState(null) // itemId or 'batch'
-  const [summaryConversation, setSummaryConversation] = useState(null)
+  const [syncingNote, setSyncingNote] = useState(false)
   const [actionSyncIds, setActionSyncIds] = useState(null)
 
   // Live capture state (MediaRecorder + Web Speech API)
@@ -736,9 +744,7 @@ function MeetingStudio({ id, focusSegmentId, mini, retainRecording, dismissMini,
     }
   }
 
-  const hasPendingAudio = detail?.audios?.some(
-    (a) => a.transcription?.summarizing || ['queued', 'running'].includes(a.transcription?.status),
-  )
+  const hasPendingAudio = detail?.audios?.some(isProcessingAudio)
   useEffect(() => {
     if (!hasPendingAudio) return
     let cancelled = false,
@@ -746,12 +752,7 @@ function MeetingStudio({ id, focusSegmentId, mini, retainRecording, dismissMini,
     const check = async () => {
       const next = await loadDetail(true)
       if (cancelled) return
-      if (
-        next &&
-        !next.audios.some(
-          (a) => a.transcription?.summarizing || ['queued', 'running'].includes(a.transcription?.status),
-        )
-      ) {
+      if (next && !next.audios.some(isProcessingAudio)) {
         await refresh()
         if (next.audios.some((a) => a.transcription?.status === 'done')) setCaptions([])
         return
@@ -1548,14 +1549,30 @@ function MeetingStudio({ id, focusSegmentId, mini, retainRecording, dismissMini,
     setSummarizing(true)
     try {
       const generated = await api('meetings/' + detail.meeting.id + '/summarize', {})
-      setSummaryConversation(generated)
       await loadDetail(true)
       await refresh()
-      toast('已生成结构化会议总结，并创建会议对话')
+      toast(generated.meeting?.summary?.noteSyncError
+        ? '纪要和对话已保存，笔记同步失败，可单独重试'
+        : '已生成会议总结，可在会议对话中继续提问')
     } catch (err) {
       toast(err.message || '生成会议总结失败。')
     } finally {
       setSummarizing(false)
+    }
+  }
+
+  async function retryNoteSync() {
+    if (!detail || syncingNote) return
+    setSyncingNote(true)
+    try {
+      await api('meetings/' + detail.meeting.id + '/sync-note', {})
+      await loadDetail(true)
+      await refresh()
+      toast('会议笔记已同步')
+    } catch (error) {
+      toast(error.message || '笔记同步未完成。')
+    } finally {
+      setSyncingNote(false)
     }
   }
 
@@ -1671,7 +1688,7 @@ function MeetingStudio({ id, focusSegmentId, mini, retainRecording, dismissMini,
   const stage = captureState(meeting, activeRecorder)
   const elsewhere = activeRecorder?.id === id && activeRecorder.elsewhere
   const summary = meeting.summary
-  const summaryThreadId = summary?.threadId || summaryConversation?.threadId
+  const summaryThreadId = summary?.threadId === meeting.threadId ? meeting.threadId : null
   const proposalById = new Map(proposals.map((p) => [p.id, p]))
   const unqueuedActionIds = (summary?.actionItems || [])
     .filter((i) => !i.proposalId && !i.linkedRecord)
@@ -2645,6 +2662,14 @@ function MeetingStudio({ id, focusSegmentId, mini, retainRecording, dismissMini,
                     ) : (
                       <>
                         <p className="summary-overview">{summary.overview}</p>
+                        {summary.noteSyncError && !meeting.deletedAt && meeting.speechOptions?.autoNoteSync !== false && (
+                          <div className="notice">
+                            纪要已保存，笔记同步未完成。{summary.noteSyncError}{' '}
+                            <button type="button" className="link" disabled={syncingNote} onClick={retryNoteSync}>
+                              {syncingNote ? '同步中…' : '重试笔记同步'}
+                            </button>
+                          </div>
+                        )}
                         {!meeting.deletedAt && (
                           <NoteClip
                             folder={meeting.speechOptions?.noteFolder || '会议'}
@@ -2684,9 +2709,9 @@ function MeetingStudio({ id, focusSegmentId, mini, retainRecording, dismissMini,
                         )}
                         <div className="meta">
                           生成于 {formatDate(summary.generatedAt, true)} · 每条结论均支持一键定位原发言
-                          {summary.noteId && (
-                            <button type="button" className="link meeting-note-link" onClick={() => go('notes/' + summary.noteId)}>
-                              打开同步笔记{summary.notePath ? ` · ${summary.notePath}` : ''}
+                          {linkedNote && (
+                            <button type="button" className="link meeting-note-link" onClick={() => go('notes/' + linkedNote.id)}>
+                              打开同步笔记 · {linkedNote.path}
                             </button>
                           )}
                         </div>

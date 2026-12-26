@@ -1,6 +1,7 @@
 import { chromium } from 'playwright-core'
 import { fixture } from '../tests/fixture.mjs'
 import { appFor } from '../server/app.mjs'
+import { useCachedWeather } from './browser-weather.mjs'
 import { once } from 'node:events'
 import { mkdir } from 'node:fs/promises'
 import assert from 'node:assert/strict'
@@ -57,6 +58,7 @@ try {
   page.on('console', (m) => {
     if (m.type() === 'error') issues.push(m.text())
   })
+  await useCachedWeather(page)
   page.setDefaultTimeout(5000)
   const url = 'http://127.0.0.1:' + server.address().port
   const state = () => fetch(url + '/api/state').then((r) => r.json())

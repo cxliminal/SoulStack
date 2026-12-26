@@ -1,5 +1,5 @@
 // Uses a disposable PostgreSQL database, a temporary loopback server and a clean Chrome profile.
-// Only the model, model list and notification permissions are stubbed.
+// The model, model list and notification permissions are stubbed. Weather is cached locally.
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path'
 import { chromium } from 'playwright-core'
 import { fixture } from '../tests/fixture.mjs'
 import { appFor } from '../server/app.mjs'
+import { useCachedWeather } from './browser-weather.mjs'
 
 const title = '核对月湾展览片头'
 const request = '请新增一条待办，核对月湾展览片头，参考附件中的视频和说明。'
@@ -89,6 +90,7 @@ try {
     locale: 'zh-CN',
     acceptDownloads: true,
   })
+  await useCachedWeather(page)
   page.setDefaultTimeout(6500)
   page.on('pageerror', (err) => issues.push(err.message))
   page.on('console', (message) => {

@@ -6,11 +6,15 @@ uniform vec2 canvas;
 uniform float t;
 uniform sampler2D paint;
 uniform sampler2D seeds;
+uniform sampler2D fishTex;
 uniform vec4 crop;
 uniform float filmMix;
 // Small, per-scene controls keep the shared finishing pass consistent while
 // allowing a cool night scene and a warm paper scene to retain their identity.
 uniform vec4 cinema;
+uniform vec4 sceneParams;
+uniform vec4 sceneA;
+uniform vec4 sceneB;
 
 #define PI 3.14159265
 #define TAU 6.28318531

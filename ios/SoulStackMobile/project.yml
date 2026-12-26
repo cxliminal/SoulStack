@@ -5,22 +5,39 @@ options:
     iOS: "16.0"
 settings:
   base:
-    SWIFT_VERSION: 5.9
-    PRODUCT_BUNDLE_IDENTIFIER: local.soulstack.mobile
-    INFOPLIST_FILE: SoulStackMobile/Info.plist
-    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-    GENERATE_INFOPLIST_FILE: NO
+    SWIFT_VERSION: "5.0"
 targets:
   SoulStackMobile:
     type: application
     platform: iOS
+    productName: SoulStack
     sources:
-      - path: SoulStackMobile
-        excludes:
-          - Info.plist
+      - path: SoulStackMobileApp.swift
+      - path: WorkspaceAddress.swift
+      - path: ContentView.swift
+      - path: SoulStackWebView.swift
+      - path: Assets.xcassets
     settings:
       base:
         PRODUCT_NAME: SoulStack
+        PRODUCT_BUNDLE_IDENTIFIER: local.soulstack.mobile
+        INFOPLIST_FILE: Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: NO
         TARGETED_DEVICE_FAMILY: "1"
     scheme:
-      testTargets: []
+      testTargets:
+        - SoulStackMobileUITests
+  SoulStackMobileUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: ConnectionUITests.swift
+    dependencies:
+      - target: SoulStackMobile
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.soulstack.mobile.uitests
+        TEST_TARGET_NAME: SoulStackMobile
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1"

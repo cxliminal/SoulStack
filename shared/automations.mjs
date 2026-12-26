@@ -16,6 +16,7 @@ export const TIME_WINDOWS = [
   'last_month',
   'this_year',
   'all_active',
+  'report_cycle',
 ]
 
 export const WEEKDAYS = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU']
@@ -49,6 +50,18 @@ export const TIME_WINDOW_LABELS = {
   last_month: '上月',
   this_year: '本年',
   all_active: '全部活跃记录',
+  report_cycle: '按日期切换日报、周报和月报',
+}
+
+// Early versions of the 19:00 template always stored this_month. Interpret
+// those existing rules without creating a second rule or rewriting history.
+export function automationWindow(rule) {
+  if (
+    rule.templateId === 'dynamic_daily_reports' &&
+    rule.timeWindow === 'this_month' &&
+    rule.actionMode === 'readonly'
+  ) return 'report_cycle'
+  return rule.timeWindow
 }
 
 export const NOTIFICATION_POLICY_LABELS = {
@@ -147,12 +160,12 @@ export const automationTemplates = [
   {
     id: 'dynamic_daily_reports',
     name: '19点动态日报·周报·月报',
-    summary: '每天 19:00 根据日期自动选择日报、周报或月报，周六无动态时保持安静',
+    summary: '每天 19:00 优先出月末月报，其余周日出周报，周一至周五出日报，普通周六静默',
     kind: 'cron',
     rrule: 'RRULE:FREQ=DAILY;BYHOUR=19;BYMINUTE=0',
     actionMode: 'readonly',
     dataScopes: ['tasks', 'projects', 'learning', 'people', 'memory', 'receipts'],
-    timeWindow: 'this_month',
+    timeWindow: 'report_cycle',
     notificationPolicy: 'on_findings',
     autoArchive: true,
     prompt:

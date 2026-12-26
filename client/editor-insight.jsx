@@ -2,7 +2,7 @@ import React, { useMemo } from 'react'
 import { DateTime } from 'luxon'
 import { Bell, CalendarDays, ChevronRight, Flag, Pin, ScanText } from 'lucide-react'
 import { useStack } from './common'
-import { FolderMark } from './project-directory'
+import { FolderMark } from './project-marks'
 import { MEMORY_CATEGORIES } from '../shared/memory.mjs'
 
 const day = (date) => DateTime.fromISO(date, { zone: 'Asia/Shanghai' })

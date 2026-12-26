@@ -46,7 +46,11 @@ export function mobileStateView(result) {
     threadSidebar: { archived: [] },
     workspaceDirs: [],
     customExtensions: [],
-    modules: [],
+    // Allow opening the player installed on the Mac. The paired device
+    // needs only this identifier and cannot install or remove extensions.
+    modules: (result.modules || [])
+      .filter((item) => item.moduleId === 'music-player')
+      .map(({ moduleId }) => ({ moduleId })),
     observations: { pending: [] },
     memoryConflicts: [],
     personFields: [],

@@ -19,12 +19,17 @@ In this demo the agent proposes two tasks with dates and priorities. Approve eit
 
 ## Latest features
 
-The current build extends the task, notes, projects and local-agent workflow with mobile access, automation, notifications and richer media handling. The [feature tour](#tour) and [user guide](docs/guide.md) cover the detailed flows.
+Start on Today, turn a meeting into follow-up tasks, or review the week with your local agent.
 
-- **iPhone web app**　Use an installable web app for Today, Tasks, Notes and other low-risk pages. Pairing uses a one-time token, while database, terminal, backup, MCP and file-upload endpoints stay blocked by default. Safe-area layout, the soft keyboard and recent-workspace caching are supported.
-- **Automations and traceable reports**　Run Cron or Heartbeat rules in China Standard Time with RRULE scheduling and one recovery run after sleep. Daily and periodic reports start from deterministic PostgreSQL snapshots, then ask the agent to summarize them. Source records link back to their original entries, and rules can remain read-only or create proposals that still require approval.
+- **Today widgets**　Drag cards, resize them to 1×1, 2×1 or 2×2, or align the task list with the weather panel. The workspace syncs custom cards, hidden items and positions. A full month and a 24-hour temperature chart fit beside tasks. [Widget guide](docs/today-and-folia.md)
+- **Three chat modes**　Read-only, work and native sessions share a composer and transcript layout. Type `/` in a native Codex session to see commands, or `$` to prepare a local shell command. Ending the session keeps its transcript. [Permission model](docs/agent-modes.md)
+- **Meeting follow-up**　Review speaker labels and ask follow-up questions in a meeting summary chat. Sync the transcript and minutes to a notebook folder. Confirmed project actions create tasks directly after duplicate checks. Actions from a task can become steps or progress notes. [Meeting workflow](docs/meeting-integrations.md)
+- **Evening reports**　The 19:00 template uses China Standard Time. Month-end takes priority, Sundays cover the whole week and Monday through Friday cover the day. Other Saturdays are skipped. [Automation defaults](docs/automatic-mechanisms.md)
+- **Folia player**　Install it from Extensions to import local audio and matching LRC files, seek by lyric, manage a queue, use system playback controls and create themes. Navidrome requires an API key. QR login for QQ Music and Kugou requires an authorized, compatible gateway. [Source setup](docs/today-and-folia.md)
+- **45 wallpapers**　The collection includes 20 cinematic scenes and 12 zodiac reliefs. Choose still, gentle or flowing motion. The app respects reduced motion.
+- **iPhone web app**　Install the web app for narrow screens, keyboard support and a recent offline snapshot. The device holds its pairing token. Remote access restricts database, terminal, backup and upload endpoints. [iOS shell](ios/README.md)
+
 - **Multi-channel notifications**　Route task, birthday, focus, learning-review and automation events to macOS, WeChat, WeCom, Feishu, DingTalk, SMTP, Bark, Telegram, Slack, Discord or a custom Webhook. Delivery logs record the account, duration and result, and a failed channel does not block the other destinations.
-- **Live voice and meetings**　Use live captions, interruption, interpreting, speaking practice and mock interviews. Meeting recording supports dual-channel capture, pause, markers and replay. Local transcription, speaker correction, subtitle and document export, decisions and action items can all feed the approval queue.
 - **Learning plans and spaced review**　Break a learning plan into stages and tasks, record evidence, reflections and focus time, then review cards with SM-2 or an Ebbinghaus schedule. Resource progress, blockers, heatmaps and next-step suggestions stay in local data.
 - **Attachments and media tools**　Chats, tasks and projects accept files and folders with local preview, downloads, approval links and sensitive-path protection. Media extensions handle downloads, live recording, audio extraction and archiving. Video encoding can produce H.264 or HEVC MP4 files while keeping the original.
 - **Richer project and task management**　Projects include category trees, manual ordering and multiple views. Tasks support combined filters, saved sorting, automatic reminders, recurrence, overdue status and calendar scheduling. Delete, restore and permanent-delete flows keep associations and audit boundaries explicit.
@@ -98,7 +103,7 @@ A book club plans to host 24 readers. The venue offers two rooms. Use the [sampl
 | --- | --- | --- |
 | Read-only assistant (default) | Read permitted notes, search mounted folders or turn a four-week plan into a project and tasks | Proposes changes for manual approval by default. Cannot edit files directly. |
 | Work assistant | Organize files, run commands, use skills, call external MCP tools or delegate to read-only subagents | Tool calls and changes to workspace records have separate permissions. |
-| Native agent | Open the interactive CLI terminal or the local DeepSeek Harness interface inside SoulStack | The CLI manages its own permissions and approvals. It can access files beyond the starting folder. |
+| Native agent | Use a native Codex session or a supported CLI interface inside SoulStack | The CLI manages its own permissions and approvals. It can access files beyond the starting folder. |
 
 ![Choose a mode](docs/images/chat-modes.webp)
 
@@ -1748,11 +1753,11 @@ Switch to icons to save space. More retains overflow items and the top-right con
 <details>
 <summary>Scenes, clock faces and sound · 4 screenshots</summary>
 
-**Ten scenes**
+**Scenes and glass effects**
 
 Select a scene and adjust motion, transparency and blur. Reduced motion settings are respected.
 
-![Ten scenes](docs/images/home-theme.webp)
+![Scenes and glass effects](docs/images/home-theme.webp)
 
 **Ink landscape and dial**
 

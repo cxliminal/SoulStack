@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { chromium } from 'playwright-core'
 import { appFor } from '../server/app.mjs'
+import { useCachedWeather } from './browser-weather.mjs'
 import { fixture } from '../tests/fixture.mjs'
 import { mutate } from '../server/store.mjs'
 import { one, tx, zone } from '../server/db.mjs'
@@ -66,6 +67,7 @@ try {
   const url = 'http://127.0.0.1:' + server.address().port
   browser = await chromium.launch({ channel: 'chrome' })
   page = await browser.newPage({ viewport: { width: 1420, height: 1020 }, locale: 'zh-CN', timezoneId: zone })
+  await useCachedWeather(page)
   page.setDefaultTimeout(6000)
   page.on('console', (msg) => {
     if (msg.type() === 'error') issues.push(msg.text())
@@ -82,8 +84,23 @@ try {
     await page.locator('main.page-' + route.split('/')[0]).waitFor()
   }
   const search = page.getByLabel('全局搜索输入框')
-  await goto('search')
-  await search.fill('全站条目')
+  // The input is usable before the lazy index and initial state have arrived.
+  // Verify an early query survives that boundary, including a genuinely cold start.
+  const initial = Promise.withResolvers()
+  await page.route('**/api/state', async (route) => {
+    await initial.promise
+    await route.continue()
+  }, { times: 1 })
+  const workspace = page.waitForResponse(url + '/api/state')
+  try {
+    await goto('search')
+    await search.fill('全站条目')
+  } finally {
+    initial.resolve()
+  }
+  const { records } = await (await workspace).json()
+  assert.equal(records.filter((r) => r.title?.startsWith('全站条目 ')).length, 145)
+  assert.equal(await search.inputValue(), '全站条目')
   await page.getByText('145 条匹配', { exact: true }).waitFor()
   await search.press('ArrowUp')
   const lastMatch = page.locator('.sp-result-item:nth-child(145).selected')

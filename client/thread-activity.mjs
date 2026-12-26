@@ -63,7 +63,9 @@ export function useThreadActivity({ threads, activeId, data, outgoing }) {
     }
   }, [])
 
-  const ready = Boolean(data?.threads)
+  // The initial shell also has an empty threads array. Treating it as a
+  // snapshot marks every old reply unread as soon as /state arrives.
+  const ready = data?.revision != null && Array.isArray(data.threads)
   const first = receipts === null
   const stamp = snapshot.get(activeId)?.stamp
   useEffect(() => {

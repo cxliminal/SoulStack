@@ -49,6 +49,27 @@ export const selectionName = (selection) => {
 
 const initial = { provider: DEFAULT_PROVIDER, model: null, effort: 'low' }
 
+export function TurnModel({ turn }) {
+  if (!turn.selection) return null
+  const name = selectionName(turn.selection) + (turn.agentMode === 'work' ? ' · 工作助手' : '')
+  return <div className="model-history truncate" title={'本轮请求设置 · ' + name}>{name}</div>
+}
+
+export function TurnProgress({ turn }) {
+  const { data, override } = useStack()
+  const provider = providerInfo(turn.selection?.provider || (override || data.defaults)?.provider)
+  return (
+    <div className="meta" role="status">
+      <Busy />{' '}
+      {turn.progress != null && turn.progress < 100
+        ? '正在上传附件 ' + turn.progress + '%'
+        : turn.progress === 100 || turn.attachments?.some((item) => item.mode === 'pending')
+          ? '正在读取附件…'
+          : provider.shortLabel + ' 正在理解本轮内容…'}
+    </div>
+  )
+}
+
 export function ModelButton() {
   const { data, override, edit } = useStack()
   const current = normalizeSelection(override || data.defaults, initial)
