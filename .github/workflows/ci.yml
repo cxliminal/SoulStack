@@ -56,12 +56,27 @@ jobs:
         run: |
           npm run check:ios-scaffold
           brew list --versions xcodegen || brew install xcodegen
-          npm run ios:build -- -quiet CODE_SIGNING_ALLOWED=NO
+          npm run ios:build -- CODE_SIGNING_ALLOWED=NO
           cd ios/SoulStackMobile
-          project=(-project SoulStackMobile.xcodeproj -scheme SoulStackMobile)
-          device=$(xcodebuild "${project[@]}" -showdestinations | sed -nE 's/.*platform:iOS Simulator,.*id:([0-9A-Fa-f-]{36}),.*name:iPhone .*/\1/p' | sed -n '1p')
-          test -n "$device" || { echo 'No available iPhone simulator'; exit 1; }
-          xcodebuild "${project[@]}" -destination "platform=iOS Simulator,id=$device" \
+          export IOS_SDK=$(xcrun --sdk iphonesimulator --show-sdk-version)
+          device=$(xcrun simctl list devices available --json | node -e '
+            const { devices } = JSON.parse(require("node:fs").readFileSync(0, "utf8"))
+            const major = Number(process.env.IOS_SDK.split(".")[0])
+            const runtimes = Object.keys(devices)
+              .filter(id => Number(id.match(/\.iOS-(\d+)-/)?.[1]) <= major)
+              .sort((a, b) => b.localeCompare(a, "en", { numeric: true }))
+            for (const runtime of runtimes) {
+              const phone = devices[runtime].find(d => d.isAvailable && d.name.startsWith("iPhone "))
+              if (phone) {
+                console.error("Testing on", phone.name, runtime)
+                console.log(phone.udid)
+                break
+              }
+            }
+          ')
+          test -n "$device" || { xcrun simctl list runtimes; exit 1; }
+          xcodebuild -project SoulStackMobile.xcodeproj -scheme SoulStackMobile \
+            -destination "platform=iOS Simulator,id=$device" \
             -parallel-testing-enabled NO test
       - if: always() && env.SOUL_HOME != ''
         run: |
