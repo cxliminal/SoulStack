@@ -2,10 +2,10 @@ import { rawOffset } from './note-workbench.mjs'
 import React, { useState, useEffect, useMemo } from 'react'
 import { ArrowUpRight, LockKeyhole, Send, ShieldAlert } from 'lucide-react'
 import { api, useStack } from './common'
-import { selectionName } from './models'
+import { selectionName } from './model-button'
 import { NoteDialog } from './notes-library'
-import { assetURL } from './notes-preview'
-import { folderOf, titleOf, resolveLink } from '../shared/note-links.mjs'
+import { assetURL } from './note-writing-data.mjs'
+import { folderOf, titleOf, resolveLink } from '../shared/note-catalog.mjs'
 import './note-assist.css'
 
 const request = (name, body) => api('notes/assist/' + name, body)

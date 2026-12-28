@@ -1,28 +1,21 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { chromium, webkit } from 'playwright-core'
+import { engine, launchUiBrowser } from './ui-browser.mjs'
 import { fixture } from '../tests/fixture.mjs'
 import { appFor } from '../server/app.mjs'
 
 const { pool, close } = await fixture()
-const server = appFor(pool, {
+const app = appFor(pool, {
   permissions: async () => ({ status: 'granted' }),
   listModels: async () => [],
   model: async () => {
     throw Error('Unexpected model call')
   },
-}).listen(0, '127.0.0.1')
+})
+const server = app.listen(0, '127.0.0.1')
 await once(server, 'listening')
 
-const engine = process.env.UI_ENGINE || 'chrome'
-const browser =
-  engine === 'webkit'
-    ? await webkit.launch({
-        executablePath:
-          process.env.UI_EXECUTABLE ||
-          process.env.HOME + '/Library/Caches/ms-playwright/webkit-2359/pw_run.sh',
-      })
-    : await chromium.launch({ channel: 'chrome' })
+const browser = await launchUiBrowser()
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN' })
 page.setDefaultTimeout(10000)
 const errors = []
@@ -84,6 +77,7 @@ try {
   console.log(engine + '-scrollbars passed')
 } finally {
   await browser.close()
-  await new Promise((resolve) => server.close(resolve))
+  await server[Symbol.asyncDispose]()
+  await app.locals.closeAgents()
   await close()
 }

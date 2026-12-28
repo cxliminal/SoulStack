@@ -16,7 +16,8 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react'
-import { Busy, Modal, PageShell, useStack } from './common'
+import { Busy, useStack } from './common'
+import { Modal, PageShell } from './page-shell'
 import { LiquidTabs } from './liquid'
 import { mediaDefaults, sourceMode, sourceUrl, xHost, xSources } from '../shared/media-downloads.mjs'
 import { ArchiveToggle, Form, GalleryOptions, SharedOptions, VideoOptions } from './media/options'

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
-import { notePath } from '../shared/note-links.mjs'
-import { api, Busy, Modal, useStack } from './common'
+import { notePath } from '../shared/note-catalog.mjs'
+import { api, Busy, useStack } from './common'
+import { Modal } from './page-shell'
 import './note-proposal.css'
 
 function NoteImpact({ p }) {

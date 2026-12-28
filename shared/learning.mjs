@@ -1,14 +1,8 @@
-import { DateTime } from 'luxon'
+import { focusDay } from './focus-summary.mjs'
 import { taskDelayDate, taskStatus } from './task-status.mjs'
 
-export function focusDay(session) {
-  const when = session.endedAt || session.startedAt
-  return when ? DateTime.fromISO(when, { zone: 'Asia/Shanghai' }).toISODate() : null
-}
-
-export function focusHistory(focus) {
-  return [...(focus?.recent || []), ...(focus?.older || [])]
-}
+export { focusPresets, reflectionTemplate } from './focus-presets.mjs'
+export { focusDay, focusHistory, formatDuration, formatTimer } from './focus-summary.mjs'
 
 export const LEARNING_PLAN_STATUSES = ['active', 'paused', 'completed', 'cancelled']
 export const LEARNING_STAGE_STATUSES = ['active', 'completed']
@@ -63,24 +57,6 @@ export const learningTemplates = [
   },
 ]
 
-export const focusPresets = [
-  { id: 'classic', label: '经典 25 / 5', focusMinutes: 25, shortBreakMinutes: 5, longBreakMinutes: 15, roundsPerCycle: 4 },
-  { id: 'deep', label: '深度 45 / 10', focusMinutes: 45, shortBreakMinutes: 10, longBreakMinutes: 20, roundsPerCycle: 3 },
-  { id: 'long', label: '长专注 50 / 10', focusMinutes: 50, shortBreakMinutes: 10, longBreakMinutes: 20, roundsPerCycle: 3 },
-]
-
-export const reflectionTemplate = `【今天学了什么】
--\x20
-
-【费曼一句话复述】
--\x20
-
-【遇到的卡点 / 疑问】
--\x20
-
-【下次行动】
-- `
-
 export function hasEvidence(entry) {
   if (!entry || entry.deletedAt) return false
   if (entry.entryType === 'evidence' || entry.entryType === 'both') return true
@@ -91,23 +67,6 @@ export function hasReflection(entry) {
   if (!entry || entry.deletedAt) return false
   if (entry.entryType === 'reflection' || entry.entryType === 'both') return true
   return Boolean(entry.reflection?.trim())
-}
-
-export function formatDuration(minutes) {
-  const mins = Math.max(0, Math.round(Number(minutes) || 0))
-  if (mins < 60) return `${mins} 分钟`
-  const h = Math.floor(mins / 60)
-  const m = mins % 60
-  return m ? `${h} 小时 ${m} 分钟` : `${h} 小时`
-}
-
-export function formatTimer(totalSeconds) {
-  const s = Math.max(0, Math.floor(Number(totalSeconds) || 0))
-  const h = Math.floor(s / 3600)
-  const m = Math.floor((s % 3600) / 60)
-  const sec = s % 60
-  const pad = (n) => String(n).padStart(2, '0')
-  return h > 0 ? `${pad(h)}:${pad(m)}:${pad(sec)}` : `${pad(m)}:${pad(sec)}`
 }
 
 function isoDateDiff(earlierIso, laterIso) {

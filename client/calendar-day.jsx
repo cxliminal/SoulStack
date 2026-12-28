@@ -320,7 +320,6 @@ export function CalendarDay({
   return (
     <section
       className={inline ? 'calendar-day inline-day' : 'calendar-day frost-sheet'}
-      data-lens={inline ? undefined : ''}
       aria-label="单日日程"
     >
       <DatePager value={date} unit="week" onChange={onChange} className="day-weeks">

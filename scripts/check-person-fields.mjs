@@ -4,7 +4,7 @@ import { assertPeopleLayout } from './people-layout.mjs'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { mkdir } from 'node:fs/promises'
-import { chromium } from 'playwright-core'
+import { launchChrome } from './ui-browser.mjs'
 import { appFor } from '../server/app.mjs'
 import { fixture } from '../tests/fixture.mjs'
 import { parseContactDate, nextBirthday } from '../shared/contact-dates.mjs'
@@ -62,7 +62,7 @@ try {
   const definition = (data, name) => data.personFields.find((f) => f.name === name)
   const value = (data, title, name) => person(data, title)?.customFields?.find((f) => f.name === name)
   await mkdir('.local', { recursive: true })
-  browser = await chromium.launch({ channel: 'chrome' })
+  browser = await launchChrome()
   page = await browser.newPage({ viewport: desktop, locale: 'zh-CN', timezoneId: 'Asia/Shanghai' })
   page.setDefaultTimeout(6000)
   page.on('pageerror', (e) => issues.push(e.message))

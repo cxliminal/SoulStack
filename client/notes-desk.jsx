@@ -51,16 +51,16 @@ import {
   WifiOff,
 } from 'lucide-react'
 import { parseNote } from '../shared/note-document.mjs'
-import { folderOf, titleOf } from '../shared/note-links.mjs'
+import { folderOf, titleOf } from '../shared/note-catalog.mjs'
 import { NoteDiaryButton } from './note-diary'
 import { useNoteLinks, NoteLinkButton } from './note-relationships'
-import { readNoteSetting, storeNoteSetting } from './note-workbench.mjs'
+import { noteStamp, readNoteSetting, storeNoteSetting } from './note-workbench.mjs'
 import { inlineMarks } from './note-formatting.mjs'
 import { NoteEditor } from './notes-editor'
 import { NotePreview } from './notes-preview'
+import { copyRich, printNote } from './note-writing-export.mjs'
 import { Inspector } from './notes-inspector'
 import { Menu, Tool } from './notes-library'
-import { noteStamp } from './notes-dialogs'
 
 const commands = [
   ['bold', '加粗', Bold],
@@ -87,6 +87,7 @@ export const NotesDesk = forwardRef(function NotesDesk(
     action,
     onOpen,
     onFiles,
+    exportNote,
     index,
     catalog,
     tags,
@@ -379,11 +380,11 @@ export const NotesDesk = forwardRef(function NotesDesk(
                       <Archive />
                       {note.archived ? '取消归档' : '归档笔记'}
                     </button>
-                    <button onClick={() => action('rich')}>
+                    <button onClick={() => exportNote(copyRich, '已复制富文本')}>
                       <Copy />
                       复制为富文本
                     </button>
-                    <button onClick={() => action('print')}>
+                    <button onClick={() => exportNote(printNote)}>
                       <Printer />
                       打印或存为 PDF
                     </button>

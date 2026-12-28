@@ -1,20 +1,39 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Marked } from 'marked'
 import {
   Bot, ChevronDown, CircleStop, FileCode2, FolderOpen, GitBranch, History,
-  GitCommitHorizontal, GitPullRequest, ListChecks, LoaderCircle, MessageSquare, MoreHorizontal,
+  GitCommitHorizontal, ListChecks, LoaderCircle, MessageSquare, MoreHorizontal,
   Play, RotateCcw, ShieldCheck, Sparkles, SquareTerminal, TriangleAlert,
-  Upload, Wrench, X, RefreshCw,
+  Wrench, X, RefreshCw, Command, Zap, Search, Terminal,
 } from 'lucide-react'
 import { api, Busy, go, useStack } from './common'
 import { Composer } from './composer'
-import { effectiveThreadWorkspaces } from './workspaces'
+import { effectiveThreadWorkspaces } from './workspace-button'
 import { ChatIntro } from './chat-start'
-import { TurnModel, TurnProgress } from './models'
+import { TurnModel, TurnProgress } from './model-button'
 import { useTranscriptScroll } from './transcript-scroll'
 import { SentAttachments } from './attachments'
+import { useNativeGit } from './use-native-git'
+import { useNativeSend } from './use-native-send'
 import './native-agent.css'
+
+const nativeCommands = [
+  { key: '/review', label: '/review', description: '审查当前工作区的未提交改动', action: 'review', icon: Wrench },
+  { key: '/compact', label: '/compact', description: '压缩当前 Codex 上下文', action: 'compact', icon: Zap },
+  { key: '/plan', label: '/plan', description: '切换计划模式', action: 'plan', icon: Command },
+  { key: '/fast', label: '/fast', description: '切换快速响应模式', action: 'fast', icon: Zap },
+  { key: '/history', label: '/history', description: '打开当前目录的 Codex 历史', action: 'history', icon: Search },
+  { key: '/clear', label: '/clear', description: '重置上下文并开启新的会话', action: 'reset', icon: Command },
+]
+
+const shellCommand = {
+  key: '$',
+  label: '$ command',
+  description: '执行明确输入的本机 shell 命令',
+  insert: '$ ',
+  icon: Terminal,
+}
 
 const nativeMarkdown = new Marked({ gfm: true, breaks: true })
 function markdownHtml(value) {
@@ -292,94 +311,22 @@ function NativeOpenMenu({ onOpen }) {
   )
 }
 
-function NativeCommitDialog({ status, busy, feedback, onClose, onCommit, onStage, onUnstage, onPush, onCreatePr }) {
-  const [message, setMessage] = useState('')
-  const [selected, setSelected] = useState(() => new Set(status?.files?.map(file => file.path) || []))
-  const [prOpen, setPrOpen] = useState(false)
-  const [prTitle, setPrTitle] = useState('')
-  const [prBody, setPrBody] = useState('')
-  const [prBase, setPrBase] = useState(() => status?.defaultBranch || 'main')
-  useEffect(() => {
-    if (!prOpen) setPrBase(status.defaultBranch || 'main')
-  }, [status.defaultBranch, prOpen])
-  useEffect(() => {
-    setSelected((current) => {
-      const available = new Set(status.files.map(file => file.path))
-      const next = new Set([...current].filter(path => available.has(path)))
-      if (!next.size && available.size) available.forEach(path => next.add(path))
-      return next
-    })
-  }, [status.files])
-  if (!status) return null
-  const selectedPaths = [...selected]
-  const stagedPaths = status.files.filter(file => file.staged).map(file => file.path)
-  const selectedStagedPaths = selectedPaths.filter(path => stagedPaths.includes(path))
-  const toggle = (path) => setSelected((current) => {
-    const next = new Set(current)
-    if (next.has(path)) next.delete(path)
-    else next.add(path)
-    return next
-  })
-  const all = () => setSelected(new Set(status.files.map(file => file.path)))
-  const clear = () => setSelected(new Set())
-  return (
-    <div className="codex-commit-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
-      <section className="codex-commit-dialog" role="dialog" aria-modal="true" aria-label="提交变更">
-        <header>
-          <div><GitCommitHorizontal size={17} /><strong>提交你的变更</strong></div>
-          <button type="button" className="icon" aria-label="关闭提交窗口" onClick={onClose}><X size={16} /></button>
-        </header>
-        <p className="codex-commit-meta">{status.branch} · {status.root}</p>
-        <div className="codex-commit-summary">
-          <strong>{status.files.length} 个文件</strong>
-          <span className="codex-diff-count">+{status.additions}</span>
-          <span className="codex-diff-count removed">-{status.removals}</span>
-          <span className="codex-commit-staged">已暂存 {stagedPaths.length}</span>
-        </div>
-        <div className="codex-commit-files">
-          {status.files.map((file) => (
-            <label key={file.path} className={selected.has(file.path) ? 'selected' : ''}>
-              <input type="checkbox" checked={selected.has(file.path)} onChange={() => toggle(file.path)} aria-label={'选择 ' + file.path} />
-              <FileCode2 size={14} /><span>{file.previousPath ? file.previousPath + ' → ' : ''}{file.path}</span>
-              <small>{file.status}</small>
-              {file.staged && <em>已暂存</em>}
-            </label>
-          ))}
-        </div>
-        <div className="codex-commit-file-actions">
-          <button type="button" className="outline" onClick={all} disabled={busy || !status.files.length}>全选</button>
-          <button type="button" className="outline" onClick={clear} disabled={busy || !selectedPaths.length}>清空选择</button>
-          <button type="button" className="outline" onClick={() => onStage(selectedPaths)} disabled={busy || !selectedPaths.length}>暂存所选</button>
-          <button type="button" className="outline" onClick={() => onUnstage(selectedStagedPaths)} disabled={busy || !selectedStagedPaths.length}>取消暂存</button>
-        </div>
-        <label className="codex-commit-message">提交说明
-          <input value={message} onChange={(event) => setMessage(event.target.value)} placeholder="说明这次变更" maxLength={200} autoFocus />
-        </label>
-        {prOpen && <div className="codex-pr-form">
-          <label>PR 标题<input value={prTitle} onChange={(event) => setPrTitle(event.target.value)} placeholder="总结这次变更" maxLength={200} /></label>
-          <label>目标分支<input value={prBase} onChange={(event) => setPrBase(event.target.value)} placeholder="main" maxLength={200} /></label>
-          <label>PR 描述<textarea value={prBody} onChange={(event) => setPrBody(event.target.value)} placeholder="补充变更背景、测试结果和注意事项" maxLength={12000} rows={4} /></label>
-          <button type="button" className="primary" disabled={busy || !prTitle.trim()} onClick={() => onCreatePr({ title: prTitle.trim(), body: prBody, base: prBase.trim() || 'main' })}><GitPullRequest size={14} /> {busy ? '创建中…' : 'Push 并创建 PR'}</button>
-        </div>}
-        {feedback && <div className={'codex-git-feedback ' + (feedback.kind || 'success')} role="status">
-          <strong>{feedback.text}</strong>
-          {feedback.url && <a href={feedback.url} target="_blank" rel="noreferrer">打开 PR</a>}
-          {feedback.output && <pre>{feedback.output}</pre>}
-        </div>}
-        <footer>
-          <button type="button" className="outline" onClick={onClose} disabled={busy}>取消</button>
-          <button type="button" className="outline" disabled={busy || !status.canPush} onClick={onPush}><Upload size={14} /> Push</button>
-          <button type="button" className="outline" disabled={busy || !status.canCreatePr} onClick={() => setPrOpen(value => !value)}><GitPullRequest size={14} /> {prOpen ? '收起 PR' : '创建 PR'}</button>
-          <button type="button" className="primary" disabled={busy || !message.trim()} onClick={() => onCommit(message.trim(), status.hasStagedChanges ? undefined : selectedPaths)}>{busy ? '提交中…' : status.hasStagedChanges ? '提交已暂存' : '暂存并提交'}</button>
-        </footer>
-      </section>
-    </div>
-  )
-}
-
-function NativeToolbar({ thread, dirs, dirId, setDirId, active, onReset, onEnd, onCancel, onCompact, onReview, onHistory, busy, gitBusy, plan, fast, setPlan, setFast, hasDiff, onOpen, onCommit, canCommit }) {
+function NativeToolbar({ thread, dirs, dirId, setDirId, active, onReset, onEnd, onCancel, onCompact, onReview, onHistory, busy, gitBusy, plan, fast, setPlan, setFast, hasDiff, onOpen, onCommit, canCommit, retryStatus, reviewing }) {
   const menuRef = useNativeMenu()
   const [compact, setCompact] = useState(() => matchMedia('(max-width: 1040px)').matches)
+  const commitButton = useRef(null)
+  const wasReviewing = useRef(false)
+  useLayoutEffect(() => {
+    // The original opener can be disabled while loading, or moved into
+    // a closed menu if the window was resized during review.
+    if (wasReviewing.current && !reviewing) {
+      const target = compact || commitButton.current?.disabled
+        ? menuRef.current?.querySelector('summary')
+        : commitButton.current
+      target?.focus({ preventScroll: true })
+    }
+    wasReviewing.current = reviewing
+  }, [reviewing, compact, menuRef])
   useEffect(() => {
     const query = matchMedia('(max-width: 1040px)')
     const resize = () => setCompact(query.matches)
@@ -387,9 +334,10 @@ function NativeToolbar({ thread, dirs, dirId, setDirId, active, onReset, onEnd, 
     return () => query.removeEventListener('change', resize)
   }, [])
   const closeMenu = (event) => event.currentTarget.closest('details')?.removeAttribute('open')
+  const commitLabel = retryStatus ? '重试读取 Git 状态' : '提交'
   const commit = (
-    <button type="button" className="codex-header-button" aria-label="提交" title="提交" disabled={!canCommit} onClick={(event) => { closeMenu(event); onCommit() }}>
-      <GitCommitHorizontal size={14} /><span>提交</span>
+    <button type="button" ref={commitButton} className="codex-header-button" aria-label={commitLabel} title={commitLabel} disabled={!canCommit} onClick={(event) => { closeMenu(event); onCommit() }}>
+      {retryStatus ? <RefreshCw size={14} /> : <GitCommitHorizontal size={14} />}<span>{retryStatus ? '重试' : '提交'}</span>
     </button>
   )
   const end = (
@@ -481,7 +429,7 @@ function NativeHistory({ thread, dirId, onClose }) {
 }
 
 export default function NativeAgent({ thread, conversations }) {
-  const { data, sending, refresh, toast, resetThreadSession, sendNative } = useStack()
+  const { data, sending, refresh, toast, resetThreadSession } = useStack()
   const dirs = effectiveThreadWorkspaces(data.workspaceDirs || [], thread)
   const [dirId, setDirId] = useState(() => dirs[0]?.id || null)
   const [live, setLive] = useState({})
@@ -489,11 +437,8 @@ export default function NativeAgent({ thread, conversations }) {
   const [error, setError] = useState('')
   const [plan, setPlan] = useState(false)
   const [fast, setFast] = useState(false)
+  const { submit, compact, review, retry } = useNativeSend(thread, dirId, plan, fast)
   const [historyOpen, setHistoryOpen] = useState(false)
-  const [gitStatus, setGitStatus] = useState(null)
-  const [commitOpen, setCommitOpen] = useState(false)
-  const [gitBusy, setGitBusy] = useState(false)
-  const [gitFeedback, setGitFeedback] = useState(null)
   const [approvalBusy, setApprovalBusy] = useState(false)
   const [ending, setEnding] = useState(false)
   useEffect(() => {
@@ -522,85 +467,14 @@ export default function NativeAgent({ thread, conversations }) {
     return () => cancelAnimationFrame(frame)
   }, [thread.id])
 
-  useEffect(() => {
-    let stopped = false
-    setGitStatus(null)
-    if (!hasWorkspace) return
-    api('agent/native/git/status', { threadId: thread.id, agentEpoch: thread.agentEpoch, dirId })
-      .then((result) => { if (!stopped) setGitStatus(result) })
-      .catch(() => { if (!stopped) setGitStatus({ isGit: false, files: [], hasChanges: false }) })
-    return () => { stopped = true }
-  }, [thread.id, thread.agentEpoch, dirId, hasWorkspace, conversations.length, running?.id])
+  const git = useNativeGit(thread, dirId, hasWorkspace, conversations, running?.id)
+  const { Dialog: NativeCommitDialog, busy: gitBusy } = git
 
   async function openWorkspace(target) {
     try {
       await api('agent/native/open', { threadId: thread.id, agentEpoch: thread.agentEpoch, dirId, target })
       toast('已在' + (target === 'finder' ? '访达' : '应用') + '中打开工作目录。')
     } catch (e) { toast(e.message) }
-  }
-
-  async function reloadGitStatus() {
-    const result = await api('agent/native/git/status', { threadId: thread.id, agentEpoch: thread.agentEpoch, dirId })
-    setGitStatus(result)
-    return result
-  }
-
-  async function beginCommit() {
-    setGitBusy(true)
-    setGitFeedback(null)
-    try {
-      const result = gitStatus || await reloadGitStatus()
-      if (!result?.isGit) return toast('当前工作目录不是 Git 仓库。')
-      if (!result.hasChanges) return toast('当前没有未提交的变更。')
-      setCommitOpen(true)
-    } catch (e) { setGitFeedback({ kind: 'error', text: e.message }); toast(e.message) }
-    finally { setGitBusy(false) }
-  }
-
-  async function commit(message, paths) {
-    setGitBusy(true)
-    try {
-      const result = await api('agent/native/git/commit', { threadId: thread.id, agentEpoch: thread.agentEpoch, dirId, message, ...(paths?.length ? { paths } : {}) })
-      setGitStatus(result)
-      setCommitOpen(false)
-      setGitFeedback({ kind: 'success', text: '已提交 ' + result.sha })
-      toast('已提交 ' + result.sha)
-      await refresh()
-    } catch (e) { setGitFeedback({ kind: 'error', text: e.message }); toast(e.message) }
-    finally { setGitBusy(false) }
-  }
-
-  async function gitMutation(route, paths, success) {
-    setGitBusy(true)
-    try {
-      const result = await api('agent/native/git/' + route, { threadId: thread.id, agentEpoch: thread.agentEpoch, dirId, paths })
-      setGitStatus(result)
-      setGitFeedback({ kind: 'success', text: success })
-      toast(success)
-    } catch (e) { setGitFeedback({ kind: 'error', text: e.message }); toast(e.message) }
-    finally { setGitBusy(false) }
-  }
-
-  async function push() {
-    setGitBusy(true)
-    try {
-      const result = await api('agent/native/git/push', { threadId: thread.id, agentEpoch: thread.agentEpoch, dirId })
-      setGitStatus(result)
-      setGitFeedback({ kind: 'success', text: '已 Push ' + result.branch, output: result.output })
-      toast('已 Push ' + result.branch)
-    } catch (e) { setGitFeedback({ kind: 'error', text: e.message }); toast(e.message) }
-    finally { setGitBusy(false) }
-  }
-
-  async function createPr(input) {
-    setGitBusy(true)
-    try {
-      const result = await api('agent/native/git/pr', { threadId: thread.id, agentEpoch: thread.agentEpoch, dirId, ...input })
-      setGitStatus(result)
-      setGitFeedback({ kind: 'success', text: result.url ? 'PR 已创建' : 'PR 已创建。', url: result.url, output: result.output })
-      toast(result.url ? 'PR 已创建：' + result.url : 'PR 已创建。')
-    } catch (e) { setGitFeedback({ kind: 'error', text: e.message }); toast(e.message) }
-    finally { setGitBusy(false) }
   }
 
   useEffect(() => {
@@ -683,14 +557,6 @@ export default function NativeAgent({ thread, conversations }) {
       setEnding(false)
     }
   }
-  async function compact() {
-    try { await sendNative('', thread.id, { dirId, operation: 'compact' }); await refresh() }
-    catch (e) { toast(e.message) }
-  }
-  async function review() {
-    try { await sendNative('', thread.id, { dirId, operation: 'review', review: { type: 'uncommittedChanges' } }); await refresh() }
-    catch (e) { toast(e.message) }
-  }
   async function forkTurn(turnId) {
     try {
       const target = await api('agent/native/fork', { threadId: thread.id, agentEpoch: thread.agentEpoch, dirId, turnId, before: false })
@@ -708,6 +574,7 @@ export default function NativeAgent({ thread, conversations }) {
   }
 
   const renderTurn = (turn, index) => {
+    const operation = turn.operation || turn.nativeInfo?.operation
     const content = live[turn.id]?.content || turn.nativeInfo?.content
     const items = content?.items || []
     const visibleItems = items.filter((item) => !item.title?.startsWith('运行钩子'))
@@ -719,7 +586,7 @@ export default function NativeAgent({ thread, conversations }) {
         key={conversations[index - 1]?.id || 'first'}
       >
         <div className={'bubble native-user-bubble codex-user-prompt' + (turn.attachments?.length ? ' has-files' : '')}>
-          {turn.text || (turn.operation === 'review' ? '审查当前改动' : turn.operation === 'compact' ? '压缩当前上下文' : '')}
+          {turn.text || (operation === 'review' ? '审查当前改动' : operation === 'compact' ? '压缩当前上下文' : '')}
           <SentAttachments items={turn.attachments} />
         </div>
         <div className="agent codex-agent-row">
@@ -744,8 +611,8 @@ export default function NativeAgent({ thread, conversations }) {
           {content?.diff && <details className="native-activity"><summary><FileCode2 size={15} /><span className="native-activity-title">完整差异</span><ChevronDown size={14} className="native-activity-chevron" /></summary><div className="native-activity-detail"><pre>{content.diff}</pre></div></details>}
           {turn.error && <div className="native-error"><TriangleAlert size={15} /> {turn.error}</div>}
           {turn.agentMode === 'native' && turn.status !== 'generating' && turn.status !== 'queued' && (turn.error || ['failed', 'declined', 'cancelled'].includes(turn.status)) && (
-            <button type="button" className="codex-retry-button" disabled={sending} onClick={() => sendNative(turn.text || '', thread.id, { dirId, plan, fast })}>
-              <RefreshCw size={13} /> 重新生成
+            <button type="button" className="codex-retry-button" disabled={sending} onClick={() => retry(turn)}>
+              <RefreshCw size={13} /> {turn.nativeInfo?.operation === 'shell' ? '填回命令' : '重新生成'}
             </button>
           )}
           {turn.agentMode === 'native' && thread.provider === 'codex' && turn.status === 'ready' && (
@@ -759,21 +626,11 @@ export default function NativeAgent({ thread, conversations }) {
     )
   }
 
-  const toolbar = <NativeToolbar thread={thread} dirs={dirs} dirId={dirId} setDirId={setDirId} active={!!running} onReset={reset} onEnd={endSession} onCancel={cancel} onCompact={compact} onReview={review} onHistory={() => setHistoryOpen((value) => !value)} busy={sending || gitBusy || ending} gitBusy={gitBusy || ending} plan={plan} fast={fast} setPlan={setPlan} setFast={setFast} hasDiff={hasDiff} onOpen={openWorkspace} onCommit={beginCommit} canCommit={!!gitStatus?.isGit && !!gitStatus?.hasChanges && !gitBusy} />
+  const toolbar = <NativeToolbar thread={thread} dirs={dirs} dirId={dirId} setDirId={setDirId} active={!!running} onReset={reset} onEnd={endSession} onCancel={cancel} onCompact={compact} onReview={review} onHistory={() => setHistoryOpen((value) => !value)} busy={sending || gitBusy || ending} gitBusy={gitBusy || ending} plan={plan} fast={fast} setPlan={setPlan} setFast={setFast} hasDiff={hasDiff} onOpen={openWorkspace} onCommit={git.open} canCommit={git.canOpen} retryStatus={git.retryStatus} reviewing={!!NativeCommitDialog} />
   return (
     <section className={'native-chat codex-thread ' + (showEmpty ? 'codex-empty' : '')} data-running={running ? 'true' : undefined} aria-label="原生 Agent 对话">
       {toolbarSlot ? createPortal(toolbar, toolbarSlot) : null}
-      {commitOpen && <NativeCommitDialog
-        status={gitStatus}
-        busy={gitBusy}
-        feedback={gitFeedback}
-        onClose={() => setCommitOpen(false)}
-        onCommit={commit}
-        onStage={(paths) => gitMutation('stage', paths, '已暂存所选文件。')}
-        onUnstage={(paths) => gitMutation('unstage', paths, '已取消暂存所选文件。')}
-        onPush={push}
-        onCreatePr={createPr}
-      />}
+      {NativeCommitDialog && <NativeCommitDialog {...git.dialogProps} />}
       {historyOpen && <NativeHistory thread={thread} dirId={dirId} onClose={() => setHistoryOpen(false)} />}
       {!showEmpty && (
         <div className={'codex-thread-body' + (hasDiff ? ' has-diff' : '')}>
@@ -796,10 +653,7 @@ export default function NativeAgent({ thread, conversations }) {
         {showEmpty && <ChatIntro working />}
         <Composer
           threadId={thread.id}
-          nativeMode
-          nativeDirId={dirId}
-          nativeOptions={{ plan, fast }}
-          nativeCommandActions={nativeCommandActions}
+          native={{ commands: nativeCommands, shellCommand, actions: nativeCommandActions, submit }}
           starting={showEmpty}
           working
           hideStarters

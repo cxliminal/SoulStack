@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { mkdir } from 'node:fs/promises'
-import { chromium } from 'playwright-core'
+import { launchChrome } from './ui-browser.mjs'
 import { appFor } from '../server/app.mjs'
 import { fixture } from '../tests/fixture.mjs'
 
@@ -20,6 +20,7 @@ const later = '还要准备开幕致辞。'
 const grouped = '新建纸艺工作坊项目，下面加一项寄出材料包。'
 const blocked = '再建一项确认展厅档期，把印制导览手册的优先级调高，另建整理展品照片。'
 const waiting = '新建夏日市集项目，关联一项制作摊位地图。'
+const collaborators = '记录林舟和闻冬是合作伙伴'
 const linkedEdit = '新建展品图录项目，把整理展品照片放进这个项目并调高优先级，另建独立待办整理志愿者名单。'
 const task = (title, extra = {}) => ({ kind: 'task', changes: { title, ...extra } })
 const project = (title, child) => [
@@ -28,6 +29,17 @@ const project = (title, child) => [
 ]
 const model = async ({ text, records }) => {
   const replies = new Map([
+    [
+      collaborators,
+      [
+        '请核对两位联系人与合作关系。',
+        [
+          { kind: 'person', changes: { title: '林舟' } },
+          { kind: 'person', changes: { title: '闻冬' } },
+          { kind: 'relation', changes: { fromId: '@0', toId: '@1', title: '合作伙伴' } },
+        ],
+      ],
+    ],
     [first, ['我把展览筹备拆成了两项待办，请确认。', [task('确认展厅档期'), task('联系插画师')]]],
     [second, ['还有两项展前准备，请一起核对。', [task('印制导览手册'), task('预订运输车辆')]]],
     [later, ['请核对开幕前的准备事项。', [task('准备开幕致辞')]]],
@@ -103,7 +115,7 @@ try {
   const decisions = async () =>
     (await pool.query('SELECT "proposalId",decision FROM approvals ORDER BY "proposalId"')).rows
   await mkdir('.local', { recursive: true })
-  browser = await chromium.launch({ channel: 'chrome' })
+  browser = await launchChrome()
   page = await browser.newPage({ viewport: desktop, locale: 'zh-CN', timezoneId: 'Asia/Shanghai' })
   page.setDefaultTimeout(5500)
   page.on('pageerror', (err) => issues.push(err.message))
@@ -390,6 +402,22 @@ try {
   const final = await confirm('拒绝', await review('拒绝', [blockedParent, blockedChild]))
   verify(final, 'rejected', [blockedParent, blockedChild])
   assert.equal(final.proposals.filter((p) => p.status === 'pending' || p.status === 'waiting').length, 0)
+  // Relationship previews use the same parent index as the individual card.
+  // Selecting a relationship alone must never approve unselected contacts.
+  const [from, to, link] = await send(collaborators, true)
+  await check(link).check()
+  const missingPeople = await review('批准', [link])
+  assert.match(await missingPeople.innerText(), /请先批准或同时勾选关联的联系人/)
+  assert.ok(await button('确认批准', missingPeople).isDisabled())
+  await cancel(missingPeople)
+  await selected(link)
+  await check(to).check()
+  await check(from).check()
+  const linked = await confirm('批准', await review('批准', [from, to, link]))
+  verify(linked, 'executed', [from, to, link])
+  const target = (p) => linked.proposals.find((row) => row.id === p.id).receipt.targetId
+  const relation = linked.records.find((row) => row.id === target(link))
+  assert.deepEqual([relation.fromId, relation.toId], [target(from), target(to)])
   const [visibleA, visibleB] = await send(first, true)
   const [hidden] = await send(later, true)
   const turns = (await state()).conversations
@@ -409,7 +437,7 @@ try {
   await selected()
   assert.deepEqual(issues, [])
   console.log(
-    'Chrome 批量审批验证通过。单轮及跨轮选择、刷新保护、确认取消、批准和拒绝、逐项回执、项目依赖、重复及过期跳过、320 和 375 像素布局均已覆盖。',
+    'Chrome 批量审批验证通过。单轮及跨轮选择、刷新保护、确认取消、批准和拒绝、逐项回执、项目与联系人依赖、重复及过期跳过、320 和 375 像素布局均已覆盖。',
   )
 } catch (error) {
   if (page)

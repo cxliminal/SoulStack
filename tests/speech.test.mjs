@@ -379,15 +379,20 @@ test(
   '离线引擎真实中文音频、短句、静音和四人分离',
   { skip: !process.env.SOULSTACK_TEST_FIXTURES },
   async (t) => {
-    const { api, create, file, poll } = await harness(t)
     const get = (name) => readFile(join(process.env.SOULSTACK_TEST_FIXTURES, name + '.wav'))
+    // The direct recognizer does not use the meeting server or a database.
+    // Release its model before starting the separate diarization process.
     const worker = createSpeechWorker()
-    t.after(() => worker.close())
+    try {
+      const local = (buffer) => transcribeLocal(worker, { buffer, language: 'zh-CN' })
+      assert.equal((await local(Buffer.from(encodeWav16k(new Int16Array(48000))))).text, '')
+      assert.match((await local(await get('pause'))).text, /等一下/)
+      assert.match((await local(await get('story'))).text, /参加项目会议/)
+    } finally {
+      worker.close()
+    }
+    const { api, create, file, poll } = await harness(t)
     assert.equal((await api('speech')).ready, true)
-    const local = (buffer) => transcribeLocal(worker, { buffer, language: 'zh-CN' })
-    assert.equal((await local(Buffer.from(encodeWav16k(new Int16Array(48000))))).text, '')
-    assert.match((await local(await get('pause'))).text, /等一下/)
-    assert.match((await local(await get('story'))).text, /参加项目会议/)
     const m = await create()
     await api(m + '/audio', file(await get('four')))
     // Real local diarization can take longer than the short mock jobs.

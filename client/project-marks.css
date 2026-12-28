@@ -1,0 +1,104 @@
+/* A folder’s tab and cover stay in the category’s chosen colour. */
+.folder-mark {
+  --size: 1.32em;
+  display: inline-block;
+  position: relative;
+  width: var(--size);
+  height: calc(var(--size) * 0.83);
+  flex: none;
+  perspective: 80px;
+  filter: drop-shadow(0 2px 2px color-mix(in srgb, var(--folder) 25%, transparent));
+  vertical-align: -0.12em;
+}
+.folder-mark::before,
+.folder-mark::after,
+.folder-mark i {
+  content: '';
+  position: absolute;
+  display: block;
+}
+.folder-mark::before {
+  inset: 8% 0 0;
+  border-radius: 14% 14% 16% 16% / 16% 16% 20% 20%;
+  background: color-mix(in srgb, var(--folder) 76%, #151d3e);
+}
+.folder-mark i:first-child {
+  inset: 0 52% 60% 0;
+  border-radius: 24% 24% 0 0;
+  background: color-mix(in srgb, var(--folder) 76%, #151d3e);
+}
+.folder-mark i:nth-child(2) {
+  inset: 19% 8% 10%;
+  background: #ffffffe8;
+  border-radius: 11%;
+  transition: translate 0.45s var(--spring);
+}
+.folder-mark::after {
+  inset: 25% 0 0;
+  border-radius: 13% 13% 15% 15% / 19% 19% 25% 25%;
+  transform-origin: bottom;
+  transition: transform 0.55s var(--spring);
+  background: linear-gradient(165deg, color-mix(in srgb, var(--folder) 50%, white), var(--folder) 82%);
+  box-shadow:
+    inset 0 1px 1px #ffffff9e,
+    inset 0 -1px 1px #0002;
+}
+.folder-mark[data-open='true']::after,
+button:hover .folder-mark::after {
+  transform: rotateX(-37deg) skewX(-7deg);
+}
+.folder-mark[data-open='true'] i:nth-child(2),
+button:hover .folder-mark i:nth-child(2) {
+  translate: 0 -13%;
+}
+.shell main .project-row .folder:has(.folder-mark) {
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+}
+.project-row .folder-mark {
+  --size: clamp(30px, 3.1vw, 42px);
+}
+.progress-dial {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  flex: none;
+  aspect-ratio: 1;
+  font-variant-numeric: tabular-nums;
+}
+.progress-dial svg {
+  width: 100%;
+  height: 100%;
+  stroke-width: 4;
+  transform: rotate(-90deg);
+}
+.progress-dial circle + circle {
+  transition:
+    stroke-dashoffset 0.7s var(--curve),
+    opacity 0.3s;
+}
+@starting-style {
+  .progress-dial circle + circle {
+    stroke-dashoffset: 100;
+  }
+}
+.progress-dial.big {
+  width: clamp(68px, 6.5vw, 98px);
+  font-size: clamp(18px, 1.8vw, 25px);
+}
+.progress-dial.big svg {
+  stroke-width: 2.6;
+  filter: drop-shadow(0 3px 3px #24305112);
+}
+.progress-dial.big strong {
+  position: absolute;
+  font-weight: 590;
+  letter-spacing: -0.04em;
+}
+.progress-dial.big small {
+  font-size: 0.58em;
+  font-weight: 500;
+  margin-inline-start: 1px;
+}

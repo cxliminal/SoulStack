@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { BookOpen, NotebookPen } from 'lucide-react'
-import { api, go, useStack, formatDate } from './common'
+import { api, go, useDraft, useStack, formatDate } from './common'
 import { LinkDialog } from './note-relationships-ui'
 
 function Diary({ date, session, close }) {
@@ -141,41 +141,59 @@ export function NoteDiaryButton({ date, session }) {
   )
 }
 
-export function SaveDraftNote({ ready, onBusy, busy }) {
-  const { draft, setDraft, toast, attachments } = useStack()
+// Paired devices cannot call a model or attach files. Give the same space to
+// private writing, keeping Enter available for new lines.
+export function PairedCapture() {
+  const { drafts, draftKey } = useStack()
+  const { text, saving: busy } = useDraft(drafts, draftKey)
+  return (
+    <div className="paired-capture lens" data-lens="">
+      <a href="#notes" aria-label="打开笔记"><NotebookPen size={19} /></a>
+      <textarea
+        aria-label="私密速记"
+        placeholder="写一条私密笔记…"
+        rows={1}
+        value={text}
+        onChange={(event) => drafts.set(draftKey, event.target.value)}
+      />
+      <SaveDraftNote paired ready={Boolean(text.trim())} busy={busy} />
+    </div>
+  )
+}
+
+export function SaveDraftNote({ ready, busy, paired = false }) {
+  const { drafts, draftKey, toast, attachments } = useStack()
   const request = useRef()
   const files = attachments.items.length > 0
   async function save() {
     if (!ready || files || busy) return
-    if (draft !== request.current?.text)
-      request.current = {
-        id: crypto.randomUUID(),
-        text: draft,
-        path: '速记/' + formatDate(new Date(), true).replaceAll(':', '.'),
-      }
     try {
-      onBusy(true)
-      await api('notes', { op: 'clip', id: request.current.id, path: request.current.path, markdown: draft })
-      request.current = null
-      setDraft((value) => (value === draft ? '' : value))
-      toast('已存入私密速记')
+      await drafts.save(draftKey, async (draft) => {
+        if (draft !== request.current?.text)
+          request.current = {
+            id: crypto.randomUUID(),
+            text: draft,
+            path: '速记/' + formatDate(new Date(), true).replaceAll(':', '.'),
+          }
+        await api('notes', { op: 'clip', id: request.current.id, path: request.current.path, markdown: draft })
+        request.current = null
+        toast('已存入私密速记')
+      })
     } catch (e) {
       toast(e.message)
-    } finally {
-      onBusy(false)
     }
   }
   return (
     <button
-      className="nr-save"
+      className={paired ? 'paired-save' : 'nr-save'}
       type="button"
-      aria-label="存笔记"
+      aria-label={paired ? '保存私密速记' : '存笔记'}
       disabled={!ready || files || busy}
       title={files ? '请先移除附件，再保存文字' : '保存为私密笔记，不发送给 AI'}
       onClick={save}
     >
-      <NotebookPen size={16} />
-      <span>存笔记</span>
+      {!paired && <NotebookPen size={16} />}
+      <span>{paired ? (busy ? '保存中…' : '保存') : '存笔记'}</span>
     </button>
   )
 }

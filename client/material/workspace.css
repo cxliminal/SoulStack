@@ -153,6 +153,11 @@ body .soul-subpage > .soul-page-shell {
   user-select: none;
   -webkit-user-select: none;
 }
+@media (prefers-reduced-motion: no-preference) {
+  .date-window {
+    transition: height 0.34s var(--curve);
+  }
+}
 .date-track {
   position: relative;
 }

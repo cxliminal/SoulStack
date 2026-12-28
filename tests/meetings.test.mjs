@@ -173,9 +173,11 @@ test('会议原音频受控落盘、SHA-256 校验、HTTP Range 播放、软删�
   const audioTempDir = await mkdtemp(join(tmpdir(), 'ss-meeting-audio-'))
   const prevAudioDir = process.env.SOULSTACK_MEETING_AUDIO_DIR
   process.env.SOULSTACK_MEETING_AUDIO_DIR = audioTempDir
+  let app
   let server
   try {
-    server = appFor(pool, { permissions: async () => ({ status: 'granted' }) }).listen(0, '127.0.0.1')
+    app = appFor(pool, { permissions: async () => ({ status: 'granted' }) })
+    server = app.listen(0, '127.0.0.1')
     await once(server, 'listening')
     const base = 'http://127.0.0.1:' + server.address().port
 
@@ -185,7 +187,13 @@ test('会议原音频受控落盘、SHA-256 校验、HTTP Range 播放、软删�
       headers: { 'Content-Type': 'application/json', 'X-Soul-Stack': 'local' },
       body: JSON.stringify({
         op: 'create',
-        changes: { title: '录音存储测试会', status: 'completed', language: 'zh' },
+        changes: {
+          title: '录音存储测试会',
+          status: 'completed',
+          language: 'zh',
+          // Exercise storage independently of any speech models installed on the host.
+          speechOptions: { autoTranscribe: false },
+        },
       }),
     })
     assert.equal(createRes.status, 200)
@@ -203,6 +211,7 @@ test('会议原音频受控落盘、SHA-256 校验、HTTP Range 播放、软删�
     })
     assert.equal(upRes.status, 200)
     const savedAudio = await upRes.json()
+    assert.ok(!savedAudio.transcription && !savedAudio.transcriptionError)
     assert.equal(savedAudio.sha256, expectedSha)
     assert.equal(Number(savedAudio.sizeBytes), wav.length)
 
@@ -278,7 +287,8 @@ test('会议原音频受控落盘、SHA-256 校验、HTTP Range 播放、软删�
     const remaining = await tx(pool, (db) => meetingsList(db), false)
     assert.equal(remaining.length, 0)
   } finally {
-    if (server) server.close()
+    if (server) await server[Symbol.asyncDispose]()
+    await app?.locals.closeAgents()
     if (prevAudioDir === undefined) delete process.env.SOULSTACK_MEETING_AUDIO_DIR
     else process.env.SOULSTACK_MEETING_AUDIO_DIR = prevAudioDir
     await rm(audioTempDir, { recursive: true, force: true })
@@ -724,17 +734,19 @@ test('实时会议分段保存与状态变更同事务，断线重试按录制�
   const original=process.env.SOULSTACK_MEETING_AUDIO_DIR
   const root=await mkdtemp(join(tmpdir(),'soul-retry-'))
   process.env.SOULSTACK_MEETING_AUDIO_DIR=root
-  const server=appFor(pool,{listModels:async()=>[]}).listen(0,'127.0.0.1')
+  const app=appFor(pool,{listModels:async()=>[]})
+  const server=app.listen(0,'127.0.0.1')
   await once(server,'listening')
   t.after(async()=>{
     await server[Symbol.asyncDispose]()
+    await app.locals.closeAgents()
     if(original===undefined) delete process.env.SOULSTACK_MEETING_AUDIO_DIR
     else process.env.SOULSTACK_MEETING_AUDIO_DIR=original
     await rm(root,{recursive:true,force:true})
     await close()
   })
   const base='http://127.0.0.1:'+server.address().port
-  const start=async(status)=> (await tx(pool,db=>manageMeeting(db,{op:'create',changes:{title:'录制恢复',status,consentConfirmed:status==='recording'}}))).meeting
+  const start=async(status)=> (await tx(pool,db=>manageMeeting(db,{op:'create',changes:{title:'录制恢复',status,consentConfirmed:status==='recording',speechOptions:{autoTranscribe:false}}}))).meeting
   const meeting=await start('recording')
   const send=async(id,captureId,offsetMs,status,len=1800)=>{
     const form=new FormData()
@@ -747,6 +759,7 @@ test('实时会议分段保存与状态变更同事务，断线重试按录制�
   const a=await send(meeting.id,firstKey,0,'paused')
   const first=await a.json()
   assert.equal(a.status,200)
+  assert.ok(!first.transcription && !first.transcriptionError)
   assert.equal((await meetingDetail(pool,meeting.id)).meeting.status,'paused')
   const retry=await send(meeting.id,firstKey,0,'paused')
   assert.equal((await retry.json()).id,first.id)
@@ -755,6 +768,7 @@ test('实时会议分段保存与状态变更同事务，断线重试按录制�
   const b=await send(meeting.id,crypto.randomUUID(),2000,'completed')
   assert.equal(b.status,200)
   const last=await b.json()
+  assert.ok(!last.transcription && !last.transcriptionError)
   const detail=await meetingDetail(pool,meeting.id)
   assert.equal(detail.audios.length,2)
   assert.equal(detail.meeting.durationSeconds,4)

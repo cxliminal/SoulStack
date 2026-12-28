@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react'
 import { ArrowUpRight, ChevronLeft, ChevronRight, Focus, UserRound } from 'lucide-react'
-import { Modal, colorFor, useStack } from './common'
+import { colorFor, useStack } from './common'
+import { Modal } from './page-shell'
 import './people-graph.css'
 
 const ME = 'me'

@@ -1,5 +1,5 @@
 import { poster, decodedPoster, scenes, sceneBounds } from './catalog'
-import { koiPaths } from './koi-paths'
+import { createKoi } from './koi'
 import vertex from './screen.glsl?raw'
 import reliefVertex from './relief.vert?raw'
 import { createRelief, readRelief } from './relief'
@@ -32,10 +32,19 @@ function shader(gl, type, src) {
 function link(gl, key) {
   const fragment = fragments['./' + key + '.glsl']
   if (!fragment) throw new Error('Missing wallpaper renderer: ' + key)
-  const program = gl.createProgram()
-  const vs = shader(gl, gl.VERTEX_SHADER, key === 'zodiac3d' ? reliefVertex : vertex)
   const environment = key === 'zodiac3d' || key === 'cinema' ? atmosphere : ''
-  const fs = shader(gl, gl.FRAGMENT_SHADER, [common, environment, fragment].join('\n'))
+  return compile(
+    gl,
+    key,
+    key === 'zodiac3d' ? reliefVertex : vertex,
+    [common, environment, fragment].join('\n'),
+  )
+}
+
+function compile(gl, key, vertexSource, fragmentSource) {
+  const program = gl.createProgram()
+  const vs = shader(gl, gl.VERTEX_SHADER, vertexSource)
+  const fs = shader(gl, gl.FRAGMENT_SHADER, fragmentSource)
   try {
     gl.attachShader(program, vs)
     gl.attachShader(program, fs)
@@ -77,8 +86,7 @@ export function createStage(canvas) {
   const tile = texture(gl, 1, gl.REPEAT)
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, noiseTable())
   const paint = texture(gl, 0, gl.CLAMP_TO_EDGE)
-  const paths = new Float32Array(12)
-  let program, renderer, time, size, bounds, shoal, photo, fish, relief, selected
+  let program, renderer, time, size, bounds, photo, fish, relief, selected
   const uniform = (key) => gl.getUniformLocation(program, key)
   return {
     mount(id, image) {
@@ -93,7 +101,6 @@ export function createStage(canvas) {
         time = uniform('t')
         size = uniform('canvas')
         bounds = uniform('crop')
-        shoal = uniform('shoal[0]')
         gl.uniform1i(uniform('seeds'), 1)
         gl.uniform1i(uniform('paint'), 0)
         gl.uniform1i(uniform('fishTex'), 2)
@@ -119,21 +126,10 @@ export function createStage(canvas) {
         gl.bindTexture(gl.TEXTURE_2D, paint)
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, photo)
       }
-      if (image?.fish && !fish) {
-        fish = texture(gl, 2, gl.CLAMP_TO_EDGE)
-        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
-        try {
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image.fish)
-        } finally {
-          gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
-        }
-        // The silhouette moves at sub-pixel speeds. Mipmaps suppress scale
-        // shimmer, especially in small gallery tiles and mobile viewports.
-        gl.generateMipmap(gl.TEXTURE_2D)
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
-      }
-      if (fish && !image?.fish) {
-        gl.deleteTexture(fish)
+      if (image?.fish) {
+        fish ||= createKoi(gl, program, image.fish, compile, texture)
+      } else if (fish) {
+        fish.dispose()
         fish = null
       }
     },
@@ -147,7 +143,7 @@ export function createStage(canvas) {
     },
     frame(seconds) {
       if (!selected) return
-      if (shoal) gl.uniform4fv(shoal, koiPaths(seconds, canvas.width / canvas.height, paths))
+      fish?.draw(seconds, canvas.width, canvas.height)
       gl.uniform1f(time, seconds)
       if (relief) relief.draw()
       else gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
@@ -157,7 +153,7 @@ export function createStage(canvas) {
       relief?.dispose()
       gl.deleteTexture(tile)
       gl.deleteTexture(paint)
-      if (fish) gl.deleteTexture(fish)
+      fish?.dispose()
     },
   }
 }

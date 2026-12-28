@@ -1,4 +1,4 @@
-import { getModule } from './modules.mjs'
+import { installedLinks } from './module-links.mjs'
 
 export const dockLimit = 8
 export const defaultDock = ['today', 'tasks', 'projects', 'chat']
@@ -55,18 +55,12 @@ export const defaultDockItems = () => defaultDock.map((key) => ({ key }))
 // A recreated custom extension can reuse the old slug. Keep its shortcuts
 // tied to the extension identity, and never use a stored string as a URL.
 export function dockExtensions(modules = [], customExtensions = []) {
-  return modules.flatMap(({ moduleId }) => {
-    const module = getModule(moduleId, customExtensions)
-    if (!module?.route) return []
-    return [
-      {
-        key: module.uid ? 'extension:' + module.uid : module.route,
-        route: module.route,
-        label: module.shortName,
-        icon: module.icon,
-      },
-    ]
-  })
+  return installedLinks(modules, customExtensions).map(({ uid, route, shortName, icon }) => ({
+    key: uid ? 'extension:' + uid : route,
+    route,
+    label: shortName,
+    icon,
+  }))
 }
 
 export function availableButtons(modules, customExtensions) {

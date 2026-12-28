@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import http from 'node:http'
 import { once } from 'node:events'
 import { mkdir } from 'node:fs/promises'
-import { chromium } from 'playwright-core'
+import { launchChrome } from './ui-browser.mjs'
 import { appFor } from '../server/app.mjs'
 import { fixture } from '../tests/fixture.mjs'
 
@@ -30,7 +30,7 @@ try {
   await once(server, 'listening')
   const url = 'http://127.0.0.1:' + server.address().port
 
-  browser = await chromium.launch({ channel: 'chrome' })
+  browser = await launchChrome()
   const context = await browser.newContext({ viewport: { width: 1366, height: 900 } })
   page = await context.newPage()
   page.on('pageerror', (e) => errors.push(e.message))

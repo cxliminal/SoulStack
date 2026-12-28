@@ -19,10 +19,12 @@ import {
   X,
 } from 'lucide-react'
 import { buildCategoryTree, indentedLabel, isDescendant, levelBadge } from '../shared/project-categories.mjs'
-import { api, Busy, Modal, useStack } from './common'
+import { api, Busy, useStack } from './common'
+import { Modal } from './page-shell'
 import './field-manager.css'
 import { FolderMark } from './project-marks'
-import { CATEGORY_COLORS, CategoryPill } from './category-pill'
+import { CATEGORY_COLORS } from './category-pill'
+import './project-categories.css'
 
 const normalize = (s) =>
   String(s || '')

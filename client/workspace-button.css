@@ -1,0 +1,31 @@
+.workspace-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 12.5px;
+  line-height: 1.2;
+  max-width: 190px;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.workspace-trigger:hover {
+  background: var(--soft);
+  border-color: var(--accent-soft, var(--accent));
+}
+
+.workspace-trigger.muted {
+  color: var(--muted);
+}
+
+.workspace-trigger.custom {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  background: color-mix(in srgb, var(--accent) 7%, var(--panel));
+}

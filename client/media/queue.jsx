@@ -19,7 +19,8 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import { api, Busy, formatDate, go, Modal, useStack } from '../common'
+import { api, Busy, formatDate, go, useStack } from '../common'
+import { Modal } from '../page-shell'
 import { setEncodingInput } from '../encoder-handoff.mjs'
 import { videoFile } from '../../shared/video-encoder.mjs'
 import { MEDIA_ID } from '../../shared/media-downloads.mjs'

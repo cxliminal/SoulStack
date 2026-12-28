@@ -378,6 +378,8 @@ export function FocusMusic({ session, pomodoro }) {
   const [open, setOpen] = useState(false)
   const { prefs: p } = state
   const selected = p.music || p.ambience
+  const title = selected ? mixTitle(p) : '专注音乐'
+  const detail = selected ? status(state, session) : '钢琴、白噪音、雨声等 ' + tracks.length + ' 种声音'
   useEffect(
     () => () => {
       if (!session) stopPreview()
@@ -388,7 +390,7 @@ export function FocusMusic({ session, pomodoro }) {
     <div className="fm-compact" data-silent="">
       <button
         type="button"
-        aria-label="选择专注音乐"
+        aria-label={(selected ? '选择专注音乐，' : '选择') + title + ' ' + detail}
         className="fm-open"
         onClick={(e) => {
           e.currentTarget.focus({ preventScroll: true })
@@ -396,11 +398,9 @@ export function FocusMusic({ session, pomodoro }) {
         }}
       >
         <Headphones size={19} />
-        <span className="fm-name" title={mixTitle(p)}>
-          <strong>{selected ? mixTitle(p) : '专注音乐'}</strong>
-          <small>
-            {selected ? status(state, session) : '钢琴、白噪音、雨声等 ' + tracks.length + ' 种声音'}
-          </small>
+        <span className="fm-name" title={title}>
+          <strong>{title}</strong>
+          <small>{detail}</small>
         </span>
         <ChevronRight size={16} />
       </button>

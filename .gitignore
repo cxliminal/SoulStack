@@ -25,6 +25,7 @@ pg/
 *.db
 *.db-*
 *.zip
+!/scripts/folia-stage/release.zip
 *.mov
 *.webm
 *.har

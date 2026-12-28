@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { ArchiveRestore, ArrowDownToLine, FileText, Folder, LockKeyhole, Trash2 } from 'lucide-react'
 import { api } from './common'
-import { paragraphDiff } from './note-workbench.mjs'
+import { noteStamp, paragraphDiff } from './note-workbench.mjs'
 import { NoteDialog } from './notes-library'
 import { linkedPages } from './notes-inspector'
 import { assetURL, Attachment } from './notes-preview'
@@ -57,12 +57,6 @@ export const templates = [
   ['提示词实验', '## 模型与参数\n\n\n## 输入样本\n\n\n## 提示词\n\n\n## 输出对比\n\n\n## 验证结论\n\n'],
   ['日复盘', '## 今天完成了什么\n\n\n## 学到了什么\n\n\n## 明天先做什么\n\n- [ ] '],
 ]
-export const noteStamp = (value) =>
-  new Date(value).toLocaleString('zh-CN', {
-    dateStyle: 'short',
-    timeStyle: 'short',
-    timeZone: 'Asia/Shanghai',
-  })
 
 function History({ note, submit, busy }) {
   const [items, setItems] = useState(null)

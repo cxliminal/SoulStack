@@ -1,4 +1,28 @@
 @media (prefers-reduced-motion: no-preference) {
+  /* The shell and lazy routes use these before any editor has loaded.
+     Keep text legible throughout the brief movement of a panel. */
+  @keyframes pane-arrive {
+    from {
+      translate: 0 5px;
+    }
+  }
+  @keyframes menu-arrive {
+    from {
+      translate: 0 -4px;
+      scale: 0.99;
+    }
+  }
+  @keyframes unfold-detail {
+    from {
+      transform: translateY(6px);
+    }
+  }
+  @keyframes time-pulse {
+    50% {
+      scale: 0.8;
+      opacity: 0.72;
+    }
+  }
   @keyframes unfold {
     from {
       opacity: 0;
@@ -127,9 +151,8 @@
   .shell .day-list .day-items {
     animation: none;
   }
-  .shell .day-list .day-entry > .task-row {
-    animation: surface-in 0.48s var(--curve) calc(65ms + var(--order, 0) * 43ms) backwards;
-  }
+  /* The list already unfolds as a unit. Keep new rows immediately visible
+     and clickable. DayItems animates only moved and departing rows. */
   .shell .day-head h1,
   .shell .day-off {
     animation: reveal 0.46s var(--curve) backwards;

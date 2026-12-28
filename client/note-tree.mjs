@@ -1,4 +1,4 @@
-import { folderOf, titleOf } from '../shared/note-links.mjs'
+import { folderOf, titleOf } from '../shared/note-catalog.mjs'
 
 const collator = new Intl.Collator('zh-CN', { numeric: true })
 // Siblings share the same prefix. Break numeric ties (e.g. 1 and 01)

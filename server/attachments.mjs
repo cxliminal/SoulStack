@@ -220,6 +220,7 @@ export async function conversationList(db) {
     WHERE NOT EXISTS(SELECT 1 FROM chat_threads t WHERE t.id=c."threadId" AND t."archivedAt" IS NOT NULL)
     ORDER BY c."createdAt", c.id`)
   return rows.map((row) => {
+    if (!row.dayPlan) delete row.dayPlan
     if (row.nativeContent) {
       row.nativeInfo = { ...(row.nativeInfo || {}), content: row.nativeContent }
       delete row.nativeContent

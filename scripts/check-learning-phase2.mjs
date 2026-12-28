@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { mkdir } from 'node:fs/promises'
-import { chromium } from 'playwright-core'
+import { engine, launchUiBrowser } from './ui-browser.mjs'
 import { appFor } from '../server/app.mjs'
 import { tx } from '../server/db.mjs'
 import { mutate } from '../server/store.mjs'
@@ -50,7 +50,7 @@ try {
   await once(server, 'listening')
   const url = 'http://127.0.0.1:' + server.address().port
   await mkdir('.local', { recursive: true })
-  browser = await chromium.launch({ channel: 'chrome' })
+  browser = await launchUiBrowser()
   page = await browser.newPage({
     serviceWorkers: 'block',
     viewport: { width: 1366, height: 900 },
@@ -119,8 +119,20 @@ try {
   await btn('保存卡片', dlg).click()
   await dlg.waitFor({ state: 'detached' })
 
-  // Verify sidebar shows due badge "2"
-  await page.locator('.app-library a[href="#learning"] .launch-count', { hasText: '2' }).waitFor({state:'attached'})
+  // Check the badge as the user sees it. The closed menu is unmounted.
+  const checkReviewBadge = async (expected) => {
+    await btn('更多功能').click()
+    const link = page.locator('.app-library:popover-open a[href="#learning"]')
+    await link.waitFor()
+    const badge = link.locator('.launch-count')
+    if (expected) {
+      await badge.waitFor()
+      assert.equal(await badge.innerText(), String(expected))
+    } else assert.equal(await badge.count(), 0)
+    await btn('关闭菜单').click()
+    await link.waitFor({state:'detached'})
+  }
+  await checkReviewBadge(2)
 
   // 2. Run flashcard review queue for both cards
   await page.getByRole('button', { name: /开始复习（2）/ }).click()
@@ -135,7 +147,7 @@ try {
   await dlg.getByText(/回忆正确率 100%/).waitFor()
   await btn('完成并返回', dlg).click()
   await dlg.waitFor({ state: 'detached' })
-  assert.equal(await page.locator('.app-library a[href="#learning"] .launch-count').count(), 0)
+  await checkReviewBadge(0)
 
   // 3. Switch to 资料与卡点 tab -> add resource + bump +5 + sync evidence
   await page.getByRole('button', { name: /资料与卡点/ }).click()
@@ -178,7 +190,7 @@ try {
   await dlg.waitFor({ state: 'detached' })
 
   // Verify the converted mistake card now exists and shows as due (badge 1)
-  await page.locator('.app-library a[href="#learning"] .launch-count', { hasText: '1' }).waitFor({state:'attached'})
+  await checkReviewBadge(1)
   await shot('learning-phase2-desktop')
 
   // 5. Go to #learning overview -> verify review settings + interactive heatmap click
@@ -210,7 +222,7 @@ try {
   await page.locator('.learning-overview').waitFor()
 
   assert.deepEqual(errors, [])
-  console.log('Chrome learning Phase 2 acceptance passed (desktop + mobile, zero overflow, zero errors)')
+  console.log(engine, 'learning Phase 2 acceptance passed (desktop + mobile, zero overflow, zero errors)')
 } finally {
   await browser?.close()
   await new Promise((resolve) => (server ? server.close(resolve) : resolve()))

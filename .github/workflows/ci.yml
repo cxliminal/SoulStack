@@ -27,6 +27,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - run: node scripts/check-client-build.mjs
       - run: npm run test:core
       - run: node scripts/check-public-tree.mjs
 

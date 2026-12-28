@@ -1,7 +1,8 @@
 import { DateTime } from 'luxon'
 import { check, zone } from './db.mjs'
-import { resolveTime } from './context.mjs'
-import { nextDate, validRule } from '../shared/recurrence.mjs'
+import { quotedClock, requestsReminder, resolveTime } from './reminder-time.mjs'
+import { hourlyWindow, quotedHourRule, resolveHourly } from './chat-hourly.mjs'
+import { intervalHours, nextDate, validRule } from '../shared/recurrence.mjs'
 import { DEFAULT_HOLIDAY_CONFIG, nextChineseWorkday } from '../shared/holidays.mjs'
 
 const weekdays = '一二三四五六日'
@@ -16,7 +17,7 @@ const deniedSeries = new RegExp(
   'g',
 )
 const negated =
-  /(?:别|不要|不用|无需|不想|禁止|不是)(?:设置|改成|按|停止|结束|关闭|改动?|更改|取消|修改)?(?:每|天天|重复|整个系列|后续|全部|本次|这次)|不再(?:每|天天)/
+  /(?:别|不要|不用|无需|不想|不必|不需要|禁止|不是)(?:再|设置|改成|按|停止|结束|关闭|改动?|更改|取消|修改)?(?:每|间隔|天天|重复|整个系列|后续|全部|本次|这次)|不再(?:每|间隔|天天)/
 const scopeHelp = '请说明只改本次，还是修改整个系列。'
 const firstHelp = '请说明第一次的计划日期和明确的重复规则。'
 
@@ -37,7 +38,8 @@ function frequency(text) {
   const week = !workday && !cnWorkday && text.match(/每(?:个)?(?:周|星期|礼拜)([一二三四五六日天1-7])?(?!次)/)
   const month = text.match(/每个?月(?:的)?(?:([零一二三四五六七八九十两\d]+)(?:日|号)|初)?/)
   const daily = /每天|每日|每一天|天天|每晚|每早|每个早上|每个晚上/.test(text)
-  const rules = [after, cnWorkday, workday, week, month, daily].filter(Boolean)
+  const hourly = quotedHourRule(text)
+  const rules = [after, cnWorkday, workday, week, month, daily, hourly].filter(Boolean)
   if (
     rules.length !== 1 ||
     /每(?:周|月|天).*?(?:、|和|及|与)(?:周|星期)?[一二三四五六日天\d]|每(?:周|月|天)[两二三四五六七八九\d]次|每(?:个)?月(?:的)?(?:底|末|最后|第)|每周末/.test(
@@ -47,6 +49,7 @@ function frequency(text) {
   )
     return null
   if (after) return { rule: 'after:' + integer(after[1]) }
+  if (hourly) return { rule: hourly }
   if (cnWorkday) return { rule: 'cn_workdays' }
   if (workday) return { rule: 'weekdays' }
   if (daily) return { rule: 'daily' }
@@ -123,6 +126,12 @@ export function recurrenceChanges({ op, evidence }, changes, before, now, source
   const text = evidence.normalize('NFKC').replace(/\s/g, '')
   const active = before?.seriesActive && before.status === 'active'
   const editing = op === 'update' || op === 'cancel'
+  if (op === 'create' && !('repeatRule' in changes)) {
+    // Recover an explicit cadence if the model only returned the first task.
+    const hourly = quotedHourRule(text)
+    if (hourly) changes.repeatRule = hourly
+    else if (/每天|每日/.test(text) && /[一二三四五六七八九十两\d][点时:]/.test(text)) changes.repeatRule = 'daily'
+  }
   const hasRule = Object.hasOwn(changes, 'repeatRule')
   const message = source.normalize('NFKC').replace(/\s/g, '')
   const positive = message.replace(deniedSeries, '')
@@ -136,7 +145,7 @@ export function recurrenceChanges({ op, evidence }, changes, before, now, source
     if (whole) check(message === positive, scopeHelp)
     const scope = whole ? 'series' : 'once'
     check(!('repeatScope' in changes) || changes.repeatScope === scope, scopeHelp)
-    check(scope === 'series' || !hasRule, '仅改本次不能修改重复规则。')
+    check(scope === 'series' || (!hasRule && !('repeatUntil' in changes)), '仅改本次不能修改重复规则。')
     changes.repeatScope = scope
     changes.seriesVersion = before.seriesVersion
   } else {
@@ -161,6 +170,12 @@ export function recurrenceChanges({ op, evidence }, changes, before, now, source
   }
   if (!hasRule) {
     if (active) check(!stopped.test(text), '请确认是否保留本次并停止后续重复。')
+    if ('repeatUntil' in changes) {
+      check(active && intervalHours(before.repeatRule), '请先指定按小时重复的待办。')
+      const { until } = hourlyWindow(evidence, source, now)
+      check(until, '请说明重复结束时间。')
+      changes.repeatUntil = until
+    }
     if (
       active &&
       changes.remindAt &&
@@ -179,8 +194,9 @@ export function recurrenceChanges({ op, evidence }, changes, before, now, source
     spec && validRule(spec.rule) && spec.rule === changes.repeatRule,
     '原话无法核对重复规则，请明确频率或完成后间隔的天数。',
   )
+  if (intervalHours(spec.rule)) return resolveHourly(evidence, source, now, changes, before)
   let { date, fixed } = firstDate(text, spec, before, now, changes.remindAt ? reminderLead(text) : 0, holidayCfg)
-  if (changes.remindAt) {
+  if (changes.remindAt || (spec.rule === 'daily' && requestsReminder(text))) {
     let at = recurringTime(text, date, now.minus({ days: 1 }))
     if (!fixed && DateTime.fromISO(at, { zone }) <= now) {
       date = DateTime.fromISO(nextDate(spec.rule, date.toISODate(), date.toISODate(), holidayCfg), { zone })
@@ -188,6 +204,13 @@ export function recurrenceChanges({ op, evidence }, changes, before, now, source
     }
     check(DateTime.fromISO(at, { zone }) > now, '首次提醒时间已过，请确认首次日期和时间。')
     changes.remindAt = at
+  } else if (spec.rule === 'daily') {
+    const clock = quotedClock(evidence.normalize('NFKC'))
+    if (clock) {
+      changes.planTime = clock
+      if (!fixed && DateTime.fromISO(date.toISODate() + 'T' + clock, { zone }) <= now)
+        date = date.plus({ days: 1 })
+    }
   }
   changes.planDate = date.toISODate()
   return !!changes.remindAt

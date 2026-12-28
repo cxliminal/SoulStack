@@ -15,10 +15,10 @@ import {
   Settings2,
   Paperclip,
 } from 'lucide-react'
-import { Badge, colorFor, Empty, useStack } from './common'
+import { Badge, colorFor, Empty, useStack, ProjectPinMark } from './common'
 import { LiquidSelection } from './liquid'
 import { useVisitState } from './visit-state'
-import { FolderMark, ProjectMenuButton, ProjectPinMark, ProgressDial } from './project-marks'
+import { FolderMark, ProjectMenuButton, ProgressDial, progressLabel, projectPeriod } from './project-marks'
 
 function Branch({ open, children, depth }) {
   return (
@@ -348,16 +348,12 @@ export function ProjectInspector({
             <Badge status={p.status} />
             <span>
               <CheckCheck size={16} />
-              已完成 {done} / {related.length}
+              {progressLabel(done, related.length)}
             </span>
             {(p.startDate || p.dueDate) && (
               <span>
                 <CalendarDays size={15} />
-                {p.startDate && p.dueDate
-                  ? p.startDate + ' – ' + p.dueDate
-                  : p.startDate
-                    ? '开始 ' + p.startDate
-                    : '截止 ' + p.dueDate}
+                {projectPeriod(p)}
               </span>
             )}
             {!!p.attachments?.length && (

@@ -1,7 +1,7 @@
 // Browser check with a disposable workspace, real Web Audio and no external notifications.
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { chromium, firefox, webkit } from 'playwright-core'
+import { engine, launchUiBrowser } from './ui-browser.mjs'
 import { appFor } from '../server/app.mjs'
 import { local, tx } from '../server/db.mjs'
 import { manageMeeting } from '../server/meetings.mjs'
@@ -11,7 +11,7 @@ import { tick } from '../server/worker.mjs'
 import { fixture } from '../tests/fixture.mjs'
 
 const { pool, close } = await fixture()
-const server = appFor(pool, {
+const app = appFor(pool, {
   permissions: async () => ({ status: 'denied' }),
   listModels: async () => [],
   model: async ({ text }) => ({
@@ -25,15 +25,12 @@ const server = appFor(pool, {
       dependsOn: null,
     })),
   }),
-}).listen(0, '127.0.0.1')
+})
+const server = app.listen(0, '127.0.0.1')
 let browser
 try {
   await once(server, 'listening')
-  const engine = process.env.UI_ENGINE || 'chrome'
-  browser =
-    engine === 'chrome'
-      ? await chromium.launch({ channel: 'chrome' })
-      : await { webkit, firefox }[engine].launch({ executablePath: process.env.UI_EXECUTABLE })
+  browser = await launchUiBrowser()
   const page = await browser.newPage({ locale: 'zh-CN', reducedMotion: 'reduce' })
   page.setDefaultTimeout(10000)
   const errors = []
@@ -129,10 +126,20 @@ try {
   const toggle = (name) => page.getByRole('switch', { name, exact: true })
   const volume = page.getByRole('slider', { name: '音效音量' })
   await soundPanel()
+  // Opening the panel queues tap feedback on a timer so a write can claim it.
+  // Separate that gesture from the preview, before installing the virtual clock.
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)))
+  assert.ok(
+    (await clips()).every((ms) => ms === tap),
+    '进入音效面板只触发轻触音',
+  )
   await button('试听到点提醒').click()
   await nextSound()
   const preview = await clips()
-  assert.ok(preview.length === 1 && preview[0] > 1000, '试听能单独播放提醒铃声')
+  assert.ok(
+    preview.length === 1 && preview[0] > 1000,
+    '试听能单独播放提醒铃声，实际时长（ms）' + JSON.stringify(preview),
+  )
   await volume.press('ArrowLeft')
   assert.equal(await volume.inputValue(), '54')
   await toggle('点击反馈').click()
@@ -308,6 +315,7 @@ try {
   console.log(engine + ' 网页音效检查通过')
 } finally {
   await browser?.close()
-  server.close()
+  await server[Symbol.asyncDispose]()
+  await app.locals.closeAgents()
   await close()
 }

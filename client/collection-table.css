@@ -1,0 +1,461 @@
+[data-view='project-table'] th[aria-sort] button,
+[data-view='project-table'] th button:hover {
+  color: var(--deep);
+}
+[data-view='project-table'] .entity-card-title {
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+
+.data-table-wrap {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  overflow-x: auto;
+}
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+  min-width: 680px;
+}
+.data-table th {
+  text-align: left;
+  padding: 10px 12px;
+  background: var(--pale);
+  border-bottom: 1px solid var(--line);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.data-table th button {
+  padding: 0;
+  border: none;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.data-table td {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+.data-table td.meta {
+  display: table-cell;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.data-table tr:last-child td {
+  border-bottom: none;
+}
+.data-table tr:hover td {
+  background: var(--surface-2);
+}
+.data-table tbody tr[class*='state-'] td {
+  background: var(--st-bg, #fff);
+}
+.data-table tbody tr[class*='state-'] td:first-child {
+  box-shadow: inset 3.5px 0 0 var(--st-accent);
+}
+.data-table tbody tr[class*='state-']:hover td {
+  filter: brightness(0.985);
+}
+.table-inline-select {
+  width: auto;
+  min-width: 92px;
+  padding: 3px 7px;
+  font-size: 12.5px;
+  border-radius: 8px;
+}
+.table-status {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+.table-status select.table-inline-select {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  min-width: 0;
+  cursor: pointer;
+}
+.table-status:is(:hover, :focus-within) .badge {
+  outline: 2px solid var(--st-accent);
+  outline-offset: 2px;
+}
+.shell main .data-table-wrap {
+  scrollbar-width: thin;
+  overscroll-behavior-x: contain;
+}
+.shell main .data-table th {
+  background: #ffffff58;
+  padding: 16px;
+}
+.shell main .data-table td {
+  padding: 14px 16px;
+  vertical-align: middle;
+}
+.shell .data-table .table-inline-select {
+  min-height: 34px;
+  border: var(--rim);
+  font-size: 13px;
+  border-radius: 19px;
+  color: var(--ink);
+}
+.shell main .data-table tbody tr {
+  transition: background-color 0.2s;
+}
+.shell main .data-table tbody tr:hover {
+  background: #ffffff67;
+}
+@media (max-width: 680px) {
+  .shell main .data-table th,
+  .shell main .data-table td {
+    padding: 12px;
+  }
+  .shell main .data-table :is(th, td):first-child {
+    position: sticky;
+    left: 0;
+    background: var(--light);
+    z-index: 1;
+    max-width: 116px;
+    min-width: 107px;
+    border-right: 1px solid var(--line);
+  }
+  .shell main .data-table td .entity-card-title {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
+/* Tasks share the list's glass, including its dark themes. Keep the sort
+   controls above the rows and freeze the entire title cell on small screens. */
+.shell main .task-viewport .data-table-wrap {
+  color: var(--lens-ink);
+  border: 1px solid var(--lens-line);
+  border-radius: var(--inner-radius);
+  background: #ffffff09;
+  box-shadow: inset 0 1px 1px #ffffff40;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  isolation: isolate;
+  scroll-padding: 50px 5px 5px 0;
+  scrollbar-color: var(--scroll-thumb) transparent;
+  --frozen: color-mix(in srgb, var(--light) 95%, white);
+  --highlight: #ffffff3b;
+}
+html[data-tone='dark'] .task-layout .task-viewport .data-table-wrap {
+  --frozen: color-mix(in srgb, var(--ink) 77%, #08162e);
+  --highlight: #ffffff18;
+}
+.shell .task-panel .data-table {
+  min-width: 835px;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  color: var(--lens-ink);
+  font-variant-numeric: tabular-nums;
+}
+.task-panel .data-table .col-projectId {
+  width: 20%;
+}
+.task-panel .data-table .col-priority {
+  width: 100px;
+}
+.task-panel .data-table .col-status {
+  width: 92px;
+}
+.task-panel .data-table :is(.col-planDate, .col-dueDate) {
+  width: 106px;
+}
+.shell main .task-panel .data-table :is(th, td) {
+  padding: 0 9px;
+  text-align: left;
+  border: 0;
+  vertical-align: middle;
+  color: inherit;
+}
+.shell main .task-panel .data-table th {
+  position: sticky;
+  top: 0;
+  height: 45px;
+  z-index: 3;
+  color: var(--lens-muted);
+  background: linear-gradient(to bottom, #ffffff12, transparent), var(--frozen);
+  box-shadow: inset 0 1px 0 #ffffff26;
+  border-bottom: 1px solid var(--lens-line);
+}
+.shell .task-panel .data-table th button {
+  min-height: 36px;
+  font-size: 12.5px;
+  font-weight: 570;
+  color: inherit;
+  gap: 6px;
+}
+.shell .task-panel .data-table th svg {
+  opacity: 0.52;
+}
+.shell .task-panel .data-table th[aria-sort] button,
+.shell .task-panel .data-table th button:hover {
+  color: var(--lens-blue);
+}
+.shell .task-panel .data-table th[aria-sort] svg,
+.shell .task-panel .data-table th button:hover svg {
+  opacity: 1;
+}
+.shell main .task-panel .data-table th:first-child {
+  padding-left: 49px;
+}
+.shell main .task-panel .data-table tbody tr,
+.shell main .task-panel .data-table tbody tr[class*='state-'] td {
+  background: transparent;
+  box-shadow: none;
+  filter: none;
+}
+.shell main .task-panel .data-table tbody tr[class*='state-'] td {
+  height: 64px;
+  padding-block: 10px;
+  transition: background-color 0.2s var(--curve);
+}
+.shell main .task-panel .data-table tbody tr + tr td {
+  border-top: 1px solid var(--lens-line);
+}
+.shell main .task-panel .data-table tbody tr:is(:hover, :focus-within) td {
+  background-color: var(--highlight);
+}
+.shell .task-panel .table-task {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+  padding-left: 7px;
+}
+.shell .task-panel .table-task-link {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--lens-ink);
+  text-align: left;
+}
+.task-panel .table-task-link .task-title {
+  font-size: 14.5px;
+  font-weight: 570;
+  letter-spacing: 0.005em;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.task-panel .table-task-link:hover .task-title {
+  color: var(--lens-blue);
+}
+.task-panel :is(.state-completed, .state-cancelled) .table-task-link .task-title {
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, currentColor 54%, transparent);
+  color: var(--lens-muted);
+  font-weight: 460;
+}
+.table-task-meta,
+.table-task-meta > span:not(.truncate) {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 430;
+  color: var(--lens-muted);
+  line-height: 1.45;
+}
+.table-task-meta > span:not(.truncate) {
+  gap: 3px;
+  flex: none;
+}
+.shell .task-panel .table-field {
+  display: block;
+  position: relative;
+}
+.shell .task-panel .table-field > :is(.dot, svg) {
+  position: absolute;
+  top: 50%;
+  left: 10px;
+  translate: 0 -50%;
+  z-index: 1;
+  pointer-events: none;
+}
+.table-project .dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #ffffff38;
+}
+.table-project .dot.unset {
+  background: transparent;
+  border: 1px dashed var(--lens-muted);
+}
+.shell main .task-panel .table-field select.table-inline-select {
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  border: 1px solid transparent;
+  border-radius: 13px;
+  background: transparent;
+  color: var(--lens-ink);
+  padding: 4px 25px 4px 25px;
+  font-size: 13px;
+  font-weight: 480;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.shell main .task-panel .table-field select::picker-icon {
+  opacity: 0.47;
+}
+.shell main .task-panel .table-field select:is(:hover, :focus-visible) {
+  background-color: var(--highlight);
+  border-color: var(--lens-line);
+}
+/* Leave room for the native menu arrow even with long project titles. */
+.table-project-name {
+  position: absolute;
+  inset-inline: 25px;
+  top: 50%;
+  translate: 0 -50%;
+  pointer-events: none;
+  z-index: 1;
+  font-size: 13px;
+}
+.shell main .task-panel .table-project select.table-inline-select {
+  color: transparent;
+}
+.shell main .task-panel .table-status select.table-inline-select {
+  height: 100%;
+  padding: 0;
+}
+.shell main .task-panel .table-project select::picker-icon {
+  color: var(--lens-ink);
+}
+.shell main .task-panel .table-field select option {
+  color: var(--ink);
+}
+.shell .task-panel .table-priority {
+  color: var(--lens-muted);
+}
+.table-priority.high svg {
+  color: var(--st-overdue-ink);
+}
+.table-priority.medium svg {
+  color: var(--st-today-ink);
+}
+.table-priority.low svg {
+  color: var(--st-completed-ink);
+}
+html[data-tone='dark'] .task-layout .table-priority.high svg {
+  color: #ffa698;
+}
+html[data-tone='dark'] .task-layout .table-priority.medium svg {
+  color: #ffd284;
+}
+html[data-tone='dark'] .task-layout .table-priority.low svg {
+  color: #7ee4c1;
+}
+.shell main .task-panel .table-priority select.table-inline-select {
+  padding-left: 30px;
+  max-width: 76px;
+}
+.shell .task-panel .data-table :is(.table-unset, time) {
+  color: var(--lens-muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.shell .task-panel .data-table .table-unset {
+  opacity: 0.7;
+}
+.shell .task-panel .data-table time.is-today {
+  color: var(--lens-blue);
+  font-weight: 620;
+}
+.shell .task-panel .data-table time.is-late {
+  color: #a03738;
+  font-weight: 570;
+}
+html[data-tone='dark'] .task-layout .task-panel .data-table time.is-late {
+  color: #ffbdb0;
+}
+@container tasks (width < 835px) {
+  .shell main .task-panel .data-table-wrap {
+    --title-width: clamp(119px, 44cqw, 258px);
+    --project-width: clamp(125px, 51cqw, 166px);
+    --date-width: clamp(78px, calc((100cqw - var(--title-width) - 12px) / 2), 106px);
+    scroll-padding-inline-start: var(--title-width);
+  }
+  .shell main .task-panel .data-table {
+    width: calc(var(--title-width) + var(--project-width) + 192px + 2 * var(--date-width));
+    min-width: 100%;
+  }
+  .task-panel .data-table .col-title {
+    width: var(--title-width);
+  }
+  .task-panel .data-table .col-projectId {
+    width: var(--project-width);
+  }
+  .task-panel .data-table :is(.col-planDate, .col-dueDate) {
+    width: var(--date-width);
+  }
+  .shell main .task-panel .data-table :is(th, td):first-child {
+    position: sticky;
+    left: 0;
+    min-width: 0;
+    max-width: none;
+    border-right: 1px solid var(--lens-line);
+    background: var(--frozen);
+    box-shadow: 5px 0 12px -7px rgb(var(--tint) / 0.25);
+    z-index: 2;
+  }
+  .shell main .task-panel .data-table thead th:first-child {
+    z-index: 4;
+  }
+  .shell main .task-panel .data-table tbody tr[class*='state-'] td:first-child {
+    background: linear-gradient(to right, #ffffff09, transparent), var(--frozen);
+    box-shadow:
+      inset -1px 0 var(--lens-line),
+      6px 0 12px -8px rgb(var(--tint) / 0.24);
+  }
+  .shell main .task-panel .table-task {
+    padding-left: 2px;
+    gap: 9px;
+  }
+  .shell .task-panel .table-task .task-title {
+    font-size: 14px;
+  }
+}
+@container tasks (width < 420px) {
+  .shell main .task-panel .data-table :is(th, td):nth-last-child(-n + 2) {
+    padding-inline: 4px;
+  }
+  .shell main .task-panel .data-table th button {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .shell .task-panel .data-table time {
+    font-size: 12px;
+  }
+  .shell main .task-panel .data-table th:first-child {
+    padding-left: 38px;
+  }
+  .shell .task-panel .table-task .mini-check {
+    width: 18px;
+    height: 18px;
+  }
+}

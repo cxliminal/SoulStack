@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { mkdir } from 'node:fs/promises'
-import { chromium } from 'playwright-core'
+import { launchChrome } from './ui-browser.mjs'
 import { fixture } from '../tests/fixture.mjs'
 import { local, tx } from '../server/db.mjs'
 import { mutate } from '../server/store.mjs'
@@ -43,7 +43,7 @@ try {
   await once(server, 'listening')
   const url = 'http://127.0.0.1:' + server.address().port
   await mkdir('.local', { recursive: true })
-  browser = await chromium.launch({ channel: 'chrome' })
+  browser = await launchChrome()
   page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN' })
   page.setDefaultTimeout(6000)
   const errors = []

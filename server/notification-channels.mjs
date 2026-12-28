@@ -157,6 +157,19 @@ function safeChannelError(channel, error) {
   return message.slice(0, 500)
 }
 
+export async function notificationSettings(db) {
+  const settingsRow = await one(
+    db,
+    'SELECT *, "updatedAt"::text AS revision FROM notification_settings WHERE singleton=true',
+  )
+  return {
+    revision: settingsRow?.revision,
+    quietHoursEnabled: Boolean(settingsRow?.quietHoursEnabled),
+    quietStart: settingsRow?.quietStart || '22:30',
+    quietEnd: settingsRow?.quietEnd || '08:00',
+  }
+}
+
 export async function notificationHubState(db) {
   const { rows: chanRows } = await db.query(
     'SELECT *, "updatedAt"::text AS revision FROM notification_channels ORDER BY "isBuiltin" DESC, ordinal ASC, "createdAt" ASC',
@@ -164,10 +177,7 @@ export async function notificationHubState(db) {
   const { rows: routeRows } = await db.query(
     'SELECT *, "updatedAt"::text AS revision FROM notification_routes ORDER BY scenario ASC',
   )
-  const settingsRow = await one(
-    db,
-    'SELECT *, "updatedAt"::text AS revision FROM notification_settings WHERE singleton=true',
-  )
+  const settings = await notificationSettings(db)
   const { rows: delivRows } = await db.query(
     'SELECT * FROM notification_deliveries ORDER BY "createdAt" DESC LIMIT 60',
   )
@@ -184,13 +194,6 @@ export async function notificationHubState(db) {
       revision: r?.revision,
     }
   })
-
-  const settings = {
-    revision: settingsRow?.revision,
-    quietHoursEnabled: Boolean(settingsRow?.quietHoursEnabled),
-    quietStart: settingsRow?.quietStart || '22:30',
-    quietEnd: settingsRow?.quietEnd || '08:00',
-  }
 
   return { channels, routes, settings, deliveries: delivRows }
 }

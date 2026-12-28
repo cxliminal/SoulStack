@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { Bell, Mic, X } from 'lucide-react'
 import { useStack, go } from './common'
-import { upcomingMeetings } from '../shared/meeting-reminders.mjs'
+import { meetingWindow } from '../shared/meeting-reminders.mjs'
 const Start = React.lazy(async () => ({ default: (await import('./meetings')).StartMeetingModal }))
 const setting = 'soulstack.meeting-invites'
 const key = 'soulstack.meeting-dismissed'
@@ -20,9 +20,11 @@ function save(name, value) {
   window.dispatchEvent(new Event(changed))
 }
 function useSettings() {
-  const [, update] = useState(0)
+  const [revision, update] = useState(0)
   useEffect(() => {
-    const reload = () => update((v) => v + 1)
+    const reload = (event) => {
+      if (event.key == null || event.key === setting || event.key === key) update((v) => v + 1)
+    }
     window.addEventListener(changed, reload)
     window.addEventListener('storage', reload)
     return () => {
@@ -30,11 +32,17 @@ function useSettings() {
       window.removeEventListener('storage', reload)
     }
   }, [])
-  return read(setting) !== 'off'
+  return React.useMemo(
+    () => ({
+      enabled: read(setting) !== 'off',
+      dismissed: (read(key) || '').split(',').filter(Boolean),
+    }),
+    [revision],
+  )
 }
 
 export function MeetingReminderSettings() {
-  const enabled = useSettings()
+  const { enabled } = useSettings()
   return (
     <button
       type="button"
@@ -64,24 +72,39 @@ export function QuickRecording({ onClose }) {
 }
 
 export function MeetingReminder({ blocked }) {
-  const { data } = useStack()
-  const [now, setNow] = useState(Date.now)
+  const {
+    data: { records, timeBlocks, meetings },
+  } = useStack()
+  const [invite, setInvite] = useState(null)
   const [selected, setSelected] = useState(null)
-  const enabled = useSettings()
+  const { enabled, dismissed } = useSettings()
   useEffect(() => {
-    if (!enabled || blocked) return
-    const tick = () => setNow(Date.now())
-    tick()
-    const interval = setInterval(tick, 30000)
-    window.addEventListener('focus', tick)
-    return () => {
-      clearInterval(interval)
-      window.removeEventListener('focus', tick)
+    if (!enabled || blocked) {
+      setInvite(null)
+      return
     }
-  }, [enabled, blocked])
+    let timer
+    function update() {
+      clearTimeout(timer)
+      if (document.hidden) return
+      const { invites, nextAt } = meetingWindow({ records, timeBlocks, meetings }, Date.now(), dismissed)
+      setInvite(invites[0] || null)
+      // A tab with no upcoming meetings needs no timer. Clamp long delays
+      // to the browser limit and recalculate after sleep or a clock change.
+      if (nextAt !== null) timer = setTimeout(update, Math.min(nextAt - Date.now(), 2_147_483_647))
+    }
+    update()
+    window.addEventListener('focus', update)
+    document.addEventListener('visibilitychange', update)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('focus', update)
+      document.removeEventListener('visibilitychange', update)
+    }
+  }, [enabled, blocked, dismissed, records, timeBlocks, meetings])
   useEffect(() => {
-    if (blocked) setSelected(null)
-  }, [blocked])
+    if (blocked || !enabled) setSelected(null)
+  }, [blocked, enabled])
   if (!enabled || blocked) return null
   if (selected)
     return (
@@ -97,8 +120,6 @@ export function MeetingReminder({ blocked }) {
         />
       </React.Suspense>
     )
-  const dismissed = (read(key) || '').split(',').filter(Boolean)
-  const invite = upcomingMeetings(data, now).find((m) => !dismissed.includes(m.key))
   if (!invite) return null
   return (
     <aside className="media-dock top meeting-invite" aria-label="会议录音提示">

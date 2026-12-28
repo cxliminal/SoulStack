@@ -1,0 +1,446 @@
+.mini-cal-shell {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.mini-cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--pale);
+}
+.mini-cal-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+}
+.mini-cal-weekdays span {
+  padding: 7px 6px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.mini-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  /* Keep draggable entries inside their own day even in a short scroll pane. */
+  grid-auto-rows: minmax(max-content, auto);
+}
+.mini-cal-cell {
+  min-height: 102px;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.mini-cal-cell:nth-child(7n) {
+  border-right: none;
+}
+.mini-cal-cell.is-outside {
+  background: var(--fill);
+}
+.mini-cal-cell.is-outside :is(.mini-cal-daynum, .mobile-date) {
+  color: var(--muted);
+}
+.mini-cal-cell.is-today {
+  background: var(--fill);
+}
+.mini-cal-daytop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 12px;
+}
+.mini-cal-daynum {
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.mini-cal-cell.is-today .mini-cal-daynum {
+  color: var(--purple);
+}
+.mini-cal-add {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  border-radius: 6px;
+  padding: 0;
+  opacity: 0.45;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.mini-cal-cell:hover .mini-cal-add {
+  opacity: 1;
+}
+.mini-cal-pill {
+  justify-content: flex-start;
+  width: 100%;
+  text-align: left;
+  border: none;
+  border-left: 3px solid var(--pill-color, #6e60ea);
+  background: color-mix(in srgb, var(--pill-color, #6e60ea) 11%, #fff);
+  color: var(--ink);
+  border-radius: 5px;
+  padding: 2px 5px;
+  font-size: 11.5px;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mini-cal-pill:hover {
+  background: color-mix(in srgb, var(--pill-color, #6e60ea) 20%, #fff);
+}
+.mini-cal-pill[class*='state-'] {
+  border-left: 3px solid var(--st-accent);
+  background: var(--st-badge);
+  color: var(--st-ink);
+}
+.mini-cal-pill[class*='state-']:hover {
+  filter: brightness(0.96);
+}
+.mini-cal-pill.done {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.mini-cal-pill[data-project-pinned]::before {
+  content: '置顶';
+  margin-inline-end: 4px;
+  color: var(--deep);
+  font-size: 0.9em;
+  font-weight: 600;
+}
+
+@media (max-width: 720px) {
+  .mini-cal-cell {
+    min-height: 76px;
+    padding: 4px;
+  }
+}
+
+.shell main .mini-cal-head .outline:has(svg) {
+  width: 34px;
+  padding: 0;
+}
+
+.mini-cal-head strong {
+  font-size: 16px;
+  margin-inline: 6px;
+  font-weight: 610;
+  letter-spacing: -0.018em;
+}
+
+.shell .mini-cal-shell {
+  overflow: clip;
+}
+
+.mini-cal-cell .mobile-date {
+  display: none;
+}
+
+.shell main .mini-cal-weekdays {
+  background: #ffffff20;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+}
+
+.shell .mini-cal-cell {
+  position: relative;
+  padding: 7px 8px;
+  min-width: 0;
+  gap: 5px;
+}
+
+.shell .mini-cal-cell button.mini-cal-daynum {
+  font-size: 13px;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 3px 6px;
+  gap: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.shell .mini-cal-cell button.mini-cal-daynum:hover {
+  background: #fffb;
+}
+
+.shell main .mini-cal-cell.is-today {
+  background: #ffffff42;
+}
+
+.shell main .mini-cal-cell.is-today button.mini-cal-daynum {
+  background: var(--accent);
+  color: white;
+  box-shadow: var(--float);
+}
+
+.shell .mini-cal-cell .mini-cal-pill {
+  border-radius: 8px;
+  padding-block: 4px;
+  display: block;
+  min-height: 24px;
+  font-size: 12px;
+}
+
+.shell .mini-cal-add:focus-visible {
+  opacity: 1;
+}
+
+.mini-day-more {
+  margin: 0 auto;
+  font-size: 12px;
+  color: var(--deep);
+}
+
+.project-day {
+  border-top: 1px solid var(--line);
+  padding: 8px clamp(14px, 2vw, 25px) 29px;
+  min-height: 250px;
+}
+
+.project-day header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.project-day h3 {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+  margin: 18px 0;
+}
+
+.project-day h3 small {
+  margin-left: 6px;
+  color: var(--muted);
+}
+
+.project-day-entry {
+  background: #ffffff45;
+  border: var(--rim);
+  border-radius: 17px;
+  padding: 14px;
+  width: 100%;
+  min-width: 0;
+  gap: 10px;
+  justify-content: start;
+  text-align: left;
+  margin-top: 6px;
+  color: var(--ink);
+}
+
+.project-day-entry small {
+  color: var(--muted);
+  flex: none;
+  font-weight: 425;
+}
+
+.project-day-entry:hover {
+  background: #fffb;
+}
+
+.project-day-entry > span:not(.folder-mark, .badge) {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 680px) {
+  .mini-cal-head strong {
+    font-size: 14px;
+    margin-inline: 1px;
+  }
+  .shell .mini-cal-cell {
+    padding: 0;
+    min-height: 53px;
+  }
+  .shell .mini-cal-cell > :not(.mobile-date) {
+    display: none;
+  }
+  .shell .mini-cal-cell .mobile-date {
+    display: grid;
+    width: 100%;
+    height: 100%;
+    place-items: center;
+    gap: 2px;
+    align-content: center;
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 520;
+    line-height: 1;
+    padding: 5px 0;
+    min-height: 52px;
+  }
+  .shell .mini-cal-cell .mobile-date span {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+  }
+  .shell .mini-cal-cell .mobile-date[aria-current] span {
+    background: var(--accent);
+    color: #fff;
+  }
+  .mobile-date i {
+    display: flex;
+    gap: 3px;
+    height: 6px;
+  }
+  .mobile-date i b {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+  }
+}
+
+/* Month and week grids share a pinned weekday line. The day pager keeps
+   its own time scroller so arrow-key navigation and swipe gestures survive. */
+
+.shell .task-viewport .mini-cal-weekdays {
+  flex: none;
+}
+
+.shell .task-viewport .mini-cal-grid {
+  flex: 1 1 0;
+  align-content: start;
+}
+
+.shell .task-viewport .mini-cal-shell[data-period='week'] .mini-cal-grid {
+  align-content: stretch;
+}
+
+.shell .task-viewport :is(.inline-day, .day-hours, .hours-content) {
+  min-height: 0;
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.shell .task-viewport .day-hours :is(.date-track, .date-preview) {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.shell .task-viewport .day-weeks {
+  flex: none;
+}
+
+.shell .task-viewport .mini-cal-shell[data-period='day'] {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.shell .task-viewport .calendar-day.inline-day {
+  min-height: 255px;
+  overflow: clip;
+}
+
+.shell .task-viewport .day-week {
+  padding-block: 7px;
+}
+
+.shell .task-viewport .time-track {
+  height: auto;
+  flex: 1 1 0;
+}
+
+.shell .task-viewport .time-unscheduled {
+  min-height: 58px;
+  max-height: clamp(58px, 32%, 118px);
+  align-items: start;
+  padding-block: 7px;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.shell .task-viewport .time-unscheduled[data-expanded='true'] {
+  max-height: max(102px, 53%);
+}
+
+.shell .task-viewport .time-unscheduled > div {
+  min-height: 0;
+  align-self: stretch;
+}
+
+.shell .task-viewport .time-unscheduled > span {
+  grid-template-columns: auto auto;
+  justify-content: center;
+  align-items: center;
+}
+
+.shell .task-viewport .time-unscheduled > span button {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 680px) {
+  .shell .task-viewport .mini-cal-head strong {
+    font-size: 13px;
+    white-space: nowrap;
+  }
+}
+
+@container tasks (height < 410px) {
+  .shell .task-viewport .day-week {
+    padding: 4px 6px;
+  }
+  .shell .task-viewport .calendar-day .day-of-week {
+    padding-block: 3px 8px;
+    gap: 2px;
+    min-height: 47px;
+    font-size: 11px;
+    line-height: 1.25;
+    border-radius: 13px;
+  }
+  .shell .task-viewport .day-of-week b {
+    font-size: 16px;
+  }
+  .shell .task-viewport .day-of-week i:not(.liquid-selection) {
+    bottom: 3px;
+  }
+  .shell .task-viewport .time-locations {
+    padding-block: 3px;
+    min-height: 33px;
+  }
+  .shell .task-viewport .time-track {
+    padding-block: 6px 12px;
+    overscroll-behavior-y: auto;
+    mask-image: linear-gradient(transparent, #000 6px calc(100% - 8px), transparent);
+  }
+  .shell .task-viewport .time-unscheduled > div {
+    max-height: 57px;
+  }
+  .shell .task-viewport .time-unscheduled[data-expanded='true'] > div {
+    max-height: none;
+  }
+}
+
+@container tasks (height < 325px) {
+  .shell .task-viewport .mini-cal-weekdays span {
+    padding-block: 3px;
+  }
+}
+
+@container tasks (height < 325px) and (width < 380px) {
+  .shell main .task-viewport .mini-cal-head {
+    justify-content: center;
+  }
+}

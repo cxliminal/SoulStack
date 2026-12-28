@@ -3,14 +3,19 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { randomUUID } from 'node:crypto'
-import { readFile, mkdir } from 'node:fs/promises'
+import { readFile, mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
 import { createServer } from 'node:http'
-import { chromium, webkit, firefox } from 'playwright-core'
+import { engine, launchUiBrowser } from './ui-browser.mjs'
+import createTestQr from 'kugoumusicapi/module/login_qr_create.js'
 import { fixture } from '../tests/fixture.mjs'
 import { appFor } from '../server/app.mjs'
+import { checkFoliaDefaults, checkFoliaStage, checkFoliaVideo } from './check-folia-stage.mjs'
+import { checkQQPlaylists, qqFixture, qqMediaFixture, setupQQFixtures } from './check-qq-playlists.mjs'
 
-function silence() {
-  const buf = Buffer.alloc(44 + 16000 * 12)
+function silence(seconds = 12) {
+  const buf = Buffer.alloc(44 + 16000 * seconds)
   buf.write('RIFF')
   buf.writeUInt32LE(buf.length - 8, 4)
   buf.write('WAVEfmt ', 8)
@@ -26,9 +31,39 @@ function silence() {
   return buf
 }
 const { pool, close } = await fixture()
+const keys = await mkdtemp(join(tmpdir(), 'soul-music-fixture-'))
+process.env.SOULSTACK_DBSTUDIO_KEY_FILE = join(keys, 'test-key')
+process.env.SOULSTACK_FOLIA_CACHE_DIR = join(keys, 'test-media')
 const errors = [],
   requests = []
 const challenge = await readFile('public/icons/soulstack-192.png')
+const directCodes = []
+const directQueries = []
+const fixtureProvider = (provider) => ({
+  name: provider === 'qq' ? 'QQ 音乐' : '酷狗音乐',
+  baseUrl: 'https://example.invalid',
+  async start() {
+    const code = { provider, polls: 0, closed: false }
+    directCodes.push(code)
+    const qr = await createTestQr({ key: 'fixture-' + randomUUID(), qrimg: true })
+    return {
+      qrCode: qr.body.data.base64,
+      expiresIn: mode === 'expire' ? 1 : 30,
+      close() {
+        code.closed = true
+      },
+      async poll() {
+        if (++code.polls === 1) return { status: 'scanned' }
+        return { status: 'success', account: provider + '-server-only' }
+      },
+    }
+  },
+  async search(account, query) {
+    assert.equal(account, provider + '-server-only')
+    directQueries.push([provider, query])
+    return [{ id: 'fixture', title: provider + ' 已登录样本' }]
+  },
+})
 let mode = 'normal',
   polls = 0
 const gateway = createServer((req, res) => {
@@ -75,8 +110,11 @@ await once(gateway, 'listening')
 const address = 'http://127.0.0.1:' + gateway.address().port
 const paired = process.env.MUSIC_PAIRED === '1'
 const mobileToken = paired ? randomUUID() + randomUUID() : ''
+const qq = qqFixture()
 const app = appFor(pool, {
   mobileToken,
+  musicProviders: { qq: { ...fixtureProvider('qq'), ...qq.provider }, kugou: fixtureProvider('kugou') },
+  musicStreamFetch: qqMediaFixture(qq.state, silence(), address),
   permissions: async () => ({ status: 'granted' }),
   listModels: async () => [],
   model: async () => {
@@ -86,7 +124,6 @@ const app = appFor(pool, {
 const server = app.listen(0, '127.0.0.1')
 await once(server, 'listening')
 let browser, page
-const engine = process.env.UI_ENGINE || 'chrome'
 const out = process.env.MUSIC_SHOTS
 const screenshot = async (name) => {
   if (out) {
@@ -102,15 +139,12 @@ try {
     body: JSON.stringify({ op: 'install', moduleId: 'music-player' }),
   })
   assert.equal(installed.status, 200)
-  browser =
+  // Preserve the paired Host header even on browsers without Chrome's DNS flags.
+  const pairedOptions =
     engine === 'chrome'
-      ? await chromium.launch({
-          channel: 'chrome',
-          args: paired
-            ? ['--host-resolver-rules=MAP mobile.soulstack.test 127.0.0.1', '--no-proxy-server']
-            : [],
-        })
-      : await { webkit, firefox }[engine].launch({ executablePath: process.env.UI_EXECUTABLE })
+      ? { args: ['--host-resolver-rules=MAP mobile.soulstack.test 127.0.0.1', '--no-proxy-server'] }
+      : { proxy: { server: base } }
+  browser = await launchUiBrowser(paired ? pairedOptions : {})
   page = await browser.newPage({
     viewport: { width: 1366, height: 900 },
     locale: 'zh-CN',
@@ -120,6 +154,7 @@ try {
   page.setDefaultTimeout(9000)
   page.on('pageerror', (e) => errors.push(e.message))
   await page.route('https://**/*', (route) => route.abort())
+  await setupQQFixtures(page)
   const entry = paired
     ? 'http://mobile.soulstack.test:' + server.address().port + '/?mobileToken=' + mobileToken + '#today'
     : base + '/#music'
@@ -139,26 +174,68 @@ try {
   const search = page.getByLabel('搜索曲库')
   const submit = button('获取二维码', dialog)
   const url = dialog.getByLabel('服务地址')
+  const tabs = page.locator('.mp-tabs')
+  const closeSource = button('关闭音源设置', dialog)
+  const advanced = button('高级选项', dialog)
+  const directQr = async (label) => {
+    await dialog.getByAltText(label + '扫码二维码').waitFor()
+    assert.equal(await dialog.locator('input').count(), 0, '直接扫码不应需要配置')
+    assert.doesNotMatch(await dialog.innerText(), /网关|令牌|服务地址|Token/)
+  }
   await page.locator('.mp-shell').waitFor()
+  await button('Folia，返回 SoulStack 首页').waitFor()
+  const currentCover = page.locator('.mp-carousel button[aria-current="true"]')
+  await currentCover.waitFor()
+  const coverTitle = await currentCover.locator('.mp-carousel-title').innerText()
+  assert.ok(coverTitle.trim())
+  assert.equal(await currentCover.getAttribute('aria-label'), '播放 ' + coverTitle)
   await screenshot('desktop-full')
-  await start.click()
-  await button('QQ 音乐', dialog).click()
-  await url.fill(address)
-  await submit.click()
-  await dialog.getByAltText('QQ 音乐扫码二维码').waitFor()
+  await button('QQ 音乐', tabs).click()
+  await directQr('QQ 音乐')
   await screenshot('qr')
+  const remember = dialog.getByRole('switch', { name: '在这台设备上保持登录' })
+  assert.equal(await remember.getAttribute('aria-checked'), 'true')
+  await remember.click()
+  await dialog.getByText(/仅本次连接/).waitFor()
+  assert.equal(await remember.getAttribute('aria-checked'), 'false')
   await button('酷狗', dialog).click()
-  assert.equal(await url.inputValue(), '')
-  assert.equal(await dialog.locator('img').count(), 0)
-  await url.fill(address)
-  await submit.click()
-  await dialog.getByAltText('酷狗扫码二维码').waitFor()
+  await directQr('酷狗')
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'detached' })
   await page.waitForTimeout(2150)
+  assert.deepEqual(
+    directCodes.map((c) => [c.provider, c.polls, c.closed]),
+    [
+      ['qq', 0, true],
+      ['kugou', 0, true],
+    ],
+  )
   assert.equal(polls, 0, '切换音源或关闭后仍在轮询')
+  mode = 'expire'
+  await button('扫码登录', page.locator('.mp-track-list')).click()
+  await dialog.getByText(/二维码已过期/).waitFor()
+  mode = 'normal'
+  await button('刷新二维码', dialog).click()
+  await directQr('QQ 音乐')
+  await dialog.getByText('已扫码，等待确认').waitFor()
+  await screenshot('scanned')
+  await dialog.waitFor({ state: 'detached' })
+  await page.locator('.mp-track-list').getByText('QQ 音乐已连接').waitFor()
+  await checkQQPlaylists({ page, pool, dialog, button, tabs, start, screenshot, state: qq.state })
+  await search.fill('测试')
+  await page.locator('.mp-track-list').getByText('qq 已登录样本').waitFor()
+  assert.deepEqual(directQueries, [['qq', '测试']])
+  await search.fill('')
+  await start.click()
+  await button('断开连接', dialog).click()
+  await page.locator('.mp-track-list').getByText('扫码登录').waitFor()
+  assert.equal((await pool.query('SELECT 1 FROM music_source_logins')).rowCount, 0)
+  assert.ok(!(await page.context().cookies()).some((item) => item.name === 'soul_folia_qq'))
+  assert.ok(directCodes.every((c) => c.closed))
+  // A custom gateway remains available but is never part of the default path.
   await start.click()
   await button('酷狗', dialog).click()
+  await advanced.click()
   await url.fill(address)
   mode = 'expire'
   await submit.click()
@@ -166,6 +243,8 @@ try {
   assert.equal(polls, 0)
   mode = 'normal'
   await button('QQ 音乐', dialog).click()
+  await advanced.click()
+  assert.equal(await url.inputValue(), '')
   await url.fill(address)
   await submit.click()
   await dialog.getByText('已扫码，等待确认').waitFor()
@@ -192,11 +271,35 @@ try {
   }
   const stage = page.getByRole('dialog', { name: '沉浸式歌词舞台' })
   await stage.locator('button[aria-current=true]').filter({ hasText: '测试终点' }).waitFor()
+  // Withhold progress events across a backward seek and the next line break.
+  // Reduced-motion lyrics must follow the media, even between timeupdates.
+  const held = await page.evaluateHandle(() => {
+    const events = new AbortController()
+    document.addEventListener('timeupdate', (event) => event.stopPropagation(), {
+      capture: true,
+      signal: events.signal,
+    })
+    document.querySelector('audio').currentTime = 5.4
+    return events
+  })
+  try {
+    const current = stage.locator('.mp-stage-simple button[aria-current=true]')
+    await current.filter({ hasText: '测试起点' }).waitFor()
+    await current.filter({ hasText: '测试终点' }).waitFor()
+  } finally {
+    await held.evaluate((events) => events.abort())
+    await held.dispose()
+  }
   await button('暂停', stage).click()
   await button('播放', stage).waitFor()
   await screenshot('lyrics')
   const originalSize = page.viewportSize()
-  for (const [width, height] of [[320, 568], [568, 320], [844, 390], [1366, 768]]) {
+  for (const [width, height] of [
+    [320, 568],
+    [568, 320],
+    [844, 390],
+    [1366, 768],
+  ]) {
     await page.setViewportSize({ width, height })
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
     const visible = await stage.evaluate((el) => {
@@ -204,11 +307,18 @@ try {
       const line = rect('.mp-stage-lyrics button[aria-current=true]')
       const bar = rect('.mp-stage-bar')
       const text = rect('.mp-stage-lyrics')
-      return el.matches(':modal') && el.contains(document.activeElement) &&
-        line.top >= text.top - 1 && line.bottom <= text.bottom + 1 &&
-        line.left >= 0 && line.right <= innerWidth + 1 &&
-        text.bottom < bar.top && bar.bottom <= innerHeight + 1 &&
-        bar.left >= 0 && bar.right <= innerWidth + 1
+      return (
+        el.matches(':modal') &&
+        el.contains(document.activeElement) &&
+        line.top >= text.top - 1 &&
+        line.bottom <= text.bottom + 1 &&
+        line.left >= 0 &&
+        line.right <= innerWidth + 1 &&
+        text.bottom < bar.top &&
+        bar.bottom <= innerHeight + 1 &&
+        bar.left >= 0 &&
+        bar.right <= innerWidth + 1
+      )
     })
     assert.ok(visible, `歌词行与播放控制应同时可操作 ${width}×${height}`)
     if (width === 844) await screenshot('landscape-lyrics')
@@ -221,10 +331,17 @@ try {
     assert.match(request?.cookie || '', /access=server-only/, path)
     assert.doesNotMatch(request.cookie, /HttpOnly|Path=/)
   }
-  await button('酷狗', page.locator('.mp-tabs')).click()
-  await page.getByText(/请先在音源设置中连接当前服务/).waitFor()
+  await button('酷狗', tabs).click()
+  await directQr('酷狗')
+  await remember.click()
+  await dialog.waitFor({ state: 'detached' })
+  assert.equal((await pool.query('SELECT 1 FROM music_source_logins')).rowCount, 0)
+  await page.locator('.mp-track-list').getByText('kugou 已登录样本').waitFor()
+  assert.deepEqual(directQueries.at(-1), ['kugou', '测试'])
   assert.equal(requests.filter((r) => r.path === '/search').length, 1)
   await page.locator('.mp-queue-list').getByText('授权测试音频').waitFor()
+  await start.click()
+  await button('断开连接', dialog).click()
   await start.click()
   await button('Navidrome', dialog).click()
   await url.fill(address)
@@ -241,7 +358,7 @@ try {
     .locator('input[type=file]')
     .first()
     .setInputFiles([
-      { name: '测试录音.wav', mimeType: 'audio/wav', buffer: silence() },
+      { name: '测试录音.wav', mimeType: 'audio/wav', buffer: silence(60) },
       {
         name: '测试录音.lrc',
         mimeType: 'text/plain',
@@ -251,6 +368,7 @@ try {
   await page.locator('.mp-hero h2').filter({ hasText: '测试录音' }).waitFor()
   await button('AI 主题', page.locator('.mp-hero')).click()
   await button('本机标记 B').waitFor()
+  await checkFoliaStage(page, stage, button, screenshot)
   await page.keyboard.press('Escape')
   await page.reload({ waitUntil: 'domcontentloaded' })
   await page.locator('.mp-track-list').getByText('测试录音', { exact: true }).waitFor()
@@ -265,13 +383,22 @@ try {
     await screenshot(width + '-full')
     await start.click()
     await button('酷狗', dialog).click()
-    await url.fill(address)
-    await submit.click()
-    await dialog.getByAltText('酷狗扫码二维码').waitFor()
-    await button('刷新二维码', dialog).scrollIntoViewIfNeeded()
+    await directQr('酷狗')
+    const frame = await dialog.locator('.mp-qr-frame').boundingBox()
+    assert.ok(frame.width >= 180 && frame.y > 0 && frame.y + frame.height <= page.viewportSize().height)
+    assert.ok(
+      await dialog
+        .locator('.mp-source-picker button')
+        .evaluateAll((buttons) =>
+          buttons.every(
+            (button) => button.scrollWidth <= button.clientWidth + 1 && button.clientHeight <= 46,
+          ),
+        ),
+      '音源名称应完整显示在一行 ' + width,
+    )
     await screenshot(width + '-qr')
     assert.ok(await dialog.evaluate((n) => n.scrollWidth <= n.clientWidth + 1), '二维码窗口溢出 ' + width)
-    await button('取消', dialog).click()
+    await closeSource.click()
     await checkWidth()
   }
   page.once('dialog', (dialog) => dialog.accept())
@@ -330,14 +457,16 @@ try {
     return audio?.currentSrc === src && audio.readyState >= 1
   }, media)
   assert.ok(fetched > 0, '浏览器必须实际加载用户指定的音频')
+  await checkFoliaVideo(page, stage, button, screenshot)
+  await checkFoliaDefaults(page, stage, button)
   assert.deepEqual(errors, [])
   console.log(
     engine +
-      ' Folia 通过扫码切换、关闭、过期、确认、凭据隔离、Navidrome、队列、无声播放、LRC 跳转、主题回退、本机文件持久化、HTTPS 无声样本及四种尺寸。',
+      ' Folia 通过扫码切换、退出、临时连接、重启后免扫码恢复歌单、凭据隔离、Navidrome、队列、无声播放、动效切换、歌词解析与校时、主题回退、本机文件持久化、HTTPS 无声样本及四种尺寸。',
   )
 } catch (error) {
   if (page) {
-    await screenshot('failure')
+    await screenshot('failure').catch(() => {})
     console.log(
       await page
         .locator('body')
@@ -354,4 +483,5 @@ try {
   await server[Symbol.asyncDispose]()
   await gateway[Symbol.asyncDispose]()
   await close()
+  await rm(keys, { recursive: true, force: true })
 }

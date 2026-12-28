@@ -459,7 +459,54 @@ main.page-db {
   opacity: 1;
 }
 
+.dbs-draft-mark {
+  margin-inline: 3.5px;
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.dbs-save-issue {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 9px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.dbs-save-issue [role="alert"] {
+  margin-right: auto;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.dbs-save-issue button {
+  flex: none;
+  min-height: 36px;
+  padding-inline: 8px;
+}
+
+.dbs-formatting {
+  position: absolute;
+  right: 10px;
+  bottom: 8px;
+  padding: 4px 8px;
+  font-size: 12px;
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  pointer-events: none;
+}
+
 .dbs-editor-body {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow: hidden;

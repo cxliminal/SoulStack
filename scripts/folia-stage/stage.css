@@ -1,0 +1,80 @@
+:root { --controls-height: 104px; color-scheme: dark; }
+body { background-color: var(--paper, #111827); color: var(--ink); }
+body.video { background: transparent; }
+html, body, #stage { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; }
+/* Settings menus and tooltips portal to body. Keep the stage and its
+   high-z-index panel in one context below these floating controls. */
+#stage { isolation: isolate; }
+.title {
+  position: absolute; inset: 15%; pointer-events: none; text-align: center;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+  font-family: 'Folia Noto Serif SC', 'Songti SC', serif; overflow-wrap: anywhere;
+}
+.title strong { font-size: clamp(28px, 5vw, 66px); font-weight: 500; text-wrap: balance; }
+.title span { opacity: .72; font-size: clamp(15px, 1.5vw, 20px); }
+@media (max-height: 490px) { :root { --controls-height: 74px; } }
+@media (max-width: 600px) {
+  html[data-mode="partita"] { font-size: clamp(13px, 3.65vw, 16px); }
+}
+/* The upstream fit pass reads the padding of the lyric area. Keep the
+   moving letters clear of the sides and the translated line on short screens. */
+@media (max-width: 600px), (max-height: 490px) {
+  html[data-mode="partita"] .p-8:has(> [data-overlap-fit-line]) {
+    padding-inline: clamp(44px, 13vw, 88px);
+  }
+}
+@media (max-height: 490px) {
+  html[data-mode="partita"] { font-size: 13px; }
+  html[data-mode="partita"] .p-8:has(> [data-overlap-fit-line]) {
+    top: 0;
+    transition: top .3s ease;
+  }
+  html[data-mode="partita"]:not(.cursor-auto-hidden) .p-8:has(> [data-overlap-fit-line]) {
+    top: -18px;
+  }
+}
+
+/* The native settings kit, mounted beside the live renderer. */
+.native-panel {
+  position: absolute;
+  z-index: 1000;
+  inset: max(68px, calc(env(safe-area-inset-top) + 54px)) max(18px, env(safe-area-inset-right)) auto auto;
+  width: min(420px, calc(100vw - 36px));
+  max-height: calc(100dvh - 174px - env(safe-area-inset-bottom) - env(safe-area-inset-top));
+  border-radius: 21px;
+  border: 1px solid var(--st-line2);
+  background: var(--st-win);
+  color: var(--st-t1);
+  box-shadow: 0 16px 60px #0004;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  text-align: start;
+  outline: none;
+  font: 14px/1.5 system-ui, 'PingFang SC', sans-serif;
+}
+.native-panel.panel-error { padding: 18px; color: var(--ink); background: var(--paper); cursor: pointer; }
+.native-panel > header {display:flex; align-items:center; gap:6px; padding:10px 14px; border-bottom:1px solid var(--st-line)}
+.native-panel > header strong {flex:1; font-size:15px; font-weight:600}
+.native-panel > header button {display:grid; place-items:center; width:34px; height:34px; border-radius:12px; color:var(--st-t2); cursor:pointer}
+.native-panel > header button:hover {color: var(--st-t1); background:var(--st-fill2)}
+.native-scroll {padding:16px; min-height:0; overflow:auto; scrollbar-width:thin; overscroll-behavior:contain}
+.native-controls {display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-bottom:18px}
+.native-controls:empty { display:none }
+.native-groups {display:flex; flex-direction:column; gap:20px}
+.native-notice {background:var(--st-card); padding:10px 16px; color:var(--st-t1); font-size:13px}
+@media(max-width:600px),(max-height:490px){
+  .native-panel {
+    top:max(61px, calc(env(safe-area-inset-top) + 48px));
+    max-height:calc(100dvh - 146px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    right:max(10px, env(safe-area-inset-right));
+    width:min(396px, calc(100vw - 20px));
+  }
+  .native-scroll { padding:12px }
+  .native-panel > header {padding:6px 10px}
+}
+/* The original picker's close button returns to the active pane. */
+.native-panel:has(.native-font) > header { display: none; }
+.native-scroll:has(.native-font) { padding: 0; }
+.native-font > div { padding: 0; display: block; position: static; }
+.native-font [role="dialog"] { height: auto; max-height: none; box-shadow: none; }

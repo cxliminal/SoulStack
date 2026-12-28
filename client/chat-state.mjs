@@ -33,3 +33,9 @@ export function mergeChatResponse(data, thread, turn, files) {
   }
   return { ...data, threads, conversations }
 }
+
+export function appendDraft(current, text) {
+  if (!current.trim()) return text
+  if (!text || current === text || current.endsWith('\n\n' + text)) return current
+  return current + '\n\n' + text
+}

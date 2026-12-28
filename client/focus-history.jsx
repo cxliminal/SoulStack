@@ -1,21 +1,8 @@
 import React, { useMemo, useState } from 'react'
 import { ChevronDown, Search, X } from 'lucide-react'
-import { focusDay, focusHistory, formatDuration } from '../shared/learning.mjs'
+import { focusDay, focusDuration } from '../shared/focus-summary.mjs'
 import { formatDate, useStack } from './common'
 import './focus-history.css'
-
-// State includes the older compact rows too, unlike the task detail snapshot.
-export function completedFocus(focus) {
-  return focusHistory(focus).filter((s) => s.status === 'completed')
-}
-
-export function totalFocusSeconds(sessions) {
-  return sessions.reduce((sum, s) => sum + (s.elapsedSeconds || 0), 0)
-}
-
-export function focusDuration(seconds) {
-  return seconds < 60 ? seconds + ' 秒' : formatDuration(seconds / 60)
-}
 
 export function FocusHistory({ sessions, searchable = false, limit = 5, disabled = false }) {
   const { live, edit } = useStack()

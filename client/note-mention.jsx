@@ -6,7 +6,7 @@ import './note-mention.css'
 
 // Only look up authorized titles after the user opens a wiki link. This list
 // is deliberately separate from the owner's (potentially private) catalog.
-export function useNoteMention(input, value, setValue, disabled) {
+export function useNoteMention(input, value, insertAt, disabled) {
   const [offset, setOffset] = useState(null)
   const [options, setOptions] = useState(null)
   const [selected, select] = useState(0)
@@ -64,13 +64,9 @@ export function useNoteMention(input, value, setValue, disabled) {
     const title = entry.path
     const after = value.slice(offset).replace(/^\]\]/, '')
     const next = before.slice(0, before.length - query.length) + title + ']]'
-    setValue(next + after)
+    insertAt(next + after, next.length)
     setOptions(null)
     setOffset(null)
-    requestAnimationFrame(() => {
-      input.current?.focus()
-      input.current?.setSelectionRange(next.length, next.length)
-    })
   }
   function handle(e) {
     if (

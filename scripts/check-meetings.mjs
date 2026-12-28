@@ -3,7 +3,7 @@ import { once } from 'node:events'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { chromium } from 'playwright-core'
+import { launchChrome } from './ui-browser.mjs'
 import { appFor } from '../server/app.mjs'
 import { tx } from '../server/db.mjs'
 import { mutate } from '../server/store.mjs'
@@ -116,7 +116,7 @@ try {
   await once(server, 'listening')
   const url = 'http://127.0.0.1:' + server.address().port
 
-  browser = await chromium.launch({ channel: 'chrome' })
+  browser = await launchChrome()
   const context = await browser.newContext({ viewport: { width: 1366, height: 900 } })
   page = await context.newPage()
   page.on('pageerror', (e) => errors.push(e.message))
@@ -127,7 +127,7 @@ try {
   // 1. A nearby meeting can be prepared but never starts recording by itself.
   const reserved=await pool.query(`INSERT INTO tasks(title,"planDate","planTime") VALUES(
     '设计周会',(now() at time zone 'Asia/Shanghai')::date,to_char(now() at time zone 'Asia/Shanghai','HH24:MI')
-  ) RETURNING id`)
+  ) RETURNING id, "planDate"::text AS day, "planTime" AS clock`)
   await page.goto(url + '/#meetings')
   await page.getByRole('heading', { name: '会议助手' }).waitFor()
 
@@ -147,6 +147,29 @@ try {
   await page.getByRole('heading',{name:'会议助手'}).waitFor()
   assert.equal(await reminder.count(),0)
   console.log('✓ 定时会议提示、停用与恢复、记住忽略、预填关联待办且不会自动授权')
+
+  // A fresh tab stays open across all three transitions without user input.
+  const timed = await browser.newPage({ serviceWorkers: 'block', timezoneId: 'Asia/Shanghai' })
+  try {
+    const { day, clock } = reserved.rows[0]
+    const at = Date.parse(day + 'T' + clock + '+08:00')
+    const minute = 60_000
+    await timed.clock.install({ time: new Date(at - 6 * minute) })
+    await timed.goto(url + '/#meetings')
+    await timed.getByRole('heading', { name: '会议助手' }).waitFor()
+    const notice = timed.getByLabel('会议录音提示')
+    await timed.clock.pauseAt(new Date(at - 5 * minute - 500))
+    assert.equal(await notice.count(), 0)
+    await timed.clock.runFor(510)
+    await notice.getByText(/会议即将开始/).waitFor({ timeout: 5000 })
+    await timed.clock.fastForward(5 * minute)
+    await notice.getByText(/会议已到时间/).waitFor({ timeout: 5000 })
+    await timed.clock.fastForward(15 * minute)
+    await notice.waitFor({ state: 'detached', timeout: 5000 })
+    console.log('✓ 会前五分钟提示、开始时切换状态、十五分钟后自动收起')
+  } finally {
+    await timed.close()
+  }
 
   // 2. Start a recording meeting -> consent checkbox gates submit
   await page.getByRole('button', { name: '开始会议录音' }).click()

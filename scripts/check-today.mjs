@@ -1,7 +1,7 @@
 // A long day must not push the composer or its send button below the window.
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { chromium, firefox, webkit } from 'playwright-core'
+import { launchUiBrowser } from './ui-browser.mjs'
 import { appFor } from '../server/app.mjs'
 import { useCachedWeather } from './browser-weather.mjs'
 import { local, tx } from '../server/db.mjs'
@@ -18,16 +18,12 @@ const app = appFor(pool, {
 })
 const server = app.listen(0, '127.0.0.1')
 await once(server, 'listening')
-const engine = process.env.UI_ENGINE || 'chrome'
 let browser
 try {
   const now = local()
   const today = now.toISODate()
   const tomorrow = now.plus({ days: 1 }).toISODate()
-  browser =
-    engine === 'chrome'
-      ? await chromium.launch({ channel: 'chrome' })
-      : await { webkit, firefox }[engine].launch({ executablePath: process.env.UI_EXECUTABLE })
+  browser = await launchUiBrowser()
   const page = await browser.newPage({
     locale: 'zh-CN',
     timezoneId: 'Asia/Shanghai',

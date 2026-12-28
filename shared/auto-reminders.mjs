@@ -27,6 +27,10 @@ function schedule(r, block) {
   const clock = r.remindAt?.slice(0, 10)
   const explicit = clock && ((!r.planDate && !r.dueDate) || clock === r.planDate || clock === r.dueDate)
   const scheduled = block?.start || r.planTime
+  // An interval is already a reminder cadence. A manual alarm replaces the
+  // on-time bell. Ordinary day/meeting leads would add several extra rings.
+  if (r.repeatRule?.startsWith('hourly:'))
+    return [!r.remindAt && scheduled && r.planDate && r.planDate + 'T' + scheduled, [0]]
   const at =
     scheduled && r.planDate
       ? r.planDate + 'T' + scheduled

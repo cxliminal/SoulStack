@@ -1,14 +1,12 @@
+import { createDraftStore } from './draft-store.mjs'
 import { useDesktop } from './desktop'
-import { captureState, useRecordingActivity } from './recording-activity.mjs'
+import { useRecordingActivity } from './recording-activity.mjs'
 import { MeetingReminder, QuickRecording } from './meeting-reminders'
 import { MediaHost } from './media-dock'
-import { FullscreenButton } from './fullscreen'
-import { ProjectPinMark } from './project-marks'
 import { DEFAULT_PROJECT_SORT, orderProjects, sortChange, moveProject } from '../shared/project-order.mjs'
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  PanelTop,
   Sun,
   MessageCircle,
   PhoneCall,
@@ -22,14 +20,9 @@ import {
   UsersRound,
   History,
   Trash2,
-  X,
-  Search,
   Bell,
-  ChevronRight,
-  ChevronLeft,
   AlertCircle,
   WifiOff,
-  Plus,
   SlidersHorizontal,
   Plug,
   Wrench,
@@ -42,20 +35,19 @@ import {
   Music2,
 } from 'lucide-react'
 import { createNavigation } from './navigation.mjs'
-import { workspacePages as launchPages, defaultDockItems, dockLimit } from '../shared/dock.mjs'
-import { dockTargets, dockButton } from './dock-targets'
-import { PageShell, AppContext, api, formatDate, go, labels, Dot, Busy, useStack, SmallAdd } from './common'
+import { createEmptyWorkspace } from './workspace-data.mjs'
+import { dockTargets } from './dock-targets'
+import { AppContext, api, formatDate, go, labels, useStack } from './common'
 import { useThreadActivity } from './thread-activity.mjs'
-import { chatTarget, mergeChatResponse } from './chat-state.mjs'
+import { appendDraft, chatTarget, mergeChatResponse } from './chat-state.mjs'
 import { submitApprovals } from '../shared/approval-requests.mjs'
 import { deriveTitle } from '../shared/thread-title.mjs'
 import { focusLocksWorkspace } from '../shared/focus-clock.mjs'
-import { getModule, moduleByRoute } from '../shared/modules.mjs'
+import { moduleIdForRoute } from '../shared/module-links.mjs'
 import { recordWriter } from './record-requests.mjs'
-import { scopeTaskEdit } from '../shared/recurrence.mjs'
-import { isCardDue } from '../shared/spaced-repetition.mjs'
-import { useAttachmentDraft, uploadFiles } from './attachments'
-import { Appearance, AppearanceButton } from './appearance'
+import { scopeTaskEdit } from '../shared/recurring-edit.mjs'
+import { useAttachmentDraft, uploadFiles } from './attachment-draft.mjs'
+import { Appearance } from './appearance'
 import { ModuleIcon } from './module-icon'
 import {
   cancelTap,
@@ -65,43 +57,37 @@ import {
   recordSound,
   useRecordingSilence,
 } from './sounds.mjs'
-// The base component styles precede the shared glass material, including
-// for pages that load their JavaScript on demand.
-import './observations.css'
-import './memory-page.css'
-import './meetings.css'
-import './task-detail.css'
-import './tools.css'
-import './voice.css'
-import './field-manager.css'
-import './birthdays.css'
-import './notifications.css'
+// Keep shared shell styles here. Feature files import their own styles
+// together with the component that first needs them.
 import './style.css'
 import './material/mobile-app.css'
 import './dawn.css'
-import './weather.css'
+import './weather-atmosphere.css'
 import './glass.css'
 import './liquid.css'
-import './today-redesign.css'
-import './agent-modes.css'
 import './ux-polish.css'
-import { AnimatePresence, motion, MotionConfig } from 'motion/react'
-import { spring } from './liquid'
-import { Dock } from './dock'
+import { useOutgoing } from './transitions'
+import { Workbar } from './workbar'
 import { SearchWindow } from './search-window'
-import { cacheWorkspaceSnapshot, clearPairedSnapshot, loadWorkspaceSnapshot, registerMobileApp } from './mobile-app.mjs'
+import {
+  availableOnPairedDevice,
+  cacheWorkspaceSnapshot,
+  clearPairedSnapshot,
+  loadWorkspaceSnapshot,
+  registerMobileApp,
+  retryDelay,
+} from './mobile-app.mjs'
 // Keep the final quality layer after feature styles so cross-surface fallbacks
 // remain consistent for lazily loaded routes.
 import './quality.css'
 
-// Keep the default dock destinations ready on first paint. Secondary
-// pages resolve under the route's PageBoundary.
-function lazyRoute(load, name) {
-  return React.lazy(async () => ({ default: (await load())[name] }))
-}
+import { lazyRoute } from './lazy-route.mjs'
+import { PageBoundary } from './page-boundary'
+const PageShell = lazyRoute(() => import('./page-shell'), 'PageShell')
 
-const LearningPage = lazyRoute(() => import('./learning'), 'LearningPage')
-const LearningEditor = lazyRoute(() => import('./learning'), 'LearningEditor')
+const LearningOverview = lazyRoute(() => import('./learning'), 'LearningOverview')
+const LearningPlanDetail = lazyRoute(() => import('./learning-plan'), 'LearningPlanDetail')
+const LearningEditor = lazyRoute(() => import('./learning-editor'), 'LearningEditor')
 const ReviewQueueModal = lazyRoute(() => import('./learning-review'), 'ReviewQueueModal')
 const ReviewSettingsModal = lazyRoute(() => import('./learning-review'), 'ReviewSettingsModal')
 const LearningCardEditor = lazyRoute(() => import('./learning-review'), 'LearningCardEditor')
@@ -127,14 +113,14 @@ const MusicPlayerPage = lazyRoute(() => import('./music-player'), 'MusicPlayerPa
 
 // Keep the first workspace shell small. The large workspaces and editors are
 // only requested when their route or editor is actually opened.
-const Today = lazyRoute(() => import('./lists'), 'Today')
+const Today = lazyRoute(() => import('./today'), 'Today')
 const Tasks = lazyRoute(() => import('./lists'), 'Tasks')
-const Projects = lazyRoute(() => import('./lists'), 'Projects')
-const Project = lazyRoute(() => import('./lists'), 'Project')
-const HistoryPage = lazyRoute(() => import('./lists'), 'HistoryPage')
-const Trash = lazyRoute(() => import('./lists'), 'Trash')
+const Projects = lazyRoute(() => import('./projects'), 'Projects')
+const Project = lazyRoute(() => import('./project-detail'), 'Project')
+const HistoryPage = lazyRoute(() => import('./history'), 'HistoryPage')
+const Trash = lazyRoute(() => import('./history'), 'Trash')
 const ChatPage = lazyRoute(() => import('./chat'), 'ChatPage')
-const Receipt = lazyRoute(() => import('./chat'), 'Receipt')
+const Receipt = lazyRoute(() => import('./chat-actions'), 'Receipt')
 const Editor = lazyRoute(() => import('./editor'), 'Editor')
 const People = lazyRoute(() => import('./people'), 'People')
 const PeopleEditor = lazyRoute(() => import('./people'), 'PeopleEditor')
@@ -152,42 +138,6 @@ const ModelDialog = lazyRoute(() => import('./models'), 'ModelDialog')
 const RelationTypeManager = lazyRoute(() => import('./relation-types'), 'RelationTypeManager')
 const WorkspaceDialog = lazyRoute(() => import('./workspaces'), 'WorkspaceDialog')
 const PurgePage = lazyRoute(() => import('./purge-page'), 'PurgePage')
-
-class PageBoundary extends React.Component {
-  state = { failed: false }
-  static getDerivedStateFromError() {
-    return { failed: true }
-  }
-  componentDidUpdate(previousProps) {
-    if (this.state.failed && previousProps.resetKey !== this.props.resetKey) {
-      this.setState({ failed: false })
-    }
-  }
-  render() {
-    if (this.state.failed)
-      return (
-        <div role="alert" className="loading page-error">
-          <AlertCircle size={18} aria-hidden="true" />
-          <span>页面暂时没能打开</span>
-          <button className="outline" onClick={() => window.location.reload()}>
-            刷新页面
-          </button>
-        </div>
-      )
-    return (
-      <React.Suspense
-        fallback={
-          <div role="status" className="loading">
-            <Busy />
-            正在加载…
-          </div>
-        }
-      >
-        {this.props.children}
-      </React.Suspense>
-    )
-  }
-}
 
 function StandaloneRouteHost({ page, arg, meta, onBack, refreshPermission }) {
   const { data, edit } = useStack()
@@ -316,387 +266,15 @@ const nav = {
 // Keep old bookmarks, reminders and Mac menu commands working.
 const path = () => window.location.hash.slice(1).replace(/^calendar(?=\/|$)/, 'tasks/calendar') || 'today'
 
+function LearningPage({ id, segmentId, memory, returnToList }) {
+  if (!id || id === 'review') return <LearningOverview autoOpenReview={id === 'review'} memory={memory} />
+  return <LearningPlanDetail id={id} segmentId={segmentId} memory={memory} returnToList={returnToList} />
+}
+
 // A bookmarked #search opens a window over the previous visit, or Today on
 // first load. Normal search gestures never create a new history entry.
 function searchFor(entry) {
   return entry.memory.searchWindow || (entry.route === 'search' ? {} : null)
-}
-
-const DockEditor = React.lazy(() => import('./dock-editor'))
-function dockCapacity(compact) {
-  const landscape = innerHeight <= 520 && innerWidth >= 540 && innerWidth <= 1000
-  if (!landscape && innerWidth > 860) return dockLimit
-  const space = landscape
-    ? Math.min(378, Math.max(270, innerWidth * 0.48))
-    : Math.min(compact ? 350 : 508, innerWidth - 22)
-  return Math.min(dockLimit, Math.max(5, Math.floor((space - 12) / 43) - 1))
-}
-function Workbar({ navigation, page, arg, compact, saveNavigation, drawer, setDrawer, locked, onSearch }) {
-  const { edit, pending, data, live, projects, open, openMenu, permission, toast } = useStack()
-  const library = useRef(null)
-  const settings = data.navigation ?? { items: defaultDockItems(), revision: null, compact: null }
-  const [editing, setEditing] = useState(false)
-  const [switching, setSwitching] = useState(false)
-  const [capacity, setCapacity] = useState(() => dockCapacity(compact))
-  useLayoutEffect(() => {
-    const resize = () => setCapacity(dockCapacity(compact))
-    resize()
-    window.addEventListener('resize', resize)
-    return () => window.removeEventListener('resize', resize)
-  }, [compact])
-  const targets = React.useMemo(
-    () => dockTargets(nav, data.modules, data.customExtensions, ModuleIcon),
-    [data.modules, data.customExtensions],
-  )
-  const allButtons = settings.items.map((item) => dockButton(targets, item)).filter(Boolean)
-  const buttons = allButtons.slice(0, capacity)
-  const overflow = allButtons.slice(capacity)
-  let current = page
-  if (page === 'project' || (page === 'categories' && !buttons.some((b) => b.route === 'categories')))
-    current = 'projects'
-  if (page === 'task') current = 'tasks'
-  if (page === 'ext') current = 'ext/' + arg
-  function customize() {
-    if (
-      locked ||
-      switching ||
-      document.querySelector('dialog[open],.focus-overlay,[data-page-surface="true"]')
-    )
-      return
-    setDrawer(false)
-    setEditing(true)
-  }
-  async function toggle() {
-    if (switching) return
-    setSwitching(true)
-    try {
-      await saveNavigation({ revision: settings.revision, compact: !compact })
-    } catch (error) {
-      toast(error.message)
-    } finally {
-      setSwitching(false)
-    }
-  }
-  useEffect(() => {
-    if (locked) setEditing(false)
-    window.addEventListener('soulstack:customize-navigation', customize)
-    return () => window.removeEventListener('soulstack:customize-navigation', customize)
-  }, [locked, switching])
-  useEffect(() => {
-    const close = () => setEditing(false)
-    window.addEventListener('hashchange', close)
-    return () => window.removeEventListener('hashchange', close)
-  }, [])
-  const active = projects.filter((p) => p.status === 'active').slice(0, 6)
-  const extensions = data.customExtensions || []
-  const pinned = (data.modules || [])
-    .filter((m) => m.pinned !== false)
-    .map((m) => getModule(m.moduleId, extensions))
-    .filter((m) => m?.route)
-  const meetings = (data.meetings || []).filter((m) => !m.deletedAt)
-  const recorder = useRecordingActivity()
-  const recording =
-    meetings.find((m) => m.id === recorder?.id && ['recording', 'paused'].includes(m.status)) ||
-    meetings.find((m) => m.status === 'recording') ||
-    meetings.find((m) => m.status === 'paused')
-  const recordingState = captureState(recording, recorder)
-  const recordingLabel =
-    recordingState === 'paused' ? '已暂停' : recordingState === 'recording' ? '录音中' : '待录音'
-  const counts = {
-    chat: pending.length,
-    memory: (data.observations?.pending.length || 0) + (data.memoryConflicts?.length || 0),
-    learning: live.filter((r) => r.kind === 'learningCard' && isCardDue(r, data.today)).length,
-    automations: data.automations?.unreadCount || 0,
-    meetings: recordingState === 'recording' ? 1 : 0,
-  }
-  const close = () => setDrawer(false)
-  function toggleLibrary(event) {
-    // The native top-layer menu is centred in the viewport. Keep its
-    // transform origin on the live button, even in compact or landscape mode.
-    const panel = event.currentTarget
-    const button = panel.closest('.shell')?.querySelector('.dock .launcher')
-    if (button) {
-      const box = button.getBoundingClientRect()
-      panel.style.setProperty('--launch-x', box.x + (box.width - innerWidth) / 2 + 'px')
-      panel.style.setProperty('--launch-y', box.y + (box.height - innerHeight) / 2 + 'px')
-    }
-    setDrawer(event.newState === 'open')
-  }
-  useLayoutEffect(() => {
-    const surface = library.current
-    if ((!drawer || locked) && surface.matches(':popover-open')) surface.hidePopover()
-  }, [drawer, locked])
-  useEffect(() => {
-    if (locked) setDrawer(false)
-  }, [locked, setDrawer])
-  const badge = (key) =>
-    counts[key] > 0 ? (
-      <span className={'launch-count ' + key}>{key === 'meetings' ? 'REC' : counts[key]}</span>
-    ) : null
-  const launch = (key, index) => {
-    const [name, Icon] = nav[key]
-    return (
-      <a
-        href={'#' + key}
-        key={key}
-        className="launch-item"
-        aria-label={name}
-        style={{ '--order': index }}
-        onClick={close}
-        aria-current={current === key ? 'page' : undefined}
-      >
-        <span className={'launch-icon ' + key}>
-          <Icon size={24} />
-          {badge(key)}
-        </span>
-        <span>{name}</span>
-      </a>
-    )
-  }
-  useEffect(() => {
-    const root = document.documentElement
-    function scroll() {
-      if (root.hasAttribute('data-scrolled') !== window.scrollY > 8)
-        root.toggleAttribute('data-scrolled', window.scrollY > 8)
-    }
-    scroll()
-    window.addEventListener('scroll', scroll, { passive: true })
-    return () => {
-      window.removeEventListener('scroll', scroll)
-      root.removeAttribute('data-scrolled')
-    }
-  }, [])
-  const workspaceOptions = ['tools', 'models', 'workspaces', 'notifications']
-  return (
-    <>
-      <header className="workbar" inert={locked}>
-        <div className="work-origin">
-          <a href="#today" className="wordmark" aria-label="Soul Stack 首页">
-            <img src="/mark.svg" alt="" />
-            <span>Soul Stack</span>
-          </a>
-          <div className="history-buttons lens" role="group" aria-label="浏览历史">
-            {[-1, 1].map((step) => {
-              const name = step < 0 ? '返回' : '前进'
-              const Arrow = step < 0 ? ChevronLeft : ChevronRight
-              return (
-                <button
-                  key={step}
-                  type="button"
-                  aria-label={name}
-                  title={name + (step < 0 ? ' ⌘[' : ' ⌘]')}
-                  disabled={!navigation.canMove(step)}
-                  onClick={() => {
-                    if (!locked) navigation.move(step)
-                  }}
-                >
-                  <Arrow size={19} />
-                </button>
-              )
-            })}
-          </div>
-        </div>
-        <Dock {...{ buttons, current, drawer, badge, compact, customize }} />
-        <div className="work-tools">
-          {recording && (
-            <a
-              className="recording-status"
-              aria-live="polite"
-              data-paused={recordingState !== 'recording'}
-              href={'#meetings/' + recording.id}
-              title={'返回会议 · ' + recording.title}
-              aria-label={
-                recordingState === 'ready'
-                  ? '会议待录音，返回会议'
-                  : recordingState === 'paused'
-                    ? '会议录音已暂停，返回会议'
-                    : '会议录音中，返回会议'
-              }
-            >
-              <span aria-hidden="true" />
-              {recordingLabel}
-            </a>
-          )}
-          <button
-            type="button"
-            className="lens search-button"
-            data-lens=""
-            title="全局搜索 ⌘ K"
-            aria-label="搜索"
-            aria-haspopup="dialog"
-            aria-keyshortcuts="Meta+k Control+k"
-            onClick={onSearch}
-          >
-            <Search size={20} />
-          </button>
-          <FullscreenButton nativeWindow={page === 'notes'} />
-          <AppearanceButton />
-        </div>
-      </header>
-      <section
-        id="workspace-library"
-        ref={library}
-        popover="auto"
-        className="app-library"
-        aria-label="所有功能"
-        onBeforeToggle={toggleLibrary}
-      >
-        <div className="library-content">
-          <header className="line">
-            <h2>所有功能</h2>
-            <div className="row">
-              <button
-                className="library-toggle library-nav-edit"
-                onClick={customize}
-                disabled={switching}
-                aria-label="自定义导航"
-              >
-                <SlidersHorizontal size={16} />
-                自定义导航
-              </button>
-              <button
-                className="library-toggle"
-                onClick={toggle}
-                disabled={switching}
-                aria-label="紧凑导航"
-                aria-pressed={compact}
-              >
-                <PanelTop size={16} />
-                <span>紧凑导航</span>
-              </button>
-              <button type="button" className="icon" onClick={close} aria-label="关闭菜单">
-                <X size={19} />
-              </button>
-            </div>
-          </header>
-          {!!overflow.length && (
-            <nav className="launch-pins dock-overflow" aria-label="其余固定按钮">
-              {overflow.map(({ route, label, Icon }) => (
-                <a href={'#' + route} key={route} onClick={close}>
-                  <Icon size={16} />
-                  <span className="truncate">{label}</span>
-                </a>
-              ))}
-            </nav>
-          )}
-          <nav className="launch-grid" aria-label="工作区">
-            {launchPages.map(launch)}
-          </nav>
-          {pinned.length > 0 && (
-            <>
-              <div className="line library-title">
-                <h3>已安装扩展</h3>
-                <a href="#modules" className="subtle" onClick={close}>
-                  管理
-                  <ChevronRight size={14} />
-                </a>
-              </div>
-              <nav className="launch-pins extension-links">
-                {pinned.map((mod) => (
-                  <a
-                    key={mod.id}
-                    href={'#' + mod.route}
-                    onClick={close}
-                    aria-current={(page === 'ext' ? 'ext/' + arg : page) === mod.route ? 'page' : undefined}
-                  >
-                    <ModuleIcon name={mod.icon} size={16} />
-                    <span className="truncate">{mod.shortName}</span>
-                  </a>
-                ))}
-              </nav>
-            </>
-          )}
-          <div className="line library-title">
-            <h3>进行中的项目</h3>
-            <SmallAdd label="新建项目" onClick={() => edit({ kind: 'project' })} />
-          </div>
-          <div className="launch-pins">
-            {active.map((p) => (
-              <button
-                key={p.id}
-                onClick={() => {
-                  close()
-                  open(p.id)
-                }}
-                onContextMenu={(e) => {
-                  close()
-                  openMenu(e, 'project', p)
-                }}
-              >
-                <Dot id={p.id} />
-                <span className="truncate">{p.title}</span>
-                <ProjectPinMark project={p} />
-              </button>
-            ))}
-            {!active.length && (
-              <button onClick={() => edit({ kind: 'project' })}>
-                <Plus size={15} />
-                添加项目
-              </button>
-            )}
-          </div>
-          <nav className="library-settings">
-            {window.webkit?.messageHandlers?.soulstackSettings && (
-              <button type="button" onClick={() => {
-                close()
-                window.webkit.messageHandlers.soulstackSettings.postMessage('open')
-              }}>
-                <SlidersHorizontal size={17} /> 连接设置
-              </button>
-            )}
-            {['history', 'trash'].map((key) => {
-              const [name, Icon] = nav[key]
-              return (
-                <a key={key} href={'#' + key} onClick={close}>
-                  <Icon size={17} />
-                  {name}
-                </a>
-              )
-            })}
-            {workspaceOptions.map((key) => {
-              const [name, Icon] = nav[key]
-              return (
-                <button
-                  key={key}
-                  onClick={() =>
-                    edit(key === 'models' ? { special: key, defaultOnly: true } : { special: key })
-                  }
-                >
-                  <Icon size={17} />
-                  {name}
-                  {key === 'notifications' && (
-                    <span
-                      title="通知权限"
-                      className={
-                        'signal ' +
-                        (permission?.status === 'granted' ||
-                        data.notifications?.channels?.some((c) => !c.isBuiltin && c.enabled)
-                          ? 'granted'
-                          : '')
-                      }
-                    />
-                  )}
-                </button>
-              )
-            })}
-          </nav>
-        </div>
-      </section>
-      {editing && !locked && (
-        <React.Suspense fallback={null}>
-          <DockEditor
-            {...{ targets, settings, compact, capacity, saveNavigation }}
-            close={() => {
-              setEditing(false)
-              requestAnimationFrame(() =>
-                document.querySelector('.dock .launcher')?.focus({ preventScroll: true }),
-              )
-            }}
-          />
-        </React.Suspense>
-      )}
-    </>
-  )
 }
 
 function Dialogs({ dialog: d, close }) {
@@ -724,36 +302,8 @@ function Dialogs({ dialog: d, close }) {
 
 function App() {
   useEffect(installSounds, [])
-  const emptyWorkspace = React.useMemo(
-    () => ({
-      // Keep the shell renderable during the first state request. This also
-      // gives a useful empty/offline view when a fresh browser has no cached
-      // snapshot yet instead of crashing on a missing collection.
-      records: [],
-      threads: [],
-      conversations: [],
-      proposals: [],
-      receipts: [],
-      modules: [],
-      customExtensions: [],
-      homeLayout: { widgets: [], columns: 8, rowHeight: 64, gap: 14, revision: null },
-      meetings: [],
-      memoryConflicts: [],
-      personFields: [],
-      relationTypes: [],
-      projectCategories: [],
-      today: formatDate(new Date()),
-      defaults: {},
-      navigation: { items: defaultDockItems(), revision: null, compact: null },
-      observations: { pending: [] },
-      notifications: { channels: [] },
-      automations: { unreadCount: 0, rules: [] },
-      focus: {},
-      learningReview: { config: null },
-      approvalSettings: {},
-    }),
-    [],
-  )
+  // Identity distinguishes the initial shell from an actual empty response.
+  const [emptyWorkspace] = useState(() => createEmptyWorkspace(formatDate(new Date())))
   const [legacyCompact] = useState(() => {
     try {
       return localStorage.getItem('soulstack_compact') === '1'
@@ -774,6 +324,7 @@ function App() {
     [pairingExpired, setPairingExpired] = useState(false),
     [offline, setOffline] = useState(() => typeof navigator !== 'undefined' && !navigator.onLine),
     [permission, setPermission] = useState(null)
+  const lastSync = useRef(data?.__mobileSnapshotAt || null)
   const locked = focusLocksWorkspace(data?.focus?.active)
   const [expandedFocus, setExpandedFocus] = useState(null)
   // Stay mounted after the first session so ending it can still open the
@@ -820,7 +371,8 @@ function App() {
   useRecordingSilence(data?.meetings?.some((m) => !m.deletedAt && m.status === 'recording'))
   useEffect(() => checkReminderSounds(data), [data])
   const [peopleView, setPeopleView] = useState({})
-  const [drafts, setDrafts] = useState(() => new Map())
+  const [drafts] = useState(createDraftStore)
+  const hasDrafts = React.useSyncExternalStore(drafts.subscribe, drafts.hasDrafts)
   const [deciding, setDeciding] = useState(null)
   const [sendRecord] = useState(() => recordWriter((id) => api('record-requests/' + id)))
   const approvalBusy = useRef(false)
@@ -840,30 +392,23 @@ function App() {
     outgoing,
   })
   const draftKey = chatKey || (section === 'chat' && chatId === 'compose' ? 'compose' : 'new')
-  const draft = drafts.get(draftKey) || ''
   const attachments = useAttachmentDraft(draftKey)
   const outgoingTurn = outgoing.get(draftKey)
   const sending =
     !!outgoingTurn ||
     (!!chatKey && data.conversations.some((c) => c.threadId === chatKey && c.status === 'generating'))
   function setDraft(value, key = draftKey) {
-    setDrafts((all) => {
-      const next = new Map(all)
-      const text = typeof value === 'function' ? value(all.get(key) || '') : value
-      if (text) next.set(key, text)
-      else next.delete(key)
-      return next
-    })
+    drafts.set(key, value)
   }
   function startDraft(text) {
-    setDraft(text, 'compose')
-    go('chat/compose')
+    setDraft((current) => appendDraft(current, text), 'compose')
+    if (entry.route === 'chat/compose' && search) closeSearch()
+    else go('chat/compose')
   }
-  const [message, setMessage] = useState(''),
-    [toastAction, setToastAction] = useState(null),
+  const [notice, setNotice] = useState(null),
     timer = useRef(),
     fetchId = useRef(0),
-    stateRequest = useRef({ tag: null, active: 0 })
+    stateRequest = useRef({ tag: null, active: 0, failures: 0, retryAfter: 0, expired: false })
   const suppressedConnectionToast = /^the client is online(?:,\s*encryption is enabled)?[.!]?$/i
   const toast = (text, action = null) => {
     // A third-party connection callback occasionally forwards its English
@@ -872,16 +417,8 @@ function App() {
     if (typeof text === 'string' && suppressedConnectionToast.test(text.trim())) return
     // Do not dismiss a meaningful message or its Undo action on a handshake.
     clearTimeout(timer.current)
-    setMessage(text)
-    setToastAction(action)
-    if (!text) return
-    timer.current = setTimeout(
-      () => {
-        setMessage('')
-        setToastAction(null)
-      },
-      action ? 5500 : 4200,
-    )
+    setNotice(text ? { text, action } : null)
+    if (text) timer.current = setTimeout(() => setNotice(null), action ? 5500 : 4200)
   }
   function showSearch(event) {
     if (document.querySelector('[data-page-surface="true"], .focus-overlay')) return
@@ -971,7 +508,7 @@ function App() {
     if (background === true && activeRecording?.id && ['recording', 'paused'].includes(activeRecording.state))
       return null
     // Do not let a timer overtake a refresh requested by a completed write.
-    if (background === true && request.active) return null
+    if (background === true && (request.active || request.expired || !navigator.onLine)) return null
     const serial = ++fetchId.current
     request.active++
     try {
@@ -983,13 +520,19 @@ function App() {
         signal: AbortSignal.timeout(30_000),
       })
       if (response.status === 304) {
-        if (serial === fetchId.current) setOffline(false)
+        if (serial === fetchId.current) {
+          request.failures = request.retryAfter = 0
+          lastSync.current = Date.now()
+          setOffline(false)
+        }
         return null
       }
       if (response.status === 403 && window.__soulStackMobileFetch) {
         if (serial === fetchId.current) {
           clearPairedSnapshot()
+          request.expired = true
           request.tag = null
+          lastSync.current = null
           setData(emptyWorkspace)
           setOffline(false)
           setPairingExpired(true)
@@ -1000,6 +543,9 @@ function App() {
       const result = await response.json()
       if (serial === fetchId.current) {
         request.tag = response.headers.get('ETag')
+        request.expired = false
+        request.failures = request.retryAfter = 0
+        lastSync.current = Date.now()
         setData(result)
         cacheWorkspaceSnapshot(result)
         setPairingExpired(false)
@@ -1008,8 +554,8 @@ function App() {
       return result
     } catch {
       if (serial === fetchId.current) {
+        request.retryAfter = Date.now() + retryDelay(++request.failures)
         setOffline(true)
-        setData((current) => current || loadWorkspaceSnapshot())
       }
       return null
     } finally {
@@ -1017,6 +563,7 @@ function App() {
     }
   }
   async function refreshPermission(request = false) {
+    if (window.__soulStackMobileFetch || !navigator.onLine) return
     try {
       setPermission(await api('notifications', request ? {} : null))
     } catch {
@@ -1064,12 +611,14 @@ function App() {
       if (!document.hidden) refresh(true)
     }
     const online = () => {
-      setOffline(false)
+      // The browser's network signal does not guarantee that the local
+      // workspace is reachable yet. Keep the warning until a real response.
       refresh()
+      refreshPermission()
     }
     const offline = () => setOffline(true)
     const interval = setInterval(() => {
-      if (!document.hidden) refresh(true)
+      if (!document.hidden && Date.now() >= stateRequest.current.retryAfter) refresh(true)
     }, 5000)
     window.addEventListener('hashchange', change)
     window.addEventListener('keydown', key)
@@ -1087,8 +636,21 @@ function App() {
       document.removeEventListener('visibilitychange', focus)
     }
   }, [])
-  const projectOrder = data?.projectOrder || { version: 0, pinned: [], order: [], sort: DEFAULT_PROJECT_SORT }
-  const { live, tasks, projects } = React.useMemo(() => {
+  const paired = Boolean(window.__soulStackMobileFetch)
+  const targets = React.useMemo(() => {
+    const pages = dockTargets(nav, data?.modules, data?.customExtensions, ModuleIcon)
+    if (paired) {
+      for (const [key, target] of pages) {
+        if (!availableOnPairedDevice(target.route)) pages.delete(key)
+      }
+    }
+    return pages
+  }, [data?.modules, data?.customExtensions, paired])
+  // Older paired and offline snapshots persisted [] instead of sort settings.
+  const projectOrder = data?.projectOrder?.sort
+    ? data.projectOrder
+    : { version: 0, pinned: [], order: [], sort: DEFAULT_PROJECT_SORT }
+  const { live, tasks, projects, recordsById } = React.useMemo(() => {
     const records = (data?.records || []).filter((r) => !r.deletedAt && !r.hidden)
     const tasks = records.filter((r) => r.kind === 'task')
     const projects = orderProjects(
@@ -1099,8 +661,16 @@ function App() {
     // Some pickers consume live directly. Preserve every other record's position.
     let index = 0
     const live = records.map((r) => (r.kind === 'project' ? projects[index++] : r))
-    return { live, tasks, projects }
+    // Include trashed records for history and restore links. Live project rows
+    // carry ordering metadata that is absent from the raw record.
+    const recordsById = new Map((data?.records || []).map((record) => [record.id, record]))
+    for (const project of projects) recordsById.set(project.id, project)
+    return { live, tasks, projects, recordsById }
   }, [data?.records, data?.projectOrder])
+  const pending = React.useMemo(
+    () => (data?.proposals || []).filter((p) => ['pending', 'waiting'].includes(p.status)),
+    [data?.proposals],
+  )
   const [savingOrder, setSavingOrder] = useState(false)
   async function saveOrder(change) {
     if (!change || savingOrder) return
@@ -1147,18 +717,21 @@ function App() {
       ? 'calendar'
       : parentRoute?.split('/')[0]
   const backLabels = { projects: '所有项目', calendar: '返回日历', tasks: '返回待办' }
+  const back = () => navigation.back(entry, parentRoute)
   const returnToList =
     (page === 'project' || page === 'task') && Object.hasOwn(backLabels, origin)
-      ? { label: backLabels[origin], back: () => navigation.back(entry, parentRoute) }
+      ? { label: backLabels[origin], back }
       : page === 'task' && origin === 'project'
-        ? { projectId: parentRoute.split('/')[1], back: () => navigation.back(entry, parentRoute) }
-        : null
+        ? { projectId: parentRoute.split('/')[1], back }
+        : page === 'learning' && parentRoute === 'learning'
+          ? { back }
+          : null
   useDesktop({
     navigation,
     page,
     ready: !!data,
     locked,
-    hasDrafts: drafts.size > 0 || attachments.hasDrafts || outgoing.size > 0,
+    hasDrafts: hasDrafts || attachments.hasDrafts || outgoing.size > 0,
     search: showSearch,
     newRecording: () => {
       if (offline) return toast('请在本机服务连接后重试。')
@@ -1211,11 +784,10 @@ function App() {
         )}
       </div>
     )
-  const pending = data.proposals.filter((p) => ['pending', 'waiting'].includes(p.status))
   function lookup(id) {
-    const record = data.records.find((r) => r.id === id)
-    if (record?.kind === 'project') return projects.find((p) => p.id === id) || record
-    if (record || !id) return record
+    if (!id) return
+    const record = recordsById.get(id)
+    if (record) return record
     const field = data.personFields?.find((f) => f.id === id)
     if (field) return { ...field, kind: 'personField', title: field.name }
     const relation = data.relationTypes?.find((t) => t.id === id)
@@ -1345,10 +917,7 @@ function App() {
       const provider = (override || data.defaults)?.provider
       const created = await api('threads', { title, provider, agentMode, projectId, sectionId })
       if (carryDraft) {
-        if (draft) {
-          setDraft(draft, created.id)
-          setDraft((current) => (current === draft ? '' : current))
-        }
+        drafts.move(draftKey, created.id)
         if (attachments.items.length) attachments.moveTo(created.id, attachments.items)
       }
       await refresh()
@@ -1409,13 +978,35 @@ function App() {
   async function deleteThread(id) {
     await api('threads/' + id, { op: 'delete' })
     attachments.forget(id)
-    setDraft('', id)
+    drafts.forget(id)
     const next = (data.threads || []).find((t) => t.id !== id)
     await refresh()
     if (page === 'chat' && chatKey === id) go(next ? 'chat/' + next.id : 'chat')
     toast('已删除对话')
     return true
   }
+  // Keep in-flight messages visible across navigation, including when the
+  // page which initiated a request has already unmounted.
+  function beginTurn(key, preview) {
+    setOutgoing((prev) => new Map(prev).set(key, preview))
+    if (override) setOverride(null)
+  }
+
+  async function finishTurn(key, created, turn, files) {
+    try {
+      const state = await refresh()
+      if (!state && (created || turn)) {
+        setData((current) => mergeChatResponse(current, created, turn, files))
+      }
+    } finally {
+      setOutgoing((prev) => {
+        const next = new Map(prev)
+        next.delete(key)
+        return next
+      })
+    }
+  }
+
   async function send(
     text,
     focusId = null,
@@ -1428,6 +1019,7 @@ function App() {
     const reuseFrom = prior?.attachments?.length ? prior.id : undefined
     const existingId = threadId ?? prior?.threadId
     const origin = existingId || draftKey
+    const submitted = drafts.snapshot(origin)
     const thread = data.threads?.find((item) => item.id === existingId)
     const work =
       !focusId && !recordsOnly && thread?.agentMode === 'work' && (!prior || prior.agentMode === 'work')
@@ -1443,8 +1035,7 @@ function App() {
       attachments: prior?.attachments || batch,
       after: existingId && data.conversations.findLast((c) => c.threadId === existingId)?.id,
     }
-    setOutgoing((prev) => new Map(prev).set(origin, preview))
-    if (override) setOverride(null)
+    beginTurn(origin, preview)
     let key = origin
     let sync, created, turn
     const schedule = () => {
@@ -1467,7 +1058,7 @@ function App() {
         })
         if (batch.length) attachments.moveTo(key, batch)
       }
-      if (!prior) setDraft((current) => (current === text ? '' : current), origin)
+      if (!prior && submitted.text === text) drafts.clearSubmitted(origin, submitted)
       if (path() === source) go('chat/' + key)
       if (!batch.length) schedule()
       const payload = {
@@ -1493,122 +1084,16 @@ function App() {
       if (batch.length) attachments.remove(batch, key)
       if (override && !turn.selection) setOverride((current) => current || override)
       if (turn.error && !batch.length && !prior) setDraft((prev) => prev || text, key)
-      if (prior?.error && !turn.error && draftKey === key && draft === text) {
-        setDraft((current) => (current === text ? '' : current), key)
-      }
+      if (prior?.error && !turn.error && draftKey === key && submitted.text === text)
+        drafts.clearSubmitted(key, submitted)
     } catch (e) {
-      if (!prior) setDraft((prev) => prev || text, key)
+      if (!prior) drafts.recover(key, text)
       if (override) setOverride((current) => current || override)
       toast(e.message || '本轮未能确认，请检查对话记录。')
     } finally {
       clearTimeout(sync)
       if (batch.length) attachments.setProgress(null, key)
-      const state = await refresh()
-      if (!state && (created || turn)) {
-        setData((current) => mergeChatResponse(current, created, turn, preview.attachments))
-      }
-      setOutgoing((prev) => {
-        const next = new Map(prev)
-        next.delete(key)
-        return next
-      })
-    }
-  }
-  // Native Agent uses the same composer, attachment queue, model picker and
-  // optimistic transcript as ordinary chat. Its endpoint returns immediately
-  // with a generating conversation while the local engine continues in the
-  // background, so closing or refreshing the page never turns the composer
-  // into a terminal session.
-  async function sendNative(
-    text,
-    threadId = null,
-    {
-      dirId = null,
-      access = 'workspace',
-      operation = 'message',
-      plan = false,
-      fast = false,
-      goal,
-      review,
-      mentions,
-      prior = null,
-    } = {},
-  ) {
-    const thread = data.threads?.find((item) => item.id === (threadId || chatKey))
-    if (!thread || thread.agentMode !== 'native') return toast('请先打开原生 Agent 对话。')
-    const batch = prior ? [] : attachments.items
-    const origin = thread.id
-    if (outgoing.has(origin) || (!prior && attachments.reading)) return
-    if (!text.trim() && !batch.length && operation === 'message') return
-    if (text.length > 128_000) return toast('消息最多 128000 字。')
-    const selection = override || data.defaults
-    const source = path()
-    const preview = {
-      id: crypto.randomUUID(),
-      text: text.trim(),
-      operation,
-      selection,
-      agentMode: 'native',
-      attachments: batch,
-      after: data.conversations.findLast((c) => c.threadId === thread.id)?.id,
-    }
-    setOutgoing((prev) => new Map(prev).set(origin, preview))
-    if (override) setOverride(null)
-    let sync, turn
-    const schedule = () => {
-      sync = setTimeout(refresh, 180)
-    }
-    try {
-      if (!prior) setDraft((current) => (current === text ? '' : current), origin)
-      const body = {
-        text,
-        threadId: thread.id,
-        agentEpoch: thread.agentEpoch,
-        dirId,
-        selection,
-        acknowledge: true,
-        access,
-        operation,
-        plan,
-        fast,
-        ...(goal ? { goal } : {}),
-        ...(review ? { review } : {}),
-        ...(mentions?.length ? { mentions } : {}),
-        ...(prior?.id ? { reuseFrom: prior.id } : {}),
-        ...(!prior
-          ? (() => {
-              const active = data.conversations.findLast(
-                (item) => item.threadId === thread.id && item.status === 'generating',
-              )
-              return active ? { queueAfter: active.id } : {}
-            })()
-          : {}),
-      }
-      turn = batch.length
-        ? await uploadFiles(
-            'agent/native/send',
-            body,
-            batch,
-            (progress) => attachments.setProgress(progress, origin),
-            schedule,
-          )
-        : await api('agent/native/send', body)
-      if (batch.length) attachments.remove(batch, origin)
-      if (path() === source) go('chat/' + thread.id)
-    } catch (e) {
-      if (!prior) setDraft((prev) => prev || text, origin)
-      if (override) setOverride((current) => current || override)
-      toast(e.message || '原生对话未能发送。')
-    } finally {
-      clearTimeout(sync)
-      if (batch.length) attachments.setProgress(null, origin)
-      const state = await refresh()
-      if (!state && turn) setData((current) => mergeChatResponse(current, null, turn, preview.attachments))
-      setOutgoing((prev) => {
-        const next = new Map(prev)
-        next.delete(origin)
-        return next
-      })
+      await finishTurn(key, created, turn, preview.attachments)
     }
   }
   async function decide(p, decision, { voice = false, noteDraft, onError } = {}) {
@@ -1668,58 +1153,44 @@ function App() {
     }
   }
   const searchOpen = search && !dialog && !locked
+  // Only an active page may recover by reloading. Dialogs, live media and
+  // drafts belong to this window, including quick tasks on earlier visits.
+  const canReloadPage = () =>
+    !hasDrafts &&
+    !attachments.hasDrafts &&
+    !outgoing.size &&
+    !navigation.hasQuickDrafts() &&
+    !retained &&
+    !recordingActivity &&
+    !quickRecording &&
+    !dialog &&
+    !searchOpen &&
+    !locked &&
+    !deciding &&
+    !savingOrder
   // A modal makes everything behind it inert, including the Undo action.
   const feedback = (
-    <AnimatePresence>
-      {message && (
-        <motion.div
-          key={message}
-          role="status"
-          className="toast"
-          inert={locked}
-          initial={{ opacity: 0, scale: 0.8, x: -14 }}
-          animate={{ opacity: 1, scale: 1, x: 0 }}
-          exit={{ opacity: 0, scale: 0.92, x: -10 }}
-          transition={{ ...spring, opacity: { duration: 0.16 } }}
-        >
-          <button
-            type="button"
-            className="toast-text"
-            title={message}
-            onClick={() => {
-              setMessage('')
-              setToastAction(null)
-            }}
-          >
-            {message}
-          </button>
-          {toastAction && (
-            <button
-              type="button"
-              className="toast-undo"
-              onClick={async () => {
-                const target = toastAction
-                setMessage('')
-                setToastAction(null)
-                if (target.noteId) return go('notes/' + target.noteId)
-                try {
-                  await undoReceipt(target)
-                } catch (e) {
-                  toast(e.message)
-                }
-              }}
-            >
-              {toastAction.noteId ? '打开笔记' : '撤回'}
-            </button>
-          )}
-        </motion.div>
-      )}
-    </AnimatePresence>
+    <Feedback
+      notice={notice}
+      locked={locked}
+      dismiss={() => toast('')}
+      undo={async (target) => {
+        toast('')
+        if (target.noteId) return go('notes/' + target.noteId)
+        try {
+          await undoReceipt(target)
+        } catch (e) {
+          toast(e.message)
+        }
+      }}
+    />
   )
   return (
     <AppContext.Provider
       value={{
         data,
+        targets,
+        paired,
         workspaceLoading: awaitingWorkspace && !offline && !pairingExpired,
         saveHomeLayout,
         live,
@@ -1742,7 +1213,8 @@ function App() {
         permission,
         peopleView,
         setPeopleView,
-        draft,
+        drafts,
+        draftKey,
         attachments,
         setDraft,
         startDraft,
@@ -1755,7 +1227,8 @@ function App() {
         setThreadWorkspaces,
         deleteThread,
         send,
-        sendNative,
+        beginTurn,
+        finishTurn,
         sending,
         activeChat,
         threadActivity,
@@ -1766,11 +1239,19 @@ function App() {
       }}
     >
       <div className={'shell ' + (drawer ? 'show' : '') + (compact ? ' compact' : '')}>
-        <a className="skip-link" href="#main-content">
+        <a
+          className="skip-link"
+          href="#main-content"
+          onClick={(event) => {
+            event.preventDefault()
+            document.getElementById('main-content')?.focus()
+          }}
+        >
           跳到主要内容
         </a>
         <Appearance locked={locked} />
         <Workbar
+          nav={nav}
           navigation={navigation}
           page={page}
           arg={arg}
@@ -1782,12 +1263,12 @@ function App() {
           onSearch={showSearch}
         />
         {(() => {
-          const customExtensions = data.customExtensions || []
-          const routeMod = moduleByRoute(page, arg, customExtensions)
+          const moduleId = moduleIdForRoute(page, arg, data.customExtensions)
           const routeBlocked =
-            (page === 'ext' && !routeMod) ||
-            (routeMod && !(data.modules || []).some((m) => m.moduleId === routeMod.id))
-          const activeMedia = mediaKey && !routeBlocked ? { key: mediaKey, page, arg, subArg, route } : null
+            (page === 'ext' && !moduleId) ||
+            (moduleId && !(data.modules || []).some((m) => m.moduleId === moduleId))
+          const desktopOnly = paired && !availableOnPairedDevice(page)
+          const activeMedia = mediaKey && !routeBlocked && !desktopOnly ? { key: mediaKey, page, arg, subArg, route } : null
           const audioRoutes = activeMedia ? [activeMedia] : []
           if (retained && retained.key !== activeMedia?.key && (!locked || recording))
             audioRoutes.push(retained)
@@ -1799,7 +1280,7 @@ function App() {
                 aria-label={title}
                 inert={locked || drawer}
                 key={page}
-                className={routeBlocked ? 'page-modules' : 'page-' + page}
+                className={desktopOnly ? 'page-desktop-only' : routeBlocked ? 'page-modules' : 'page-' + page}
               >
                 {pairingExpired ? (
                   <div className="warning network-warning" role="status" aria-live="polite">
@@ -1815,19 +1296,29 @@ function App() {
                 ) : offline && (
                   <div className="warning network-warning" role="status" aria-live="polite">
                     <AlertCircle size={15} aria-hidden="true" />
-                    <span>本机连接已中断，显示上次读取的内容。正在重试…</span>
+                    <span>
+                      本机连接已中断
+                      {lastSync.current ? ' · 上次同步 ' + formatDate(lastSync.current, true) : '，暂无本地快照'}
+                      {data.__compactSnapshot && ' · 仅显示部分记录'}
+                    </span>
                     <button type="button" className="quiet" onClick={() => refresh()}>
                       立即重试
                     </button>
                   </div>
                 )}
-                <PageBoundary resetKey={route}>
+                <PageBoundary resetKey={route} canReload={canReloadPage} offline={offline || pairingExpired}>
                   {awaitingRecord || (awaitingWorkspace && routeBlocked) ? (
                     !offline && !pairingExpired && (
                       <div className="loading" role="status" aria-busy="true">
                         正在加载工作区…
                       </div>
                     )
+                  ) : desktopOnly ? (
+                    <section className="paired-notice lens" aria-label="本机功能">
+                      <h1>请在 Mac 上打开「{title}」</h1>
+                      <p>这项功能仅在本机工作区可用。你仍可以在此设备查看待办、管理项目或写笔记。</p>
+                      <button className="primary" onClick={() => go('today')}>回到今天</button>
+                    </section>
                   ) : STANDALONE_PAGES.has(page) ? (
                     <StandaloneRouteHost
                       key={route}
@@ -1838,7 +1329,7 @@ function App() {
                       onBack={() => navigation.back(entry)}
                     />
                   ) : routeBlocked ? (
-                    <ModuleNotInstalledPage key={'gate-' + route} moduleId={routeMod?.id || arg || page} />
+                    <ModuleNotInstalledPage key={'gate-' + route} moduleId={moduleId || arg || page} />
                   ) : activeMedia ? (
                     <div className="media-anchor" ref={mediaAnchor} />
                   ) : (
@@ -1855,7 +1346,7 @@ function App() {
                                 : route
                       }
                       id={arg}
-                      memory={['projects', 'project', 'tasks'].includes(page) ? view.memory : undefined}
+                      memory={['today', 'projects', 'project', 'tasks', 'learning'].includes(page) ? view.memory : undefined}
                       returnToList={returnToList}
                       replaceTaskRoute={
                         page === 'tasks' ? (next) => setEntry(navigation.replaceRoute(view, next)) : undefined
@@ -1877,7 +1368,7 @@ function App() {
                 }
                 return (
                   <MediaHost key={item.key} anchor={mediaAnchor} mini={mini}>
-                    <PageBoundary>
+                    <PageBoundary canReload={mini ? undefined : canReloadPage} offline={offline || pairingExpired}>
                       <Current
                         id={item.arg}
                         segmentId={item.subArg}
@@ -1937,10 +1428,56 @@ function App() {
     </AppContext.Provider>
   )
 }
+
+function Feedback({ notice, locked, dismiss, undo }) {
+  const [previous, outgoing] = useOutgoing(notice)
+  const shown = notice || previous
+  if (!shown) return null
+  return (
+    <div
+      ref={notice ? null : outgoing}
+      key={shown.text}
+      role="status"
+      className="toast"
+      data-exiting={notice ? undefined : ''}
+      inert={locked || !notice}
+    >
+      <button type="button" className="toast-text" title={shown.text} onClick={dismiss}>
+        {shown.text}
+      </button>
+      {shown.action && (
+        <button type="button" className="toast-undo" onClick={() => undo(shown.action)}>
+          {shown.action.noteId ? '打开笔记' : '撤回'}
+        </button>
+      )}
+    </div>
+  )
+}
+
+function PairingChanged() {
+  function reopen() {
+    // Record IDs and navigation history belong to the old workspace.
+    history.replaceState(null, '', location.pathname + location.search + '#today')
+    location.reload()
+  }
+  return (
+    <main className="pairing-changed" aria-labelledby="pairing-title">
+      <div className="paired-notice">
+        <img src="/mark.svg" width="48" height="48" alt="" />
+        <h1 id="pairing-title">配对信息已更改</h1>
+        <p id="pairing-help">此页面已停止同步。重新打开后，将使用这台设备当前的配对信息。</p>
+        <button className="primary" type="button" autoFocus aria-describedby="pairing-help" onClick={reopen}>
+          重新打开工作区
+        </button>
+      </div>
+    </main>
+  )
+}
+
 // Pair before reading the first snapshot or mounting any data-fetching widgets.
-registerMobileApp()
-createRoot(document.getElementById('root')).render(
-  <MotionConfig reducedMotion="user">
-    <App />
-  </MotionConfig>,
-)
+const root = createRoot(document.getElementById('root'))
+registerMobileApp(() => {
+  document.title = '配对信息已更改 · Soul Stack'
+  root.render(<PairingChanged />)
+})
+root.render(<App />)

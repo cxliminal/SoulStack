@@ -1,4 +1,6 @@
-import { FocusHistory, completedFocus, focusDuration, totalFocusSeconds } from './focus-history'
+import './material/focus.css'
+import { FocusHistory } from './focus-history'
+import { completedFocus, focusDuration, totalFocusSeconds, formatDuration, formatTimer } from '../shared/focus-summary.mjs'
 import { focusClock, focusLocksWorkspace, roundInCycle } from '../shared/focus-clock.mjs'
 import { FocusCorner } from './focus-corner'
 import { cancelTap, playSound } from './sounds.mjs'
@@ -16,14 +18,11 @@ import {
   PictureInPicture2,
   XCircle,
 } from 'lucide-react'
-import { Modal, Busy, api, useStack } from './common'
+import { Busy, api, useStack } from './common'
+import { Modal } from './page-shell'
 import { FocusSettleModal } from './focus-review'
 export { FocusSettleModal }
-import {
-  focusPresets,
-  formatDuration,
-  formatTimer,
-} from '../shared/learning.mjs'
+import { focusPresets } from '../shared/focus-presets.mjs'
 import './focus.css'
 import { FocusMusic } from './focus-music'
 import { followSession, prepareAudio, resumeAudioDevice } from './focus-audio.mjs'
@@ -72,6 +71,16 @@ export function FocusLauncherModal({ initial = {}, onClose, embedded = false }) 
     ? !task
     : (projectScope && !project) || (planScope && !plan) || (stageScope && !stage)
   const fallback = source?.title || ''
+
+  function clearLinks() {
+    setTaskId('')
+    setProject('')
+    setPlan('')
+    setStage('')
+    // Drop a suggested topic from the previous session, keeping edits.
+    if (label === initial.label) setLabel('')
+    setError('')
+  }
 
   function pickPreset(preset) {
     setFocusMinutes(preset.focusMinutes)
@@ -311,13 +320,18 @@ export function FocusLauncherModal({ initial = {}, onClose, embedded = false }) 
                 </label>
               )}
             </div>
-            {task && (
-              <p className="meta" role="status" style={{ overflowWrap: 'anywhere' }}>
-                复盘将自动关联此待办。
-                {project && '项目「' + project.title + '」'}
-                {plan && '学习计划「' + plan.title + '」'}
-                {stage && ' · ' + stage.title}
-              </p>
+            {(source || missing) && (
+              <div className="focus-attribution">
+                <span className="meta" role="status">
+                  {missing ? '原关联已不可用' : task ? '复盘将自动关联此待办。' : '本次计入'}
+                  {project && '项目「' + project.title + '」'}
+                  {plan && '学习计划「' + plan.title + '」'}
+                  {stage && ' · ' + stage.title}
+                </span>
+                <button type="button" className="link" onClick={clearLinks}>
+                  改为独立专注
+                </button>
+              </div>
             )}
 
             <div className="focus-behavior">

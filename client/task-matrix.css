@@ -1,0 +1,172 @@
+.matrix-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.matrix-quad {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-height: 220px;
+}
+.matrix-quad.q1 {
+  border-top: 3.5px solid var(--st-overdue-accent);
+}
+.matrix-quad.q2 {
+  border-top: 3.5px solid var(--st-active-accent);
+}
+.matrix-quad.q3 {
+  border-top: 3.5px solid var(--st-today-accent);
+}
+.matrix-quad.q4 {
+  border-top: 3.5px solid var(--st-cancelled-accent);
+}
+.matrix-quad-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.matrix-quad-head h3 {
+  margin: 0;
+  font-size: 14.5px;
+}
+.matrix-quad-head small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.matrix-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 9px;
+  border: 1px solid var(--st-border, var(--line));
+  border-left: 3px solid var(--st-accent, var(--st-active-accent));
+  background: var(--st-bg, #faf9fd);
+}
+.matrix-item:hover {
+  border-color: var(--st-accent, #cfc6fb);
+}
+
+@media (max-width: 720px) {
+  .matrix-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.shell main .matrix-quad {
+  padding: 20px;
+}
+
+.shell main .matrix-grid {
+  gap: var(--view-gap, 16px);
+}
+
+.shell main .matrix-quad-head {
+  overflow-wrap: anywhere;
+}
+
+.shell main .matrix-item {
+  border: 1px solid #fff6;
+  background: #ffffff48;
+  border-radius: 16px;
+}
+
+.shell main .matrix-item:hover {
+  background: #fffc;
+}
+
+/* Keep all four headings in view on a desktop. On narrow or short
+   screens the quadrants share one scroll area instead of nesting lists. */
+
+.shell .task-viewport .matrix-grid {
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+
+.shell main .task-viewport .matrix-quad {
+  min-width: 0;
+  min-height: 0;
+  padding: clamp(11px, 1.15vw, 17px);
+  padding-bottom: 8px;
+  gap: 8px;
+  border-top: 3px solid var(--quad);
+}
+
+.matrix-quad.q1 {
+  --quad: var(--st-overdue-accent);
+}
+
+.matrix-quad.q2 {
+  --quad: var(--st-active-accent);
+}
+
+.matrix-quad.q3 {
+  --quad: var(--st-today-accent);
+}
+
+.matrix-quad.q4 {
+  --quad: var(--st-completed-accent);
+}
+
+.shell .task-viewport .matrix-quad-head {
+  flex: none;
+}
+
+.shell .task-viewport .matrix-items {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 3px;
+  margin-inline: -3px;
+}
+
+.shell main .task-viewport .matrix-item {
+  flex: none;
+  min-width: 0;
+  border-left: 3px solid var(--st-accent);
+  border-radius: 14px;
+  min-height: 43px;
+}
+
+.shell .task-viewport .matrix-item .mini-check {
+  width: 18px;
+  height: 18px;
+}
+
+.shell .task-viewport .matrix-item .entity-card-title {
+  min-width: 0;
+  text-align: left;
+  display: block;
+}
+
+@container tasks (width <= 670px) or (height < 395px) {
+  .shell .task-panel .task-viewport > .matrix-grid[data-view] {
+    height: auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+  }
+  /* On small screens the entire matrix scrolls as a single list. */
+  .shell .task-viewport .matrix-quad .matrix-items {
+    flex: none;
+    overflow: visible;
+  }
+}
+
+@media (max-width: 680px) {
+  .shell main .task-viewport .matrix-item {
+    gap: 6px;
+    padding-inline: 7px;
+  }
+  .shell .task-viewport .matrix-item :is(.tag-mini, .badge) {
+    font-size: 11px;
+    padding: 3px 6px;
+  }
+}

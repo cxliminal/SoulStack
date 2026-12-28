@@ -1,5 +1,6 @@
 import { DateTime } from 'luxon'
-import { one, tx } from './db.mjs'
+import { one, tx, zone } from './db.mjs'
+import { intervalHours } from '../shared/recurrence.mjs'
 import { appUrl, notify } from './notify.mjs'
 import { createNotificationDispatcher } from './notification-channels.mjs'
 import { generateRecurringTasks } from './store.mjs'
@@ -9,6 +10,7 @@ import { claimFocusAlert } from './focus.mjs'
 import { syncReviewAlert, claimReviewAlert } from './learning-review.mjs'
 import { executeAutomation } from './automations.mjs'
 import { tickBackup } from './backup.mjs'
+import { musicDevices } from './music.mjs'
 import { runAutomation, listModels as codexModels } from './codex.mjs'
 import { modelSettings } from './models.mjs'
 
@@ -32,7 +34,7 @@ async function claim(db, now, birthday = false) {
       WHERE r.status='pending' AND r."scheduledAt" <= $1 AND p."deletedAt" IS NULL
         AND NOT f.archived AND f.type='birthday'
       ORDER BY r."scheduledAt",r.id LIMIT 1 FOR UPDATE OF r`
-      : `SELECT r.id, r."scheduledAt", t.title, t."notifyChannelIds"
+      : `SELECT r.id, r."scheduledAt", t.title, t."notifyChannelIds", t."repeatRule", t."repeatUntil"
     FROM reminders r JOIN tasks t ON t.id=r."taskId"
     WHERE r.status='pending' AND r."scheduledAt" <= $1
       AND t.status='active' AND t."deletedAt" IS NULL
@@ -42,12 +44,23 @@ async function claim(db, now, birthday = false) {
   if (!due) return null
 
   const late = +now - Date.parse(due.scheduledAt)
-  if (late > day) {
+  const hours = intervalHours(due.repeatRule)
+  const expired =
+    due.repeatUntil && DateTime.fromJSDate(now, { zone }).toFormat("yyyy-MM-dd'T'HH:mm") > due.repeatUntil
+  const superseded = hours && late >= hours * 60 * minute
+  if (late > day || expired || superseded) {
     return one(
       db,
-      `UPDATE ${table} SET status='missed', error='超过 24 小时，未补发。'
+      `UPDATE ${table} SET status='missed', error=$2
       WHERE id=$1 RETURNING *`,
-      [due.id],
+      [
+        due.id,
+        expired
+          ? '重复时间已结束，未补发。'
+          : superseded
+            ? '已进入下一次提醒间隔，未补发。'
+            : '超过 24 小时，未补发。',
+      ],
     )
   }
   const row = await one(
@@ -235,7 +248,9 @@ export function startWorker(pool) {
     autoTimer,
     running,
     autoRunning,
-    lastBackupCheck = 0
+    lastBackupCheck = 0,
+    lastMusicCheck = 0
+  const devices = musicDevices(pool)
   const settings = modelSettings(pool, codexModels)
   const dispatch = createNotificationDispatcher(pool)
   async function loop() {
@@ -266,6 +281,14 @@ export function startWorker(pool) {
         })
       } catch (error) {
         console.error('自动化调度失败', error.code || error.name)
+      }
+      if (!stopped && !paused && Date.now() - lastMusicCheck >= 10 * minute) {
+        lastMusicCheck = Date.now()
+        try {
+          await devices.maintain()
+        } catch {
+          console.error('音源登录续期暂时不可用，稍后重试。')
+        }
       }
       if (!stopped && !paused && Date.now() - lastBackupCheck >= 10 * 60_000) {
         lastBackupCheck = Date.now()

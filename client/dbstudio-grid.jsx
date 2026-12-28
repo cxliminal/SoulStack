@@ -17,7 +17,8 @@ import {
   Upload,
 } from 'lucide-react'
 import { FILTER_OPERATORS, computeCellAggregates, formatCellPlain } from '../shared/dbstudio.mjs'
-import { Busy, Modal } from './common'
+import { Busy } from './common'
+import { Modal } from './page-shell'
 
 function pkKeyOf(row, columns, primaryKeys) {
   const obj = {}

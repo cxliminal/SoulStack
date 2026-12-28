@@ -1,8 +1,11 @@
+import { uploadFiles } from './attachment-draft.mjs'
 import React, { useEffect, useRef, useState } from 'react'
 import { BookOpen, CheckCircle2, ClipboardList, FolderKanban, Sparkles, Timer } from 'lucide-react'
-import { api, Busy, formatDate, Modal, useStack } from './common'
-import { RecordAttachments, uploadFiles, useRecordAttachmentDraft } from './attachments'
-import { formatDuration, reflectionTemplate } from '../shared/learning.mjs'
+import { api, Busy, formatDate, useStack } from './common'
+import { Modal } from './page-shell'
+import { RecordAttachments, useRecordAttachmentDraft } from './attachments'
+import { formatDuration } from '../shared/focus-summary.mjs'
+import { reflectionTemplate } from '../shared/focus-presets.mjs'
 import './focus-review.css'
 
 function duration(seconds) {

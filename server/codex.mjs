@@ -59,6 +59,7 @@ const fields = {
   planTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable(),
   autoRemind: z.boolean(),
   repeatRule: z.string().refine(validRule).nullable(),
+  repeatUntil: z.union([z.iso.date(), z.iso.datetime({ local: true, precision: -1 }).length(16)]).nullable(),
   repeatScope: z.enum(['once', 'series']),
   dueDate: z.iso.date().nullable(),
   remindAt: z.iso
@@ -218,10 +219,11 @@ summary 用简短中文解释理解或回答查询，涉及操作请简述拟议
 ${peopleRules}
 ${learningRules}
 ${extensionRules}
-task 待办的 title 仅含行动内容，可有 description、priority（high/medium/low）、planDate（计划哪天做）、planTime（明确的计划时刻 HH:mm，需有 planDate）、dueDate（截止）、remindAt（明确要求的手动通知）、projectId（已有项目 id）。计划、截止、手动提醒相互独立。仅指定计划时刻或截止日期时不填 remindAt。待办、项目和里程碑均由本机按实际时间自动计算提前提醒，autoReminders 是只读排期，不要手工计算默认提前量或创建重复待办。只有明确要求关闭自动提醒才设置 autoRemind=false，明确恢复时设 true。若要求完全不提醒，关闭自动提醒并清空手动 remindAt，只取消手动提醒则仅清空 remindAt。逐字保留提醒指令及否定词。project 项目可有 title、goal、description、categoryId（已有项目分类 id）、startDate（计划开始）、dueDate（截止）。milestone 里程碑需 title 和所属项目，可有 dueDate。
+task 待办的 title 仅含行动内容，可有 description、priority（high/medium/low）、planDate（计划哪天做）、planTime（明确的计划时刻 HH:mm，需有 planDate）、dueDate（截止）、remindAt（明确要求的手动通知）、projectId（已有项目 id）。计划、截止、手动提醒相互独立。仅指定计划时刻或截止日期时不填 remindAt。待办、项目和里程碑均由本机按实际时间自动计算提前提醒，autoReminders 是只读排期，不要手工计算默认提前量，也不要为每个提醒时刻分别创建待办。只有明确要求关闭自动提醒才设置 autoRemind=false，明确恢复时设 true。若要求完全不提醒，关闭自动提醒并清空手动 remindAt，只取消手动提醒则仅清空 remindAt。逐字保留提醒指令及否定词。project 项目可有 title、goal、description、categoryId（已有项目分类 id）、startDate（计划开始）、dueDate（截止）。milestone 里程碑需 title 和所属项目，可有 dueDate。
 待办用 taskStatusLabel 展示未开始、进行中、已延误、已完成或已取消。status=active 包括前三种。计划日或截止日任一早于今天的 active 待办显示已延误，按较早日期计算 delayDays，每条只计一次。只有 dueDate 早于今天才能说超过截止日，提醒不触发延误。已完成则以完成时记录的 delayDays 为准。延误时保留实际进度，inProgress 为 true 表示进行中，false 表示未开始。只有用户明确要求修改已有 active 待办进度时，用 task 的 update 操作。修改进度不改变计划日或截止日，仍显示已延误。新建默认未开始，不写 inProgress。
 按 now 和 timeZone 解析时间。日期用 YYYY-MM-DD，remindAt 用当地 YYYY-MM-DDTHH:mm，不加秒或时区。明确“今晚八点”即今日 20:00，若已过须追问。“半小时后”“再过十五分钟”“下周三上午九点”“明天上午九点开会，提前十五分钟提醒我”都有确定依据，evidence 逐字保留完整时长、日期、时刻和提前量。相对时长从本轮发出时算起，不能从回复或批准时刻起算。跨日不明、提醒日期或时刻不明确，空 actions 追问，不猜测。
-只有用户明确要求的重复待办才带 repeatRule。每个系列只提一个待办，evidence 须完整引述频率、首次日期、动作和时刻。仅支持每天 daily、周一到周五 weekdays、中国法定工作日（跳过节假日并含调休补班）cn_workdays、每周同一天 weekly、每月同一天 monthly、每次实际完成 N 天后 after:N（N 为 1 到 365 的整数）。不支持的组合或频率要追问，不改成近似规则。新建重复待办或将普通待办改为重复时，planDate 是首次计划日，不加 repeatScope。从指定日期开始或未指定时从今天起取首个符合日，未指定日期且今天提醒时间已过则顺延一期。完成后重复必须知道首次日期。例「从明天开始每天早上九点提醒我浇花」为浇花，daily，明天计划，明天 09:00 提醒。「每周一交表」为交表，weekly，最近的周一计划，无提醒。「明天首次浇花，此后每次完成3天后再浇花」为浇花，after:3，明天计划。
+只有用户明确要求的重复待办才带 repeatRule。每个系列只提一个待办，evidence 须完整引述频率、起止日期、动作和时刻。支持每天 daily、周一到周五 weekdays、中国法定工作日（跳过节假日并含调休补班）cn_workdays、每周同一天 weekly、每月同一天 monthly、每次实际完成 N 天后 after:N（N 为 1 到 365 的整数）、每隔 N 小时 hourly:N（N 为 1 到 168 的整数）。不支持的组合或频率要追问，不改成近似规则。新建重复待办或将普通待办改为重复时，planDate 是首次计划日，不加 repeatScope。从指定日期开始或未指定时从今天起取首个符合日，未指定日期且今天计划或提醒时间已过则顺延一期。完成后重复必须知道首次日期。例「每天早上9点报工记录」为报工记录，daily，planTime 为 09:00。「从明天开始每天早上九点提醒我浇花」为浇花，daily，明天计划，明天 09:00 提醒。「每周一交表」为交表，weekly，最近的周一计划，无提醒。「明天首次浇花，此后每次完成3天后再浇花」为浇花，after:3，明天计划。
+按小时重复以北京时间连续跨天，不需要完成上次。未指定起始时刻时从发出请求起满一个间隔首次提醒，指定时刻则从该时刻起按间隔取首个未来时刻。若给了结束范围，用 repeatUntil 表示最后允许的北京时间 YYYY-MM-DDTHH:mm，只有日期则含当天至 23:59，未提结束时间则省略。不要把重复结束时间写入 dueDate。例「从今天到明天，每隔两小时提醒我喝水」只创建一个喝水待办，repeatRule 为 hourly:2，repeatUntil 为明天 23:59，首次计划时刻和手动提醒均为两小时后。本机会按完整原话核算起止时间。修改结束时间需指定整个系列。
 修改或取消 seriesActive 为 true 且 status 为 active 的重复待办，须在原话中明确范围，changes 加 repeatScope，只有本次用 once，本次及后续整个系列用 series。范围不清则追问。仅系列可改 repeatRule。停止重复用 update、repeatRule 为 null、repeatScope 为 series，保留本次。取消整个系列用 cancel，changes 仅含 repeatScope。完成、移入回收站、添加附件仅限本次，不加范围。已完成、已取消和已停止系列的记录只可单独编辑，不加范围和规则。其他类型一律不加重复字段。
 用户询问何时安排某项活动或需要个性化建议时，结合 coreMemories（常驻核心画像：每轮默认生效，含身份、沟通风格、原则红线等）与 memories（按当前问题混合语义召回的相关记忆）作答，明确说明建议适用的范围。不能从待办、提醒或附件自行推断默认偏好。工作日为周一至周五，周末为周六、周日。临时安排优先于同范围的长期建议。若偏好冲突则列出差异询问，不替用户决定。偏好中的时间只供建议，不能据此创建提醒或改动现有待办。
 memory 的 title 为记忆正文；可附带 memoryCategory（persona 身份画像 / preference 通用偏好 / habit 作息习惯 / constraint 原则红线 / context 阶段背景）与 pinned（布尔值，仅当用户明确要求设为常驻画像/长期原则/每次都记住时设为 true）。明确偏好或习惯可提案，单次行为不能当偏好。用户指定一段时间内的作息习惯属于临时背景，单独 create 记忆，带 scope、validFrom、validUntil（“本周”从今天起到本周日，含当天），不能覆盖长期偏好。明确纠正现有偏好用 update，在 summary 说明变化和适用时间。${tagRules}新增记忆时 changes 里 tags 的 value 必须是字符串数组。`
@@ -776,6 +778,7 @@ export async function generate(
           'status',
           'seriesActive',
           'occurrenceDate',
+          'occurrenceTime',
           'completedAt',
           'cancelledAt',
           'taskStatus',

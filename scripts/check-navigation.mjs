@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { mkdir } from 'node:fs/promises'
-import { chromium } from 'playwright-core'
+import { launchChrome } from './ui-browser.mjs'
 import { appFor } from '../server/app.mjs'
 import { fixture } from '../tests/fixture.mjs'
 import { defaultDock, dockLimit } from '../shared/dock.mjs'
@@ -74,7 +74,7 @@ async function drag(src, dest) {
 }
 try {
   await mkdir('.local', { recursive: true })
-  browser = await chromium.launch({ channel: 'chrome' })
+  browser = await launchChrome()
   page = await browser.newPage({ viewport: { width: 1380, height: 850 }, locale: 'zh-CN' })
   page.setDefaultTimeout(4800)
   page.on('pageerror', (e) => errors.push(e.message))

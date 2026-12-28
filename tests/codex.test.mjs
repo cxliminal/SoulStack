@@ -106,6 +106,33 @@ test('Codex receives minimal context over stdin with no inherited secrets or exe
   await assert.rejects(readFile(join(call.cwd, 'output.schema.json')), { code: 'ENOENT' })
 })
 
+test('Codex 的提案协议支持按小时重复和独立的结束时间', async (t) => {
+  const text = '从今天到明天，每隔两小时提醒我喝水'
+  const changes = { title: '喝水', repeatRule: 'hourly:2', repeatUntil: '2026-12-18T23:59' }
+  const inspect = await fake(t, {
+    reply: {
+      summary: '每两小时提醒一次',
+      actions: [
+        {
+          ...action,
+          evidence: text,
+          changes: Object.entries(changes).map(([field, value]) => ({ field, value })),
+        },
+      ],
+    },
+  })
+  const result = await generate({ ...input, text })
+  assert.deepEqual(result.actions[0].changes, changes)
+  const call = await inspect()
+  assert.equal(JSON.parse(call.input).text, text)
+  assert.match(
+    call.args.find((arg) => arg.startsWith('developer_instructions=')),
+    /hourly:2/,
+  )
+  const fields = call.schema.properties.actions.items.properties.changes.items.properties.field.enum
+  assert.ok(fields.includes('repeatUntil'))
+})
+
 test('readonly automation schema declares an object-shaped empty actions array', async (t) => {
   const inspect = await fake(t, {
     reply: {

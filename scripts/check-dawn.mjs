@@ -1,30 +1,28 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { mkdir } from 'node:fs/promises'
-import { chromium, firefox, webkit } from 'playwright-core'
+import { engine, launchUiBrowser } from './ui-browser.mjs'
 import { fixture } from '../tests/fixture.mjs'
 import { useCachedWeather } from './browser-weather.mjs'
 import { appFor } from '../server/app.mjs'
 import { local } from '../server/db.mjs'
 
 const { pool, close } = await fixture()
-let server, browser
+let app, server, browser, workspaceTime
 try {
-  server = appFor(pool, {
+  app = appFor(pool, {
+    clock: () => workspaceTime ?? local(),
     permissions: async () => ({ status: 'granted' }),
     listModels: async () => [],
     model: async () => {
       throw Error('Unexpected model call')
     },
-  }).listen(0, '127.0.0.1')
+  })
+  server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')
   const url = 'http://127.0.0.1:' + server.address().port
   await mkdir('.local', { recursive: true })
-  const engine = process.env.UI_ENGINE || 'chrome'
-  browser =
-    engine === 'chrome'
-      ? await chromium.launch({ channel: 'chrome' })
-      : await { webkit, firefox }[engine].launch({ executablePath: process.env.UI_EXECUTABLE })
+  browser = await launchUiBrowser()
   const page = await browser.newPage({
     viewport: { width: 1440, height: 900 },
     locale: 'zh-CN',
@@ -46,6 +44,24 @@ try {
       location.hash = hash
     }, route)
     await el(route.split('/')[0] === 'calendar' ? 'main.page-tasks [data-task-view=calendar] .cal-grid' : 'main.page-' + route.split('/')[0]).waitFor()
+  }
+  const checkCalendarFrame = async (width) => {
+    // The month is open by default. Its frame must remain square when toggled.
+    const month = el('.month-open .week-days button')
+    await month.nth(27).waitFor()
+    const initial = await el('.week').boundingBox()
+    await btn('收起月历').click()
+    await page.waitForFunction(() => document.querySelectorAll('.week-days button[data-date]').length === 7)
+    const collapsed = await el('.week').boundingBox()
+    await btn('展开月历').click()
+    await month.nth(27).waitFor()
+    const final = await el('.week').boundingBox()
+    for (const [phase, box] of Object.entries({ initial, collapsed, final })) {
+      assert.ok(
+        Math.abs(box.width - box.height) < 1 && Math.abs(box.height - initial.height) < 1,
+        `${engine} at ${width}px, ${phase} calendar = ${box.width} × ${box.height}, initial height ${initial.height}`,
+      )
+    }
   }
   await page.goto(url)
   await el('.day-off').waitFor()
@@ -86,15 +102,48 @@ try {
   const panel = el('.appearance-panel')
   await btn('外观').click()
   await panel.waitFor()
+  const gallery = panel.getByRole('group', { name: '外观主题', exact: true })
+  const themes = gallery.getByRole('button')
+  await themes.first().waitFor()
+  const allThemes = await themes.count()
+  const currentScene = await el('html').getAttribute('data-scene')
+  await page.waitForFunction(() => {
+    const tile = document.querySelector('.scene-options button span')
+    return tile && getComputedStyle(tile).backgroundImage !== 'none'
+  })
+  assert.ok(
+    await themes.last().locator('span').evaluate((tile) => getComputedStyle(tile).backgroundImage === 'none'),
+    '外观首次打开时不下载屏幕外的最后一屏缩略图',
+  )
+  await btn('伙伴', panel).click()
+  assert.equal(await themes.count(), 3)
+  assert.equal(await gallery.locator('button[tabindex="0"]').count(), 1)
+  await themes.first().press('ArrowRight')
+  assert.ok(await themes.nth(1).evaluate((button) => button === document.activeElement))
+  await page.keyboard.press('End')
+  assert.ok(await themes.last().evaluate((button) => button === document.activeElement))
+  await btn('生肖', panel).click()
+  assert.equal(await themes.count(), 12)
+  await themes.first().press('ArrowDown')
+  assert.ok(await themes.nth(4).evaluate((button) => button === document.activeElement))
+  await page.keyboard.press('ArrowUp')
+  assert.ok(await themes.first().evaluate((button) => button === document.activeElement))
+  await btn('全部', panel).click()
+  assert.equal(await themes.count(), allThemes)
+  assert.equal(await el('html').getAttribute('data-scene'), currentScene, '浏览主题不更换壁纸')
   await btn('海岸', panel).click()
   await panel.getByLabel('玻璃通透度').press('ArrowRight')
   await panel.getByLabel('磨砂强度').press('End')
   await btn('完成', panel).click()
+  await panel.locator('.scene-options').waitFor({ state: 'detached' })
   await page.reload()
   await el('.week-days').waitFor()
   assert.equal(await el('html').getAttribute('data-scene'), 'coast')
+  assert.equal(await panel.locator('.scene-options').count(), 0, '刷新后外观设置应按需加载')
+  await btn('外观').click()
   assert.equal(await panel.getByLabel('玻璃通透度').inputValue(), '57')
   assert.equal(await panel.getByLabel('磨砂强度').inputValue(), '40')
+  await btn('完成', panel).click()
   const frost = async (selector, pseudo = null) =>
     el(selector).evaluate((node, pseudo) => {
       const style = getComputedStyle(node, pseudo)
@@ -111,6 +160,17 @@ try {
   assert.equal(await el('html').getAttribute('data-scene'), 'tide')
   // Sliding across the dock previews pages, without navigating until
   // release. Leaving the bar vertically cancels the whole gesture.
+  const checkHighlight = () =>
+    page.waitForFunction(() => {
+      const port = document.querySelector('.dock .port.active')?.getBoundingClientRect()
+      const glass = document.querySelector('.dock > .liquid-selection')?.getBoundingClientRect()
+      return (
+        port?.width > 0 &&
+        glass &&
+        ['left', 'right', 'top', 'bottom'].every((edge) => Math.abs(port[edge] - glass[edge]) <= 1.5)
+      )
+    })
+  await checkHighlight()
   const dockSlide = async (destination, cancel = false) => {
     const origin = await el('.dock .today').boundingBox()
     const target = await el('.dock .' + destination).boundingBox()
@@ -127,8 +187,10 @@ try {
   }
   await dockSlide('projects', true)
   await el('.dock .today.active').waitFor()
+  await checkHighlight()
   await dockSlide('launcher')
   await library.waitFor()
+  await checkHighlight()
   await page.keyboard.press('Escape')
   await library.waitFor({ state: 'hidden' })
   await el('.dock .today').press('ArrowRight')
@@ -139,6 +201,7 @@ try {
   await shot('dock')
   await el('.dock a[href="#tasks"]').click()
   await el('.page-tasks').waitFor()
+  await checkHighlight()
   await btn('新建待办').click()
   const editor = el('[data-page-surface]')
   await editor.waitFor()
@@ -212,18 +275,28 @@ try {
   assert.equal(await quick.inputValue(), '未保存的草稿')
   await quick.fill('收拾画具')
   await quick.press('Enter')
-  await btn('完成收拾画具').click()
+  const complete = btn('完成收拾画具')
+  assert.equal(
+    await complete.evaluate((node) => {
+      const row = node.closest('.task-row')
+      const style = getComputedStyle(row)
+      return Number(style.opacity) === 1 && style.translate === 'none'
+    }),
+    true,
+    'A newly added task must be visible at its final position immediately',
+  )
+  const [completion] = await Promise.all([
+    page.waitForResponse((res) => res.url() === url + '/api/records' && res.request().method() === 'POST'),
+    complete.click(),
+  ])
+  assert.equal(completion.status(), 200)
   await el('.finished').waitFor()
-  // The month is open by default. Its frame must remain square when toggled.
-  const month = el('.month-open .week-days button')
-  await month.nth(27).waitFor()
-  const initial = await el('.week').boundingBox()
-  await btn('收起月历').click()
-  await page.waitForFunction(() => document.querySelectorAll('.week-days button[data-date]').length === 7)
-  await btn('展开月历').click()
-  await month.nth(27).waitFor()
-  const final = await el('.week').boundingBox()
-  assert.ok(Math.abs(initial.height - final.height) < 1 && Math.abs(final.width - final.height) < 1)
+  assert.equal((await state()).records.find((x) => x.title === '收拾画具').status, 'completed')
+  // The tick may finish animating, but the old row must stop accepting input
+  // immediately and leave the DOM once the animation ends.
+  assert.equal(await btn('完成收拾画具').count(), 0)
+  await el('.day-entry .task-row').waitFor({ state: 'detached' })
+  await checkCalendarFrame(1440)
   await btn('下一月').click()
   await btn('上一月').click()
   await btn('收起月历').click()
@@ -263,12 +336,12 @@ try {
   await page.getByRole('tab', { name: '周视图' }).click()
   await turn(140)
   assert.equal(await selectedDate(), originalDay)
-  await el('.cal-cell[aria-pressed=true]').press('PageDown')
+  await el('.cal-cell button.cal-day-num[aria-pressed=true]').press('PageDown')
   assert.equal(await selectedDate(), next)
   await select('calendar/2028-02-29')
   await el('.cal-grid.month [aria-pressed=true][data-date="2028-02-29"]').waitFor()
-  await el('.cal-cell[aria-pressed=true]').press('ArrowRight')
-  await el('.cal-cell[data-date="2028-03-01"]:focus').waitFor()
+  await el('.cal-cell button.cal-day-num[aria-pressed=true]').press('ArrowRight')
+  await el('.cal-cell button.cal-day-num[data-date="2028-03-01"]:focus').waitFor()
   await select('today')
   await btn('开始专注').click()
   await el('.focus-preview').waitFor()
@@ -335,6 +408,7 @@ try {
   ]) {
     await page.setViewportSize({ width, height })
     await select('today')
+    await checkHighlight()
     const dock = await el('.dock').boundingBox()
     const week = await el('.week').boundingBox()
     assert.ok(dock.y + dock.height <= week.y, 'landscape dock must not cover the calendar')
@@ -384,16 +458,7 @@ try {
   for (const width of [320, 390, 768, 980, 1366]) {
     await page.setViewportSize({ width, height: 820 })
     await select('today')
-    // The month is open by default. Its frame must remain square when toggled.
-    const month = el('.month-open .week-days button')
-    await month.nth(27).waitFor()
-    const initial = await el('.week').boundingBox()
-    await btn('收起月历').click()
-    await page.waitForFunction(() => document.querySelectorAll('.week-days button[data-date]').length === 7)
-    await btn('展开月历').click()
-    await month.nth(27).waitFor()
-    const final = await el('.week').boundingBox()
-    assert.ok(Math.abs(initial.height - final.height) < 1 && Math.abs(final.width - final.height) < 1)
+    await checkCalendarFrame(width)
     await btn('下一月').click()
     await btn('上一月').click()
     await btn('收起月历').click()
@@ -463,27 +528,30 @@ try {
   }
   // Advance less than the regular five-second poll. The clock must
   // refresh the day's work independently when Shanghai crosses midnight.
+  await page.close()
+  // A controlling worker in WebKit can bypass page.route after the first
+  // request. Advance the real server clock too, exercising its ETag change.
+  workspaceTime = local().set({
+    year: 2026, month: 12, day: 31, hour: 23, minute: 59, second: 58, millisecond: 500,
+  })
   const midnight = await browser.newPage({ timezoneId: 'Asia/Shanghai', reducedMotion: 'reduce' })
-  await useCachedWeather(midnight, Date.parse('2026-12-31T23:59:58.500+08:00'))
+  await useCachedWeather(midnight, workspaceTime.toMillis())
   midnight.on('pageerror', (e) => errors.push(e.message))
   midnight.setDefaultTimeout(6000)
   await midnight.clock.install({ time: new Date('2026-12-31T23:59:54+08:00') })
-  await midnight.clock.pauseAt(new Date('2026-12-31T23:59:58.500+08:00'))
-  const snapshot = await state()
-  let today = '2026-12-31'
-  await midnight.route('**/api/state', (route) => route.fulfill({ json: { ...snapshot, today } }))
+  await midnight.clock.pauseAt(workspaceTime.toJSDate())
   const initialState = midnight.waitForResponse(url + '/api/state')
   await midnight.goto(url + '/#today')
   await (await initialState).finished()
   // A frozen clock can also freeze the transition out of the lazy page fallback.
   // Spend the first half-second of our 1650 ms budget on the initial render.
   await midnight.clock.runFor(500)
-  const currentDay = () => midnight.locator(`.week-days [data-date="${today}"][aria-current=date][aria-pressed=true]`)
-  await currentDay().waitFor()
+  const currentDay = (date) => midnight.locator(`.week-days [data-date="${date}"][aria-current=date][aria-pressed=true]`)
+  await currentDay('2026-12-31').waitFor()
   assert.equal(await midnight.locator('.clock-face').getAttribute('aria-label'), '23:59')
-  today = '2027-01-01'
+  workspaceTime = workspaceTime.plus({ milliseconds: 1650 })
   await midnight.clock.runFor(1150)
-  await currentDay().waitFor()
+  await currentDay('2027-01-01').waitFor()
   assert.equal(await midnight.locator('.clock-face').getAttribute('aria-label'), '00:00')
   await midnight.close()
   assert.deepEqual(errors, [])
@@ -492,6 +560,7 @@ try {
   )
 } finally {
   await browser?.close()
-  server?.close()
+  if (server) await server[Symbol.asyncDispose]()
+  await app?.locals.closeAgents()
   await close()
 }

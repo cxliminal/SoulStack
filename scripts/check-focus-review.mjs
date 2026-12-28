@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { mkdir } from 'node:fs/promises'
-import { chromium, webkit } from 'playwright-core'
+import { engine, launchUiBrowser } from './ui-browser.mjs'
 import { appFor } from '../server/app.mjs'
 import { one, tx } from '../server/db.mjs'
 import { mutate } from '../server/store.mjs'
@@ -11,7 +11,6 @@ import { computePlanSummary, focusHistory } from '../shared/learning.mjs'
 import { fixture } from '../tests/fixture.mjs'
 
 const { pool, close } = await fixture()
-const engine = process.env.UI_ENGINE || 'chrome'
 let app, server, page, browser
 try {
   const create = async (kind, changes) =>
@@ -25,10 +24,7 @@ try {
   await once(server, 'listening')
   const url = 'http://127.0.0.1:' + server.address().port
   await mkdir('.local', { recursive: true })
-  browser =
-    engine === 'webkit'
-      ? await webkit.launch({ executablePath: process.env.UI_EXECUTABLE })
-      : await chromium.launch({ channel: 'chrome' })
+  browser = await launchUiBrowser()
   const desktop = { width: 1440, height: 960 }
   page = await browser.newPage({
     viewport: desktop,
@@ -74,7 +70,18 @@ try {
     ).click()
     await launcher.waitFor()
     if (strict) await button('严格', launcher).click()
-    if (stopwatch) await button('自由正计时', launcher).click()
+    if (stopwatch) {
+      await button('自由正计时', launcher).click()
+      // Today offers to continue the last session. A new independent timer
+      // should explicitly discard that association without losing user edits.
+      const projectPicker = launcher.getByLabel('关联项目')
+      assert.equal(await projectPicker.inputValue(), project.id)
+      const topic = launcher.getByLabel('专注主题（选填）')
+      await topic.fill('自由创作')
+      await button('改为独立专注', launcher).click()
+      assert.equal(await projectPicker.inputValue(), '')
+      assert.equal(await topic.inputValue(), '自由创作')
+    }
     await button('开始专注', launcher).click()
     await launcher.waitFor({ state: 'detached' })
     const timer = page.locator(strict ? '.focus-overlay' : '.focus-corner')

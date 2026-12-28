@@ -1,7 +1,7 @@
 // Exercise the chat and approvals with an ephemeral database and deterministic model replies.
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { chromium } from 'playwright-core'
+import { launchChrome } from './ui-browser.mjs'
 import { appFor } from '../server/app.mjs'
 import { fixture } from '../tests/fixture.mjs'
 
@@ -87,7 +87,7 @@ try {
     return (await response.json()).record.id
   }
   categoryId = await category('健康', await category('生活'))
-  browser = await chromium.launch({ channel: 'chrome' })
+  browser = await launchChrome()
   const page = await browser.newPage({ viewport: { width: 1366, height: 850 }, locale: 'zh-CN' })
   page.setDefaultTimeout(8000)
   const errors = []

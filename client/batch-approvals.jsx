@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Check, CircleCheck, CircleAlert, X } from 'lucide-react'
-import { Busy, Modal, go, labels, proposalTitle as title, useStack } from './common'
-import { removesExtensionData } from '../shared/modules.mjs'
+import { Busy, go, labels, proposalTitle as title, useStack } from './common'
+import { Modal } from './page-shell'
+import { removesExtensionData } from '../shared/approval-policy.mjs'
+import { targetChanged } from './proposal-guards.mjs'
 import './batch-approvals.css'
 
 const action = (p) =>
@@ -9,29 +11,6 @@ const action = (p) =>
     ? '创建并安装行业扩展'
     : labels[p.op] + labels[p.kind]
 const peopleDeps = (p) => (p.guards.people || []).map((e) => e.proposalId).filter(Boolean)
-
-export function useApprovals(conversations) {
-  const { pending, deciding } = useStack()
-  const [checked, setChecked] = useState(new Set())
-  const [report, setReport] = useState(null)
-  const [draft, setDraft] = useState(null)
-  // Keep explicit IDs, never a "select future items" flag. Waiting approvals
-  // already have a decision; they stay visible but cannot be decided again.
-  const visible = new Set(conversations.map((turn) => turn.id))
-  const available = pending.filter((p) => p.status === 'pending' && visible.has(p.conversationId))
-  const selected = available.filter((p) => checked.has(p.id))
-  const ids = new Set(selected.map((p) => p.id))
-  function toggle(group, on) {
-    const next = new Set(ids)
-    for (const p of group) {
-      if (on) next.add(p.id)
-      else next.delete(p.id)
-    }
-    setChecked(next)
-    setReport(null)
-  }
-  return { ids, available, selected, toggle, report, setReport, draft, setDraft, locked: !!deciding }
-}
 
 function Checkbox({ group, selection, name, children }) {
   const ref = useRef(null)
@@ -116,15 +95,15 @@ export function DirectoryRows({ items, focusId, children }) {
   )
 }
 
-function preview(selected, data, decision, lookup, targetChanged) {
+function preview(selected, data, decision, lookup, proposalIndex) {
   const approving = decision === 'approve'
-  const proposals = new Map(data.proposals.map((p) => [p.id, p]))
+  const proposals = proposalIndex.byId
   const ids = new Set(selected.map((p) => p.id))
   const skip = new Map()
   const notes = new Map()
   if (approving) {
     for (const p of selected) {
-      if (targetChanged(p, lookup, data)) skip.set(p.id, '目标已变化，请重新生成提案')
+      if (targetChanged(p, lookup, data, proposalIndex)) skip.set(p.id, '目标已变化，请重新生成提案')
       else if (removesExtensionData(p)) skip.set(p.id, '清空扩展数据不可撤销，请单独确认')
       else if (p.guards.duplicates?.length) skip.set(p.id, '有同名同时间待办，请单独确认是否另建')
       else if (p.guards.project && lookup(p.guards.project.id)?.version !== p.guards.project.version)
@@ -190,14 +169,14 @@ function preview(selected, data, decision, lookup, targetChanged) {
   return { skip, notes, affected }
 }
 
-function Review({ draft, selection, targetChanged, Changes, close }) {
+function Review({ draft, selection, proposalIndex, Changes, close }) {
   const { data, lookup, decideBatch } = useStack()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [processed, setProcessed] = useState(0)
   const { items, decision } = draft
   const approve = decision === 'approve'
-  const { skip, notes, affected } = preview(items, data, decision, lookup, targetChanged)
+  const { skip, notes, affected } = preview(items, data, decision, lookup, proposalIndex)
   const availableIds = draft.wholeDirectory ? new Set(selection.available.map((p) => p.id)) : selection.ids
   const changed = items.some((p) => !availableIds.has(p.id))
   const count = items.length - skip.size
@@ -302,8 +281,7 @@ function Review({ draft, selection, targetChanged, Changes, close }) {
   )
 }
 
-function Result({ report, clear }) {
-  const { data } = useStack()
+function Result({ report, clear, proposals }) {
   const [expanded, setExpanded] = useState(false)
   const { results, affected = [] } = report
   const counts = new Map()
@@ -316,7 +294,6 @@ function Result({ report, clear }) {
     .join(' · ')
   const problems = results.filter((r) => r.skipped || r.status === 'failed')
   const Icon = problems.length ? CircleAlert : CircleCheck
-  const proposals = new Map(data.proposals.map((p) => [p.id, p]))
   const notes = results.filter(
     (r) => !r.skipped && r.status === 'executed' && proposals.get(r.id)?.kind === 'note',
   )
@@ -360,12 +337,12 @@ function Result({ report, clear }) {
   )
 }
 
-export function ApprovalBar({ selection, only, targetChanged, Changes }) {
+export function ApprovalBar({ selection, only, proposalIndex, Changes }) {
   const { draft, setDraft, ids, available, selected, toggle, locked, report, setReport } = selection
   const start = (decision) => setDraft({ decision, items: selected })
   return (
     <>
-      {available.length > 0 && (only || !!ids.size) && (
+      {selection.showSelection && (
         <div className="approval-bar">
           <div className="approval-scope">
             <Checkbox group={available} selection={selection} name="全选">
@@ -391,12 +368,12 @@ export function ApprovalBar({ selection, only, targetChanged, Changes }) {
           </div>
         </div>
       )}
-      {report && <Result report={report} clear={() => setReport(null)} />}
+      {report && <Result report={report} proposals={proposalIndex.byId} clear={() => setReport(null)} />}
       {draft && (
         <Review
           draft={draft}
           selection={selection}
-          targetChanged={targetChanged}
+          proposalIndex={proposalIndex}
           Changes={Changes}
           close={() => setDraft(null)}
         />

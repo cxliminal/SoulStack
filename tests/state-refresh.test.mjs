@@ -33,7 +33,12 @@ test('空闲轮询无正文，事务提交、跨日与后台投递使快照过�
   const poll = () => tick(pool, async () => {}, now.toJSDate())
   await poll()
   await get(200)
+  let checkouts = 0
+  const count = () => checkouts++
+  pool.on('acquire', count)
   await get(304)
+  pool.off('acquire', count)
+  assert.equal(checkouts, 1, '空闲轮询只借用一次连接')
   await poll()
   await get(304)
   await assert.rejects(

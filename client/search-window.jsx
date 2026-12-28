@@ -80,7 +80,7 @@ export function SearchWindow({ memory, onClose, children }) {
             maxLength={500}
             value={query}
             onChange={(event) => change(event.target.value)}
-            placeholder="搜索待办、项目、人脉、会议…"
+            placeholder="搜索记录，输入 > 快捷操作"
             aria-label="全局搜索输入框"
             role="combobox"
             aria-expanded={activeId !== null}

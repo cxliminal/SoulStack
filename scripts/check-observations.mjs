@@ -3,10 +3,11 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { mkdir } from 'node:fs/promises'
-import { chromium } from 'playwright-core'
+import { launchChrome } from './ui-browser.mjs'
 import { appFor } from '../server/app.mjs'
 import { chat } from '../server/chat.mjs'
 import { local } from '../server/db.mjs'
+import { nextChineseWorkday } from '../shared/holidays.mjs'
 import { fixture } from '../tests/fixture.mjs'
 
 const issues = []
@@ -54,12 +55,10 @@ try {
   const memories = (data) => data.records.filter((r) => r.kind === 'memory')
   const reminders = async () => (await pool.query('SELECT * FROM reminders ORDER BY id')).rows
   const names = ['学英语 第1课', '学英语 第2课', '学英语 第3课']
-  let day = local()
+  let date = local().toISODate()
   for (const title of names) {
-    do {
-      day = day.plus({ days: 1 })
-    } while (day.weekday > 5)
-    const date = day.toISODate()
+    date = nextChineseWorkday(date)
+    assert.ok(date)
     const { record } = await api('records', {
       kind: 'task',
       op: 'create',
@@ -95,7 +94,7 @@ try {
   assert.deepEqual(memories(before), [])
   if (live) assert.match(await askAboutEnglish(), /没有|暂无|还没|未.*确认|没找到|尚无/)
 
-  browser = await chromium.launch({ channel: 'chrome' })
+  browser = await launchChrome()
   page = await browser.newPage({
     viewport: { width: 1366, height: 870 },
     locale: 'zh-CN',

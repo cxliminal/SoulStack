@@ -519,3 +519,67 @@ test('工作台仅调整默认视图不改变字段要求，清空提案之后�
   await req('/api/modules',{op:'install',moduleId:id})
   assert.equal((await req(items)).data.items[0].title,'新发票')
 })
+
+test('Folia 卸载断开旧会话，保留导入歌单，只有最新的清除确认可清空所有账号', async (t) => {
+  let account = 'one'
+  const qq = {
+    name: 'QQ 音乐',
+    baseUrl: 'https://example.invalid',
+    start: async () => ({
+      qrCode: 'data:image/png;base64,ZmFrZQ==',
+      poll: async () => ({ status: 'success', account }),
+    }),
+    libraryId: async (owner) => owner,
+    playlists: async () => ({ playlists: [{ id: 'liked', title: '我喜欢', kind: 'liked', count: 1 }] }),
+    playlistPage: async (owner) => ({ size: 1, total: 1, songs: [{ id: 'song-' + owner }] }),
+  }
+  const { pool, req } = await withServer(t, { musicProviders: { qq } })
+  const change = (op, options) => req('/api/modules', { op, moduleId: 'music-player', ...options })
+  const revision = async () => (await req('/api/modules')).data.installed.find((m) => m.moduleId === 'music-player').revision
+  const source = (action, data) => req('/api/music/source/' + action, data)
+  const login = async () => {
+    const { loginSessionId } = (await source('qr/start', { provider: 'qq' })).data
+    return (await source('qr/poll', { loginSessionId })).data.sessionId
+  }
+  const count = async () => (await pool.query('SELECT 1 FROM music_qq_playlists')).rowCount
+
+  assert.equal((await change('install')).status, 200)
+  const stale = await revision()
+  for (account of ['one', 'two']) {
+    const sessionId = await login()
+    assert.equal((await source('playlists', { sessionId })).status, 200)
+    const selection = { sessionId, playlistId: 'liked' }
+    if (account === 'one') {
+      const prepare = async () => {
+        const { status, data } = await source('playlist', { ...selection, prepare: true })
+        assert.equal(status, 200)
+        assert.ok(data.prepared)
+        return { ...selection, prepared: data.prepared }
+      }
+      const cancelled = await prepare()
+      assert.equal(await count(), 0)
+      assert.equal((await source('playlist/remove', selection)).status, 200)
+      assert.equal((await source('playlist/import', cancelled)).status, 409)
+      const payload = await prepare()
+      assert.equal(await count(), 0)
+      const commits = await Promise.all([source('playlist/import', payload), source('playlist/import', payload)])
+      assert.deepEqual(commits.map((result) => result.status).sort(), [200, 409])
+      assert.equal((await source('playlist/import', payload)).status, 409)
+      assert.equal(await count(), 1)
+    } else {
+      assert.equal((await source('playlist/import', selection)).status, 200)
+    }
+  }
+  const sessionId = await login()
+  assert.notEqual(await revision(), stale)
+  assert.equal((await change('uninstall', { purgeData: true, revision: stale })).status, 409)
+  assert.equal((await source('library', { sessionId })).data.playlists[0].tracks[0].id, 'qq-song-two')
+  assert.equal((await change('uninstall', { purgeData: false, revision: await revision() })).status, 200)
+  assert.equal(await count(), 2)
+  assert.equal((await source('library', { sessionId })).status, 404)
+  assert.equal((await change('install')).status, 200)
+  assert.equal((await source('library', { sessionId })).status, 401)
+  assert.equal((await source('library', { sessionId: await login() })).data.playlists.length, 1)
+  assert.equal((await change('uninstall', { purgeData: true, revision: await revision() })).status, 200)
+  assert.equal(await count(), 0)
+})

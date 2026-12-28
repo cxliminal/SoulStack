@@ -1,7 +1,7 @@
 // Chrome integration against a disposable database. The app has no notification worker or live model.
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { chromium } from 'playwright-core'
+import { launchChrome } from './ui-browser.mjs'
 import { appFor } from '../server/app.mjs'
 import { fixture } from '../tests/fixture.mjs'
 import { nextBirthday, parseContactDate } from '../shared/contact-dates.mjs'
@@ -31,7 +31,7 @@ try {
   const fields = (s) => s.records.find((p) => p.kind === 'person' && p.title === title).customFields
   const value = (s, key) => fields(s).find((f) => f.name === key)
   const definition = (s, key) => s.personFields.find((f) => f.name === key)
-  browser = await chromium.launch({ channel: 'chrome' })
+  browser = await launchChrome()
   page = await browser.newPage({
     viewport: { width: 1320, height: 900 },
     locale: 'zh-CN',

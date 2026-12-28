@@ -1,0 +1,52 @@
+.composer .recovery-button {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  margin-bottom: 7px;
+}
+dialog.message-recovery[open] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: clamp(15px, 4vw, 24px);
+  background: var(--surface);
+  color: var(--ink);
+}
+.message-recovery :is(h2, p) {
+  margin: 0;
+}
+.message-recovery p {
+  font-size: 14px;
+}
+.message-recovery textarea {
+  width: 100%;
+  height: clamp(88px, 27dvh, 230px);
+  padding: 12px;
+  font: inherit;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  resize: vertical;
+}
+.message-recovery select {
+  max-width: 100%;
+}
+.recovery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.recovery-actions > :first-child {
+  margin-right: auto;
+}
+@media (max-width: 450px) {
+  .recovery-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .recovery-actions > :first-child {
+    margin: 0;
+  }
+}

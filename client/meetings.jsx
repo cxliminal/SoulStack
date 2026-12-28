@@ -1,3 +1,4 @@
+import './material/library.css'
 import { MeetingReminderSettings } from './meeting-reminders'
 import { useRecordingActivity, captureState, reportRecorder } from './recording-activity.mjs'
 import { MediaDock } from './media-dock'
@@ -30,7 +31,8 @@ import {
   HelpCircle,
   ListChecks,
 } from 'lucide-react'
-import { useStack, api, go, labels, Modal, EditorForm, Busy, Empty, formatDate } from './common'
+import { useStack, api, go, labels, Busy, Empty, formatDate } from './common'
+import { Modal, EditorForm } from './page-shell'
 import {
   MEETING_LANGUAGE_LABELS,
   MEETING_STATUS_LABELS,

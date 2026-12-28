@@ -11,12 +11,14 @@ import {
   X,
 } from 'lucide-react'
 import { api } from './common'
-import { NoteAgent } from './note-assist'
+import { lazyRoute } from './lazy-route.mjs'
 import { Backlinks, QuoteDialog, Retarget } from './note-quotes'
 import { propertiesOf } from '../shared/note-document.mjs'
-import { resolveLink, titleOf } from '../shared/note-links.mjs'
+import { resolveLink, titleOf } from '../shared/note-catalog.mjs'
 import { Tool } from './notes-library'
-import { assetURL } from './notes-preview'
+import { assetURL } from './note-writing-data.mjs'
+
+const NoteAgent = lazyRoute(() => import('./note-assist'), 'NoteAgent')
 
 export function linkedPages(index, targetId) {
   const links = []
@@ -312,6 +314,11 @@ function Outline({ parsed, text, jump, onCheck, onTask, setTag, note, action }) 
 
 export function Inspector(props) {
   const { tab, setTab } = props
+  // Keep the conversation mounted across inspector tabs after first use.
+  const [visited, setVisited] = useState(tab === 'agent')
+  React.useEffect(() => {
+    if (tab === 'agent') setVisited(true)
+  }, [tab])
   return (
     <aside className="nt-inspector" aria-label="笔记信息">
       <div className="nt-row nt-tabs">
@@ -336,7 +343,11 @@ export function Inspector(props) {
       {tab === 'outline' && <Outline {...props} />}
       {tab === 'links' && <Links {...props} />}
       <div className="nt-agent-wrap" hidden={tab !== 'agent'}>
-        <NoteAgent key={props.note.id} {...props} />
+        {(visited || tab === 'agent') && (
+          <React.Suspense fallback={<span role="status">正在加载笔记助手…</span>}>
+            <NoteAgent key={props.note.id} {...props} />
+          </React.Suspense>
+        )}
       </div>
     </aside>
   )

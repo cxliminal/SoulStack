@@ -1,4 +1,5 @@
-import { FocusHistory, completedFocus, focusDuration, totalFocusSeconds } from './focus-history'
+import { FocusHistory } from './focus-history'
+import { completedFocus, focusDuration, totalFocusSeconds } from '../shared/focus-summary.mjs'
 import { NoteClip, RelatedNotes } from './note-clip'
 import { TaskMaterials } from './task-materials'
 import { AutoReminders } from './auto-reminders'
@@ -35,17 +36,19 @@ import { api, Busy, Dot, Empty, formatDate, go, labels, reminderNames, useStack 
 import {
   AttachmentPicker,
   NoteAttachments,
-  uploadFiles,
-  useAttachmentDraft,
   useFileDrop,
   useRecordAttachmentDraft,
 } from './attachments'
+import { uploadFiles, useAttachmentDraft } from './attachment-draft.mjs'
 import { Recurrence, useRecurrence } from './recurrence'
-import { StartMeetingModal } from './meetings'
-import { MEETING_STATUS_LABELS } from '../shared/meetings.mjs'
+import { lazyRoute } from './lazy-route.mjs'
+import { MEETING_STATUS_LABELS } from '../shared/meeting-status.mjs'
 import { taskStatus } from '../shared/task-status.mjs'
 import { editableTaskStates, taskStatusFields, TaskDelayHint, TaskStatusBadge } from './task-status'
 import './task-detail.css'
+import './material/details.css'
+
+const StartMeetingModal = lazyRoute(() => import('./meetings'), 'StartMeetingModal')
 
 const noteKinds = [
   { id: 'progress', label: '进展' },
@@ -110,7 +113,9 @@ function RecurrenceCard({ record, onSave, busy, selection }) {
   const form = {
     status: record.status,
     planDate: record.planDate || null,
+    planTime: record.planTime || null,
     remindAt: record.remindAt || null,
+    autoRemind: record.autoRemind,
   }
   const repeat = useRecurrence(record, form, selection)
   const changed = Object.keys(repeat.fields).some(

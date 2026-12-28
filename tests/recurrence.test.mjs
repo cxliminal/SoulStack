@@ -5,7 +5,7 @@ import { fixture } from './fixture.mjs'
 import { local, zone, migrate, one, tx } from '../server/db.mjs'
 import { mutate, get, list } from '../server/store.mjs'
 import { tick } from '../server/worker.mjs'
-import { nextDate, validRule } from '../shared/recurrence.mjs'
+import { hourlyCount, nextDate, nextHourly, repeatLabel, validRule } from '../shared/recurrence.mjs'
 
 const start = local().startOf('week').plus({ weeks: 2 })
 const day = (n) => start.plus({ days: n }).toISODate()
@@ -45,6 +45,215 @@ test('每月按原日历日计算，闰年和短月不漂移，工作日跳过�
   assert.equal(nextDate('daily', day(0), day(6)), day(7))
   for (const rule of [null, 'after:0', 'after:366', 'after:3.5', 'after:2e1', 'sometimes', 'constructor'])
     assert.equal(validRule(rule), false)
+})
+
+test('按小时以北京时间原定分钟为准，跨年、跨日和结束边界不漂移', () => {
+  assert.equal(repeatLabel('hourly:2'), '每 2 小时')
+  for (const rule of ['hourly:0', 'hourly:01', 'hourly:2.5', 'hourly:169', 'hourly:-1', 'hourly:1e2'])
+    assert.equal(validRule(rule), false, rule)
+  const anchor = '2027-12-31T23:37'
+  assert.equal(hourlyCount('hourly:2', anchor, null), null)
+  assert.equal(hourlyCount('hourly:2', anchor, '2028-01-01T03:37'), 3)
+  assert.equal(hourlyCount('hourly:2', anchor, '2028-01-01T03:36'), 2)
+  assert.equal(hourlyCount('hourly:2', anchor, '2028-01-01T03:37', '2027-12-31T23:40'), 2)
+  assert.equal(nextHourly('hourly:2', anchor), '2028-01-01T01:37')
+  assert.equal(nextHourly('hourly:2', anchor, '2028-01-02T05:36'), '2028-01-02T05:37')
+  assert.equal(nextHourly('hourly:2', anchor, anchor, '2028-01-01T01:37'), '2028-01-01T01:37')
+  assert.equal(nextHourly('hourly:2', anchor, anchor, '2028-01-01T01:36'), null)
+  assert.equal(nextDate('hourly:2', day(0), day(0)), null)
+})
+
+test('每两小时只响一次，未完成继续，跨午夜、重启和并发领取不重复，到期停止', async (t) => {
+  const { pool, add, tasks, pending, messages, write } = await setup(t)
+  const fire = (n, h, m) =>
+    tick(
+      pool,
+      async (message) => messages.push(message),
+      start.plus({ days: n, hours: h, minutes: m }).toJSDate(),
+    )
+  const until = day(1) + 'T03:30'
+  const first = await add('hourly:2', {
+    title: '报工记录',
+    remindAt: day(0) + 'T23:30',
+    repeatUntil: until,
+    notifyChannelIds: ['macos-native'],
+  })
+  assert.equal(first.planTime, '23:30')
+  assert.deepEqual(first.autoReminders, [])
+  await fire(0, 23, 29)
+  assert.equal((await tasks()).length, 1)
+  await Promise.all([fire(0, 23, 30), fire(0, 23, 30)])
+  assert.equal(messages.length, 1)
+  assert.deepEqual(
+    (await tasks()).map((r) => r.remindAt),
+    [day(0) + 'T23:30', day(1) + 'T01:30'],
+  )
+  await migrate(pool)
+  await fire(1, 1, 29)
+  await fire(1, 1, 30)
+  const last = (await tasks()).at(-1)
+  assert.equal(last.remindAt, until)
+  assert.equal(last.occurrenceTime, '03:30')
+  assert.equal(last.repeatUntil, until)
+  await fire(1, 3, 30)
+  assert.equal(messages.length, 3)
+  assert.equal(new Set(messages.map((m) => m.id)).size, 3)
+  assert.ok(messages.every((m) => m.channelIds[0] === 'macos-native'))
+  await write(last, 'complete')
+  await fire(1, 3, 31)
+  await fire(5, 12, 0)
+  assert.equal(messages.length, 3)
+  assert.deepEqual(await pending(), [])
+  const all = await tasks()
+  assert.equal(all.length, 3)
+  assert.ok(all.every((r) => !r.seriesActive && !r.autoReminders.length))
+})
+
+test('按小时未填手动提醒时到点自动提醒，开关、提前完成和仅本次改时互不干扰', async (t) => {
+  const { add, tasks, run, messages, write } = await setup(t)
+  const first = await add('hourly:2', { planTime: '09:00', remindAt: null, repeatUntil: day(1) })
+  assert.equal(first.repeatUntil, day(1) + 'T23:59')
+  assert.deepEqual(
+    first.autoReminders.map((r) => r.time),
+    [day(0) + 'T09:00'],
+  )
+  const once = await write(first, 'update', { ...scope(first), planTime: '10:30', autoRemind: false })
+  assert.deepEqual(once.autoReminders, [])
+  await write(once, 'complete')
+  const second = (await tasks())[1]
+  assert.equal(second.planTime, '11:00')
+  assert.deepEqual(
+    second.autoReminders.map((r) => r.time),
+    [day(0) + 'T11:00'],
+  )
+  await run(0, 10)
+  assert.equal(messages.length, 0)
+  await run(0, 11)
+  assert.equal(messages.length, 1)
+  assert.equal((await tasks())[2].planTime, '13:00')
+  await write((await tasks())[1], 'cancel', scope((await tasks())[1], 'series'))
+  await run(0, 15)
+  assert.equal(messages.length, 1)
+})
+
+test('长时间休眠只补最近一轮，超过结束时刻不再补发，也不批量生成过期待办', async (t) => {
+  const { add, tasks, run, messages } = await setup(t)
+  await add('hourly:2', { repeatUntil: day(5) + 'T19:00' })
+  for (let i = 0; i < 4; i++) await run(5, 16)
+  assert.equal(messages.length, 1)
+  assert.match(messages[0].body, /15:00/)
+  assert.deepEqual(
+    (await tasks()).map((r) => r.planTime),
+    ['09:00', '15:00', '17:00'],
+  )
+  for (let i = 0; i < 3; i++) await run(5, 20)
+  assert.equal(messages.length, 1)
+  assert.ok((await tasks()).every((r) => !r.seriesActive))
+})
+
+test('唤醒时在自动提醒宽限期内仍报时，过期的间隔不补响', async (t) => {
+  const { pool, add, messages, tasks } = await setup(t)
+  await add('hourly:2', { planTime: '09:00', remindAt: null })
+  // Move the real clock as well as the worker's input: newly generated
+  // on-time reminders should use the original series' effective time.
+  const at = start.plus({ hours: 15, seconds: 33 })
+  t.mock.timers.enable({ apis: ['Date'], now: at.toMillis() })
+  for (let i = 0; i < 2; i++) await tick(pool, async (m) => messages.push(m))
+  assert.equal(messages.length, 1)
+  assert.match(messages[0].body, /15:00/)
+  assert.deepEqual(
+    (await tasks()).map((r) => r.planTime),
+    ['09:00', '15:00', '17:00'],
+  )
+  t.mock.timers.setTime(at.plus({ hours: 6, minutes: 6 }).toMillis())
+  for (let i = 0; i < 2; i++) await tick(pool, async (m) => messages.push(m))
+  assert.equal(messages.length, 1)
+})
+
+test('有偏移的手动提醒随计划跨天，结束后不排队，提前提醒也只补最近一次', async (t) => {
+  const { add, tasks, run, messages, pending } = await setup(t)
+  await add('hourly:2', { planTime: '08:45', repeatUntil: day(0) + 'T12:50' })
+  for (const hour of [9, 11, 13]) await run(0, hour)
+  assert.deepEqual(
+    (await tasks()).map((r) => r.remindAt),
+    [day(0) + 'T09:00', day(0) + 'T11:00'],
+  )
+  assert.equal(messages.length, 2)
+  assert.deepEqual(await pending(), [])
+  await add('hourly:2', { planDate: day(1), planTime: '01:00', remindAt: day(0) + 'T20:00' })
+  for (let i = 0; i < 3; i++) await run(1, 4)
+  assert.equal(messages.length, 3)
+  assert.match(messages.at(-1).body, /04:00/)
+  const early = (await tasks()).filter((r) => r.planDate === day(1))
+  assert.deepEqual(
+    early.map((r) => r.planTime),
+    ['01:00', '09:00', '11:00'],
+  )
+})
+
+test('只改一次的手动提醒在整个系列调整间隔后保留，缩短结束时间会撤掉后续提醒', async (t) => {
+  const { add, tasks, run, write, pending } = await setup(t)
+  await add('hourly:2', { planTime: '09:00', remindAt: day(0) + 'T09:30' })
+  await run(0, 9)
+  const second = (await tasks())[1]
+  await write(second, 'update', { ...scope(second), remindAt: day(0) + 'T12:55' })
+  const first = (await tasks())[0]
+  await write(first, 'update', { ...scope(first, 'series'), repeatRule: 'hourly:3', planTime: '09:15' })
+  const [changed, exception] = await tasks()
+  assert.equal(changed.remindAt, day(0) + 'T09:45')
+  assert.equal(exception.planTime, '12:15')
+  assert.equal(exception.remindAt, day(0) + 'T12:55')
+  await write(changed, 'update', { ...scope(changed, 'series'), repeatUntil: day(0) + 'T10:00' })
+  assert.equal((await tasks())[1].status, 'cancelled')
+  assert.equal((await pending()).length, 1)
+})
+
+test('整系列改期和缩短结束时间同时保存时，校验平移后的提醒并回滚越界修改', async (t) => {
+  const { add, write, pending } = await setup(t)
+  const task = await add('hourly:2', { planTime: '08:45' })
+  const earlier = await write(task, 'update', {
+    ...scope(task, 'series'),
+    planTime: '07:00',
+    repeatUntil: day(0) + 'T08:00',
+  })
+  assert.equal(earlier.remindAt, day(0) + 'T07:15')
+  await assert.rejects(
+    write(earlier, 'update', { ...scope(earlier, 'series'), planTime: '07:50' }),
+    /提醒不能晚于重复结束时间/,
+  )
+  assert.equal((await pending()).length, 1)
+  assert.equal((await pending())[0].id, earlier.reminder.id)
+})
+
+test('首次计划、间隔与结束时间校验，整系列修改频率、时间与终点同步后续同日期次', async (t) => {
+  const { add, tasks, write, run, messages } = await setup(t)
+  await assert.rejects(add('hourly:2', { remindAt: null }), /时间/)
+  await assert.rejects(add('hourly:2', { repeatUntil: day(0) + 'T08:59' }), /结束时间/)
+  await assert.rejects(add('daily', { repeatUntil: day(1) }), /按小时/)
+  await assert.rejects(add('hourly:2', { repeatUntil: day(1) + 'T25:00' }), /格式/)
+  const first = await add('hourly:2')
+  await assert.rejects(write(first, 'update', { ...scope(first), repeatUntil: day(1) }), /整个系列/)
+  await run(0, 9)
+  const current = (await tasks())[0]
+  await write(current, 'update', {
+    ...scope(current, 'series'),
+    repeatRule: 'hourly:3',
+    planTime: '10:00',
+    remindAt: day(0) + 'T10:00',
+    repeatUntil: day(0) + 'T16:00',
+  })
+  const later = (await tasks())[1]
+  assert.equal(later.planTime, '13:00')
+  assert.equal(later.remindAt, day(0) + 'T13:00')
+  await run(0, 10)
+  await run(0, 13)
+  await run(0, 16)
+  await run(0, 17)
+  assert.deepEqual(
+    (await tasks()).map((r) => r.planTime),
+    ['10:00', '13:00', '16:00'],
+  )
+  assert.equal(messages.length, 4)
 })
 
 test('严格检查首次日期、重复规则和修改范围，普通待办可以转为重复待办', async (t) => {

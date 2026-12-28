@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { Upload, SlidersHorizontal } from 'lucide-react'
-import { Modal, EditorForm, api, Busy } from './common'
+import { api, Busy } from './common'
+import { Modal, EditorForm } from './page-shell'
 import { InputDevice, SpeechStatus } from './speech-tools'
 import { MicrophoneCheck } from './microphone-check'
 import { nativeAudio, systemAudioPossible } from './meeting-input.mjs'

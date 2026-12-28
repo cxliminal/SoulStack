@@ -4,7 +4,7 @@ import { once } from 'node:events'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { chromium } from 'playwright-core'
+import { launchChrome } from './ui-browser.mjs'
 import { fixture } from '../tests/fixture.mjs'
 import { appFor } from '../server/app.mjs'
 
@@ -41,7 +41,7 @@ try {
   const state = async () => (await fetch(url + '/api/state')).json()
   const record = async (kind) => (await state()).records.find((r) => r.kind === kind)
   const count = async () => (await pool.query('SELECT count(*)::int AS n FROM attachments')).rows[0].n
-  browser = await chromium.launch({ channel: 'chrome' })
+  browser = await launchChrome()
   page = await browser.newPage({
     locale: 'zh-CN',
     viewport: { width: 1366, height: 900 },

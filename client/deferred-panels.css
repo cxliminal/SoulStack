@@ -1,0 +1,12 @@
+dialog.pending-panel[open] {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: fit-content;
+  max-width: min(90vw, 420px);
+  padding: 14px 18px;
+}
+dialog.pending-panel button {
+  flex: none;
+  min-height: 40px;
+}

@@ -25,7 +25,8 @@ import {
   normalizeExtensionSchema,
   toCatalogEntry,
 } from '../shared/modules.mjs'
-import { api, go, Modal, EditorForm, PageShell, Busy, useStack, formatDate } from './common'
+import { api, go, Busy, useStack, formatDate } from './common'
+import { Modal, EditorForm, PageShell } from './page-shell'
 import { TemporalField } from './temporal-field'
 import { LiquidTabs } from './liquid'
 import { ModuleIcon } from './module-icon'

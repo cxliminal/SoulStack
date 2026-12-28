@@ -425,6 +425,34 @@ test('MCP 计划时刻和自动提醒可通过审批新增，授权直写可更�
   assert.deepEqual(third.autoReminders, [])
 })
 
+test('MCP 可提议按小时重复的单条待办，读回截止时刻并显式修改整个系列', async (t) => {
+  const { api, call } = await scopedMcp(t)
+  const planDate = local().plus({ days: 2 }).toISODate()
+  const changes = {
+    title: '报工记录', planDate, planTime: '09:30', repeatRule: 'hourly:2',
+    repeatUntil: planDate + 'T17:30', remindAt: planDate + 'T09:30',
+  }
+  const proposed = await call('create_task', changes)
+  assert.equal(proposed.isError, false, proposed.content[0].text)
+  assert.deepEqual((await call('list_proposals')).structuredContent.proposals[0].changes, changes)
+  assert.equal((await call('list_tasks')).structuredContent.count, 0)
+  const result = await api('decide', { id: proposed.structuredContent.proposalId, decision: 'approve' })
+  assert.equal(result.status, 'executed')
+  const [task] = (await call('list_tasks')).structuredContent.tasks
+  assert.equal(task.repeatUntil, changes.repeatUntil)
+  assert.equal(task.repeatRule, 'hourly:2')
+  assert.equal(task.seriesActive, true)
+  assert.deepEqual(task.autoReminders, [])
+  await api('mcp/config', { writeMode: 'direct' })
+  const edit = (patch) => call('update_task', { taskId: task.id, ...patch })
+  assert.equal((await edit({ repeatRule: 'hourly:3' })).isError, true)
+  assert.equal((await edit({ repeatScope: 'series', repeatRule: 'hourly:0' })).isError, true)
+  const updated = await edit({ repeatScope: 'series', repeatRule: 'hourly:3', repeatUntil: null })
+  assert.equal(updated.isError, false, updated.content[0].text)
+  assert.equal(updated.structuredContent.record.repeatRule, 'hourly:3')
+  assert.equal(updated.structuredContent.record.repeatUntil, null)
+})
+
 test('外部访问仅按允许的字段和记录检索，审批、回执、专注与原始会话也受授权范围限制', async (t) => {
   const { pool, call, api } = await scopedMcp(t)
   const create = async (kind, changes) => (await api('records', { kind, op: 'create', changes })).record

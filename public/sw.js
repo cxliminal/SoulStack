@@ -1,67 +1,72 @@
+// The production build prepends the exact static dependency graph for Today.
 const PREFIX = 'soulstack-shell-'
-const VERSION = PREFIX + 'v3'
-const SHELL = [
-  '/',
-  '/index.html',
-  '/mark.svg',
-  '/manifest.webmanifest',
-  '/icons/soulstack-192.png',
-  '/icons/soulstack-512.png',
-]
+const build = self.SOULSTACK_BUILD || { revision: 'dev', assets: [], shell: [] }
+const VERSION = PREFIX + build.revision
+const { shell } = build
+const hashed = /^\/assets\/[\w.-]+-[\w-]{8}\.(?:js|css|woff2)$/
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(VERSION).then(async (cache) => {
-      await cache.addAll(SHELL)
-      const response = await fetch('/index.html')
-      const html = await response.text()
-      const assets = [...html.matchAll(/(?:src|href)="([^\"]+)"/g)]
-        .map((match) => match[1])
-        .filter((path) => path.startsWith('/') && !path.startsWith('/api/'))
-      await cache.addAll([...new Set(assets)])
-    }).then(() => self.skipWaiting()),
-  )
+  event.waitUntil((async () => {
+    const cache = await caches.open(VERSION)
+    // A failed install keeps the previous complete version active.
+    await cache.addAll([
+      ...shell.map((path) => new Request(path, { cache: 'reload' })),
+      ...build.assets.map((path) => new Request(path, { cache: 'force-cache' })),
+    ])
+    await self.skipWaiting()
+  })())
 })
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches
-      .keys()
-      .then((keys) => Promise.all(keys.filter((key) => key.startsWith(PREFIX) && key !== VERSION).map((key) => caches.delete(key))))
-      .then(() => self.clients.claim()),
-  )
+  event.waitUntil((async () => {
+    const keys = await caches.keys()
+    await Promise.all(keys.filter((key) => key.startsWith(PREFIX) && key !== VERSION).map((key) => caches.delete(key)))
+    await self.clients.claim()
+  })())
 })
+
+// Retry a transient static-file failure before the browser records a failed
+// import in its module map. Never replay API calls, navigations or writes.
+async function fetchAsset(request, path) {
+  if (!hashed.test(path) || path.endsWith('.woff2')) return fetch(request)
+  try {
+    const response = await fetch(request)
+    if (response.status < 500) return response
+  } catch (error) {
+    if (request.signal.aborted || navigator.onLine === false) throw error
+  }
+  await new Promise((resolve) => setTimeout(resolve, 250))
+  return fetch(request, { cache: 'reload' })
+}
 
 self.addEventListener('fetch', (event) => {
   const request = event.request
+  if (request.method !== 'GET' || request.headers.has('Range')) return
   const url = new URL(request.url)
-  if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return
+  if (url.origin !== self.location.origin) return
+
+  // Never store a navigation URL containing a pairing token. The cached
+  // document only changes alongside its complete, versioned asset set.
   if (request.mode === 'navigate') {
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (response.ok && response.headers.get('content-type')?.includes('text/html')) {
-            const copy = response.clone()
-            caches.open(VERSION).then((cache) => cache.put('/index.html', copy))
-          }
-          return response
-        })
-        .catch(() => caches.match('/index.html')),
-    )
+    if (url.pathname !== '/' && url.pathname !== '/index.html') return
+    event.respondWith(fetch(request).catch(async () => {
+      const cache = await caches.open(VERSION)
+      return (await cache.match('/index.html')) || Response.error()
+    }))
     return
   }
-  event.respondWith(
-    caches.match(request).then((cached) => {
-      const network = fetch(request)
-        .then((response) => {
-          if (response.ok && response.type === 'basic') {
-            const copy = response.clone()
-            caches.open(VERSION).then((cache) => cache.put(request, copy))
-          }
-          return response
-        })
-        .catch(() => cached)
-      return cached || network
-    }),
-  )
+  // No API, MCP, arbitrary media, user uploads, query variants or partial data.
+  if (url.search || (!hashed.test(url.pathname) && !shell.includes(url.pathname))) return
+
+  const result = (async () => {
+    const cache = await caches.open(VERSION).catch(() => null)
+    const cached = await cache?.match(request).catch(() => null)
+    if (cached) return { response: cached }
+    const response = await fetchAsset(request, url.pathname)
+    if (!cache || response.status !== 200 || response.type !== 'basic' || response.redirected) return { response }
+    const saved = cache.put(request, response.clone()).catch(() => {})
+    return { response, saved }
+  })()
+  event.respondWith(result.then(({ response }) => response))
+  event.waitUntil(result.then(({ saved }) => saved, () => {}))
 })

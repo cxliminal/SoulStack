@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react'
 import { Archive, ArchiveRestore, Check, ChevronDown, Pencil, Plus, Search, Trash2 } from 'lucide-react'
-import { api, Busy, Modal, useStack } from './common'
+import { api, Busy, useStack } from './common'
+import { Modal } from './page-shell'
 import './field-manager.css'
 import './relation-types.css'
 

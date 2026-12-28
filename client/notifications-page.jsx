@@ -23,7 +23,8 @@ import {
   UserRound,
   X,
 } from 'lucide-react'
-import { Busy, PageShell, api, formatDate, go, useStack } from './common'
+import { Busy, api, formatDate, go, useStack } from './common'
+import { PageShell } from './page-shell'
 import {
   CHANNEL_CATEGORIES,
   EMAIL_SMTP_PRESETS,

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Camera, Monitor, ImagePlus, RefreshCw } from 'lucide-react'
-import { Modal, Busy } from './common'
+import { Busy } from './common'
+import { Modal } from './page-shell'
 
 function snapshot(element, width, height) {
   const scale = Math.min(1, 1600 / Math.max(width, height))

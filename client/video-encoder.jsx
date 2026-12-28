@@ -21,7 +21,8 @@ import {
   Trash2,
   WandSparkles,
 } from 'lucide-react'
-import { api, Busy, formatDate, go, Modal, PageShell, useStack } from './common'
+import { api, Busy, formatDate, go, useStack } from './common'
+import { Modal, PageShell } from './page-shell'
 import { LiquidTabs } from './liquid'
 import { encodingInput, setEncodingInput } from './encoder-handoff.mjs'
 import './video-encoder.css'

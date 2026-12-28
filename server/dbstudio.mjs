@@ -294,6 +294,16 @@ const connectionFieldsSchema = z.object({
   createIfMissing: z.boolean().optional(),
 })
 
+// Preserve PostgreSQL microseconds when sending the revision through JSON.
+// Date.toISOString() would conflate distinct saves within one millisecond.
+const tabRevision = 'EXTRACT(EPOCH FROM "updatedAt")::text'
+
+function consoleContent(value) {
+  const text = String(value ?? '')
+  if (text.length > 500000) check([...text].length <= 500000, 'SQL 超过 50 万个字符，请缩短后再保存。')
+  return text
+}
+
 // ===== 1. GET /api/db/state =====
 export async function dbStudioState(pool) {
   const { connections, tabs, savedQueries, history } = await tx(
@@ -302,7 +312,7 @@ export async function dbStudioState(pool) {
       const connRes = await db.query(
         'SELECT * FROM db_connections WHERE "deletedAt" IS NULL ORDER BY "isBuiltin" DESC, "groupName" ASC, name ASC',
       )
-      const tabRes = await db.query('SELECT * FROM db_console_tabs ORDER BY ordinal ASC, "createdAt" ASC')
+      const tabRes = await db.query(`SELECT *, ${tabRevision} AS revision FROM db_console_tabs ORDER BY ordinal ASC, "createdAt" ASC`)
       const sqRes = await db.query('SELECT * FROM db_saved_queries ORDER BY "updatedAt" DESC LIMIT 200')
       const histRes = await db.query('SELECT * FROM db_query_history ORDER BY "executedAt" DESC LIMIT 80')
       return {
@@ -1139,57 +1149,71 @@ export async function manageConsoleTab(pool, body) {
   check(body && typeof body === 'object', '标签参数无效。')
   const op = body.op
   if (op === 'create') {
+    const content = consoleContent(body.content)
     const title = String(body.title || '控制台').trim().slice(0, 120) || '控制台'
     const row = await tx(pool, async (db) => {
       const maxRow = await one(db, 'SELECT COALESCE(MAX(ordinal), -1) AS m FROM db_console_tabs')
       return one(
         db,
         `INSERT INTO db_console_tabs ("connectionId", title, "activeDatabase", "activeSchema", content, ordinal)
-         VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING *, ${tabRevision} AS revision`,
         [
           body.connectionId && z.uuid().safeParse(body.connectionId).success ? body.connectionId : null,
           title,
           String(body.activeDatabase || '').slice(0, 200),
           String(body.activeSchema || '').slice(0, 200),
-          String(body.content || '').slice(0, 500000),
+          content,
           Number(maxRow?.m ?? -1) + 1,
         ],
       )
     })
     return { tab: row }
   }
-  if (op === 'update') {
+  if (op === 'update' || op === 'delete') {
     check(z.uuid().safeParse(body.id).success, '标签编号无效。')
-    const row = await tx(pool, async (db) => {
-      const existing = await one(db, 'SELECT * FROM db_console_tabs WHERE id = $1', [body.id])
-      check(existing, '未找到该控制台标签。', 404)
-      const nextConn =
-        body.connectionId === undefined
-          ? existing.connectionId
-          : body.connectionId && z.uuid().safeParse(body.connectionId).success
-            ? body.connectionId
-            : null
-      return one(
+    const expected = body.expectedRevision
+    if (expected !== undefined) check(typeof expected === 'string' && expected.length > 0, '标签版本无效。')
+    const conflict = '控制台已在其他窗口修改或关闭，请另存副本。'
+    if (op === 'delete') {
+      await tx(pool, async (db) => {
+        const result = await db.query(
+          `DELETE FROM db_console_tabs WHERE id=$1 AND ($2::text IS NULL OR ${tabRevision}=$2)`,
+          [body.id, expected ?? null],
+        )
+        if (expected !== undefined) check(result.rowCount === 1, conflict, 409)
+      })
+      return { deletedId: body.id }
+    }
+    // Check the exact revision and modify only the supplied columns in one
+    // statement. An older client without a token can still send a partial edit.
+    const content = body.content === undefined ? null : consoleContent(body.content)
+    const row = await tx(pool, (db) =>
+      one(
         db,
         `UPDATE db_console_tabs
-         SET "connectionId"=$2, title=$3, "activeDatabase"=$4, "activeSchema"=$5, content=$6, "updatedAt"=now()
-         WHERE id = $1 RETURNING *`,
+         SET "connectionId"=CASE WHEN $2 THEN $3::uuid ELSE "connectionId" END,
+             title=COALESCE($4, title),
+             "activeDatabase"=COALESCE($5, "activeDatabase"),
+             "activeSchema"=COALESCE($6, "activeSchema"),
+             content=COALESCE($7, content),
+             "updatedAt"=GREATEST(clock_timestamp(), "updatedAt" + interval '1 microsecond')
+         WHERE id=$1 AND ($8::text IS NULL OR ${tabRevision}=$8)
+         RETURNING *, ${tabRevision} AS revision`,
         [
           body.id,
-          nextConn,
-          body.title !== undefined ? String(body.title).trim().slice(0, 120) || existing.title : existing.title,
-          body.activeDatabase !== undefined ? String(body.activeDatabase).slice(0, 200) : existing.activeDatabase,
-          body.activeSchema !== undefined ? String(body.activeSchema).slice(0, 200) : existing.activeSchema,
-          body.content !== undefined ? String(body.content).slice(0, 500000) : existing.content,
+          body.connectionId !== undefined,
+          z.uuid().safeParse(body.connectionId).success ? body.connectionId : null,
+          body.title === undefined ? null : String(body.title).trim().slice(0, 120) || null,
+          body.activeDatabase === undefined ? null : String(body.activeDatabase).slice(0, 200),
+          body.activeSchema === undefined ? null : String(body.activeSchema).slice(0, 200),
+          content,
+          expected ?? null,
         ],
-      )
-    })
+      ),
+    )
+    if (expected !== undefined) check(row, conflict, 409)
+    check(row, '未找到该控制台标签。', 404)
     return { tab: row }
-  }
-  if (op === 'delete') {
-    check(z.uuid().safeParse(body.id).success, '标签编号无效。')
-    await tx(pool, (db) => db.query('DELETE FROM db_console_tabs WHERE id = $1', [body.id]))
-    return { deletedId: body.id }
   }
   check(false, '不支持的标签操作。')
 }

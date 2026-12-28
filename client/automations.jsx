@@ -1,8 +1,8 @@
+import './material/library.css'
 import { LiquidTabs } from './liquid'
 import { TemporalField } from './temporal-field'
 import React, { useEffect, useState } from 'react'
 import {
-  Workflow,
   Plus,
   Play,
   Pause,
@@ -13,7 +13,6 @@ import {
   ArchiveRestore,
   Inbox,
   ListChecks,
-  ExternalLink,
   Clock,
   Sparkles,
   AlertCircle,
@@ -22,8 +21,9 @@ import {
   Mail,
   Undo2,
 } from 'lucide-react'
-import { Modal, EditorForm, Busy, Empty, api, useStack, labels, go, formatDate } from './common'
-import { formatDuration } from '../shared/learning.mjs'
+import { Busy, Empty, api, useStack, labels, go, formatDate } from './common'
+import { Modal, EditorForm } from './page-shell'
+import { formatDuration } from '../shared/focus-summary.mjs'
 import {
   automationTemplates,
   automationWindow,

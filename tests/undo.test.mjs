@@ -228,6 +228,38 @@ test('撤回整系列改期和停用同步恢复下一期模板，不把本期�
   assert.equal(next.estimateMinutes, 30)
 })
 
+test('撤回小时规则和结束时间后，按原分钟跨日衔接下一期', async (t) => {
+  const { pool, close } = await fixture()
+  t.after(close)
+  const day = DateTime.now().setZone('Asia/Shanghai').plus({ days: 5 })
+  const planDate = day.toISODate()
+  const nextDay = day.plus({ days: 1 }).toISODate()
+  const write = (record, op, changes) => tx(pool, (db) => mutate(db, { ...record, op, changes }))
+  const { record } = await write({ kind: 'task' }, 'create', {
+    title: '报工记录',
+    planDate,
+    planTime: '23:25',
+    remindAt: planDate + 'T23:25',
+    repeatRule: 'hourly:2',
+    repeatUntil: nextDay + 'T03:25',
+  })
+  const edit = await write(record, 'update', {
+    repeatScope: 'series',
+    seriesVersion: record.seriesVersion,
+    repeatRule: 'daily',
+  })
+  assert.equal(edit.record.repeatUntil, null)
+  const restored = await tx(pool, (db) => undoReceipt(db, edit.receipt.id))
+  assert.equal(restored.record.occurrenceTime, '23:25')
+  assert.equal(restored.record.repeatUntil, nextDay + 'T03:25')
+  const row = await one(pool, 'SELECT * FROM task_series WHERE id=$1', [record.seriesId])
+  assert.equal(row.nextTime, '01:25')
+  assert.equal(row.generateTime, '23:25')
+  await write(restored.record, 'complete')
+  const next = await one(pool, 'SELECT id FROM tasks WHERE "seriesIndex"=2')
+  assert.equal((await get(pool, 'task', next.id)).remindAt, nextDay + 'T01:25')
+})
+
 test('回收站恢复与撤销遵循置顶上限，关联目标已清除时不能写回失效关联', async (t) => {
   const { pool, close } = await fixture()
   t.after(close)

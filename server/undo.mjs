@@ -50,7 +50,9 @@ const RESTORE_COLUMNS = {
     'autoRemind',
     'cancelledAt',
     'occurrenceDate',
+    'occurrenceTime',
     'repeatRule',
+    'repeatUntil',
     'deletedAt',
   ],
   project: ['title', 'completedAt', 'goal', 'description', 'categoryId', 'startDate', 'dueDate', 'status', 'deletedAt', 'autoRemind'],
@@ -199,6 +201,7 @@ async function evaluateUndo(db, receipt) {
       if (receipt.before?.seriesId && !receipt.seriesBefore &&
           (receipt.before.seriesActive !== receipt.after.seriesActive ||
            receipt.before.repeatRule !== receipt.after.repeatRule ||
+           receipt.before.repeatUntil !== receipt.after.repeatUntil ||
            receipt.before.seriesAnchor !== receipt.after.seriesAnchor)) {
         return { undoable: false, undoReason: '旧回执缺少系列设置，无法完整恢复，请在待办详情中调整。' }
       }
@@ -293,7 +296,7 @@ export async function undoReceipt(db, receiptId, { expectedVersion } = {}, now =
     if (kind === 'task') {
       await db.query(`UPDATE reminders SET status='void' WHERE "taskId"=$1 AND status='pending'`, [id])
       if (current.seriesId) {
-        await db.query(`UPDATE task_series SET active=false, "nextDate"=NULL, "generateOn"=NULL, version=version+1 WHERE id=$1`, [
+        await db.query(`UPDATE task_series SET active=false, "nextDate"=NULL, "generateOn"=NULL, "nextTime"=NULL, "generateTime"=NULL, version=version+1 WHERE id=$1`, [
           current.seriesId,
         ])
       }
@@ -365,9 +368,10 @@ export async function undoReceipt(db, receiptId, { expectedVersion } = {}, now =
       await checkLearningLinks(db, kind, 'restore', series, {})
       await db.query(
         `UPDATE task_series SET rule=$2, anchor=$3, template=$4, "projectId"=$5, "learningPlanId"=$6,
-            "learningStageId"=$7, active=$8, "nextDate"=$9, "generateOn"=$10, version=version+1 WHERE id=$1`,
+            "learningStageId"=$7, active=$8, "nextDate"=$9, "generateOn"=$10,
+            "nextTime"=$11, "generateTime"=$12, version=version+1 WHERE id=$1`,
         [series.id, series.rule, series.anchor, series.template, series.projectId, series.learningPlanId,
-          series.learningStageId, series.active, series.nextDate, series.generateOn],
+          series.learningStageId, series.active, series.nextDate, series.generateOn, series.nextTime, series.generateTime],
       )
     } else if (kind === 'task' && targetSnap.seriesId) {
       await db.query('UPDATE task_series SET version=version+1 WHERE id=$1', [targetSnap.seriesId])
@@ -376,10 +380,10 @@ export async function undoReceipt(db, receiptId, { expectedVersion } = {}, now =
     // If an update converted a plain task into a recurring series (headIndex === 1), roll back series link cleanly
     if (kind === 'task' && !targetSnap.seriesId && current.seriesId) {
       await db.query(
-        `UPDATE task_series SET active=false, "nextDate"=NULL, "generateOn"=NULL, version=version+1 WHERE id=$1`,
+        `UPDATE task_series SET active=false, "nextDate"=NULL, "generateOn"=NULL, "nextTime"=NULL, "generateTime"=NULL, version=version+1 WHERE id=$1`,
         [current.seriesId],
       )
-      sets.push('"seriesId"=NULL', '"seriesIndex"=NULL', '"occurrenceDate"=NULL', '"repeatRule"=NULL')
+      sets.push('"seriesId"=NULL', '"seriesIndex"=NULL', '"occurrenceDate"=NULL', '"occurrenceTime"=NULL', '"repeatRule"=NULL', '"repeatUntil"=NULL')
     }
 
     params.push(id)

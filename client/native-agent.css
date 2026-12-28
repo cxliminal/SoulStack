@@ -197,21 +197,6 @@
 .codex-diff-file pre span { display: block; padding: 0 10px; white-space: pre-wrap; }
 .codex-diff-file pre span.add { color: var(--st-completed-ink, #28774d); background: color-mix(in srgb, #7fdba1 24%, transparent); }
 .codex-diff-file pre span.remove { color: var(--st-overdue-ink, #b24f57); background: color-mix(in srgb, #f2a1a7 24%, transparent); }
-.codex-commit-backdrop { position: fixed; z-index: 40; inset: 0; display: grid; place-items: center; padding: 24px; background: color-mix(in srgb, var(--deep) 18%, transparent); backdrop-filter: blur(5px); }
-.codex-commit-dialog { max-height: calc(100dvh - 48px); overflow: auto; min-width: 0; width: min(560px, 100%); display: grid; gap: 13px; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--frost), var(--diffusion); box-shadow: var(--float); color: var(--ink); }
-.codex-commit-dialog header, .codex-commit-dialog footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.codex-commit-dialog header > div { display: flex; align-items: center; gap: 8px; }
-.codex-commit-dialog p { margin: 0; }
-.codex-commit-meta { color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
-.codex-commit-summary { display: flex; align-items: center; gap: 9px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; background: color-mix(in srgb, var(--soft) 60%, transparent); font-size: 12px; }
-.codex-commit-files { max-height: 190px; display: grid; gap: 5px; overflow: auto; padding: 2px; }
-.codex-commit-files > div { min-width: 0; display: flex; align-items: center; gap: 7px; padding: 6px 8px; border-radius: 7px; background: color-mix(in srgb, var(--lit) 65%, transparent); font-size: 11px; }
-.codex-commit-files span { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.codex-commit-files small { color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-.codex-commit-message { display: grid; gap: 6px; color: var(--muted); font-size: 11px; }
-.codex-commit-message input { min-height: 37px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--lit); color: var(--ink); font: inherit; font-size: 12px; }
-.codex-commit-dialog footer { justify-content: flex-end; }
-
 @media (max-width: 900px) {
   .codex-thread-body.has-diff { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
   .codex-diff-panel { max-height: min(24dvh, 300px); border-top: 1px solid var(--line); border-left: 0; }
@@ -236,28 +221,4 @@
 }
 @media (max-width: 540px) {
   .codex-actions-popover { left: -62px; }
-}
-.codex-commit-staged { margin-left: auto; color: var(--deep); font-size: 11px; }
-.codex-commit-files > label { min-width: 0; display: flex; align-items: center; gap: 7px; padding: 7px 8px; border-radius: 10px; background: var(--white-drop); font-size: 11px; }
-.codex-commit-files > label.selected { background: color-mix(in srgb, var(--lit) 72%, var(--soft)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--deep) 18%, transparent); }
-.codex-commit-files > label input { flex: none; width: 15px; height: 15px; accent-color: var(--deep); }
-.codex-commit-files > label span { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.codex-commit-files > label small { color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-.codex-commit-files > label em { color: var(--deep); font-size: 10px; font-style: normal; white-space: nowrap; }
-.codex-commit-file-actions { display: flex; flex-wrap: wrap; gap: 7px; }
-.codex-commit-file-actions button { min-height: 29px; padding: 5px 9px; font-size: 11px; }
-.codex-pr-form { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--white-drop); }
-.codex-pr-form label { display: grid; gap: 5px; color: var(--muted); font-size: 11px; }
-.codex-pr-form input, .codex-pr-form textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--lit); color: var(--ink); font: inherit; font-size: 12px; resize: vertical; }
-.codex-pr-form input:focus, .codex-pr-form textarea:focus, .codex-commit-message input:focus { outline: 0; border-color: var(--accent-line-strong); box-shadow: 0 0 0 3px color-mix(in srgb, var(--deep) 12%, transparent); }
-.codex-pr-form button { justify-self: end; display: inline-flex; align-items: center; gap: 6px; }
-.codex-git-feedback { display: grid; gap: 6px; padding: 9px 10px; border: 1px solid color-mix(in srgb, var(--deep) 22%, var(--line)); border-radius: 9px; background: color-mix(in srgb, var(--lit) 72%, var(--soft)); color: var(--ink); font-size: 11px; }
-.codex-git-feedback a { width: fit-content; color: var(--deep); text-decoration: underline; text-underline-offset: 2px; }
-.codex-git-feedback pre { max-height: 100px; margin: 0; overflow: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--lit); color: var(--muted); font-size: 10px; white-space: pre-wrap; }
-.codex-git-feedback.error { border-color: color-mix(in srgb, var(--st-overdue-ink, #b43c42) 40%, var(--line)); }
-.codex-commit-dialog footer { flex-wrap: wrap; }
-@media (max-width: 760px) {
-  .codex-commit-dialog { padding: 14px; border-radius: var(--pane); }
-  .codex-commit-dialog footer > button { flex: 1 1 auto; }
-  .codex-commit-staged { width: 100%; margin-left: 0; }
 }

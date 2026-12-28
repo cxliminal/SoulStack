@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { mkdir } from 'node:fs/promises'
-import { chromium, webkit } from 'playwright-core'
+import { engine, launchUiBrowser } from './ui-browser.mjs'
 import { fixture } from '../tests/fixture.mjs'
 import { appFor } from '../server/app.mjs'
 import { tx } from '../server/db.mjs'
@@ -9,7 +9,6 @@ import { createThread } from '../server/threads.mjs'
 import { mutate } from '../server/store.mjs'
 import { manageThreadSidebar } from '../server/thread-sidebar.mjs'
 const { pool, close } = await fixture()
-const engine = process.env.UI_ENGINE || 'chrome'
 const errors = []
 let server, page, browser, app
 try {
@@ -59,10 +58,7 @@ try {
   const url = 'http://127.0.0.1:' + server.address().port
   const state = async () => (await fetch(url + '/api/state')).json()
   await mkdir('.local', { recursive: true })
-  browser =
-    engine === 'webkit'
-      ? await webkit.launch({ executablePath: process.env.UI_EXECUTABLE })
-      : await chromium.launch({ channel: 'chrome' })
+  browser = await launchUiBrowser()
   page = await browser.newPage({
     locale: 'zh-CN',
     reducedMotion: 'reduce',

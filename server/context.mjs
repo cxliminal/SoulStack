@@ -430,6 +430,7 @@ export function contextFor(
       if (r.projectId) item.projectId = r.projectId
       if (r.learningPlanId) item.learningPlanId = r.learningPlanId
       if (r.repeatRule) item.repeatRule = r.repeatRule
+      if (r.repeatUntil) item.repeatUntil = r.repeatUntil
       if (r.seriesActive) item.seriesActive = true
     } else if (r.kind === 'project') {
       if (r.goal) item.goal = r.goal.slice(0, 120)

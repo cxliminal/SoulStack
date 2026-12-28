@@ -19,13 +19,16 @@ In this demo the agent proposes two tasks with dates and priorities. Approve eit
 
 ## Latest features
 
-Start on Today, turn a meeting into follow-up tasks, or review the week with your local agent.
+[Download the v0.2.0 source preview](https://github.com/cxliminal/SoulStack/releases/tag/v0.2.0) · [Changelog](CHANGELOG.md) · [Run from source](#run-from-source)
 
+- **Local day planning**　In a read-only chat, send `今天先做什么？` or `明天先做什么？` on its own to ask what to do first today or tomorrow. SoulStack checks tasks and free time on your Mac and leaves the calendar untouched. You can preview and confirm time blocks separately.
+- **Hourly tasks**　Set a repeat interval of 1–168 whole hours and an optional end time. A two-hour reminder from 23:30 through 03:30 fires at 23:30, 01:30 and 03:30, subject to notification and quiet-hour settings.
+- **Global search**　Press ⌘ K and enter `"release checklist" #engineering` to match the full phrase and the exact tag. Use Back after opening a result to return to the search.
 - **Today widgets**　Drag cards, resize them to 1×1, 2×1 or 2×2, or align the task list with the weather panel. The workspace syncs custom cards, hidden items and positions. A full month and a 24-hour temperature chart fit beside tasks. [Widget guide](docs/today-and-folia.md)
 - **Three chat modes**　Read-only, work and native sessions share a composer and transcript layout. Type `/` in a native Codex session to see commands, or `$` to prepare a local shell command. Ending the session keeps its transcript. [Permission model](docs/agent-modes.md)
 - **Meeting follow-up**　Review speaker labels and ask follow-up questions in a meeting summary chat. Sync the transcript and minutes to a notebook folder. Confirmed project actions create tasks directly after duplicate checks. Actions from a task can become steps or progress notes. [Meeting workflow](docs/meeting-integrations.md)
 - **Evening reports**　The 19:00 template uses China Standard Time. Month-end takes priority, Sundays cover the whole week and Monday through Friday cover the day. Other Saturdays are skipped. [Automation defaults](docs/automatic-mechanisms.md)
-- **Folia player**　Install it from Extensions to import local audio and matching LRC files, seek by lyric, manage a queue, use system playback controls and create themes. Navidrome requires an API key. QR login for QQ Music and Kugou requires an authorized, compatible gateway. [Source setup](docs/today-and-folia.md)
+- **Folia player**　Install it from Extensions to play local audio or video with matching lyrics. Choose from 20 Folia styles, customize fonts and subtitle rows, follow word highlights and harmonies, adjust timing, or jump to a line. Sign in to QQ Music or KuGou by QR code. This device can remember the login for up to 30 days, subject to the provider’s authorization. Browse liked songs, personal playlists and saved playlists on QQ Music, then import or update playlists in your local library. A personal Navidrome library requires a server URL and API key. [Playback guide](docs/today-and-folia.md)
 - **45 wallpapers**　The collection includes 20 cinematic scenes and 12 zodiac reliefs. Choose still, gentle or flowing motion. The app respects reduced motion.
 - **iPhone web app**　Install the web app for narrow screens, keyboard support and a recent offline snapshot. The device holds its pairing token. Remote access restricts database, terminal, backup and upload endpoints. [iOS shell](ios/README.md)
 
@@ -33,7 +36,7 @@ Start on Today, turn a meeting into follow-up tasks, or review the week with you
 - **Learning plans and spaced review**　Break a learning plan into stages and tasks, record evidence, reflections and focus time, then review cards with SM-2 or an Ebbinghaus schedule. Resource progress, blockers, heatmaps and next-step suggestions stay in local data.
 - **Attachments and media tools**　Chats, tasks and projects accept files and folders with local preview, downloads, approval links and sensitive-path protection. Media extensions handle downloads, live recording, audio extraction and archiving. Video encoding can produce H.264 or HEVC MP4 files while keeping the original.
 - **Richer project and task management**　Projects include category trees, manual ordering and multiple views. Tasks support combined filters, saved sorting, automatic reminders, recurrence, overdue status and calendar scheduling. Delete, restore and permanent-delete flows keep associations and audit boundaries explicit.
-- **Local-first data boundaries**　Recordings, transcripts, attachments, learning records and notification credentials remain on the Mac. Online models receive only the text, sources and attachments authorized for the current request. SoulStack validates business proposals and applies the configured approval policy before execution.
+- **Local-first data boundaries**　SoulStack stores recordings, transcripts, attachments, learning records and notification credentials on the Mac. An online model provider may receive your prompt, relevant records, permitted note excerpts and attachments. SoulStack validates proposals and applies your approval settings before execution.
 
 <a name="connect"></a>
 
@@ -522,6 +525,10 @@ See the next reminder, pending approvals and the day's work in one place. Long t
 
 Capture a task, check it off, switch dates or start a focus session.
 
+**Find time for a task**
+
+On the host Mac, ask `今天先做什么？` or `明天先做什么？` as a standalone message in read-only chat. SoulStack checks tasks, reminders, meetings and time blocks locally. When a task fits an opening, choose 预览排程 to review it. You can confirm the calendar change or cancel the preview, and undo a confirmed change from the conversation.
+
 ![Today with a weekly calendar, reminders, tasks and a persistent composer for quick notes, chat and voice](docs/images/home-today.webp)
 
 <details>
@@ -542,6 +549,8 @@ Save a private note with 存笔记 or send the draft to the current assistant wi
 **Search across modules**
 
 Use ⌘K or Ctrl K, preview matching records, then press Enter to open one or Esc to return.
+
+Combine keywords with spaces, quote an exact phrase, or use `#design` to match a tag. Type `>` to find actions. On the host Mac, search for `>安排明天` to draft a question about tomorrow. You can edit it before sending.
 
 ![Search across modules](docs/images/home-search.webp)
 
@@ -627,7 +636,7 @@ Type or scroll to set a manual reminder, choose delivery channels and let automa
 
 **Recurring tasks**
 
-Repeat daily, on weekdays or Chinese working days, weekly, monthly or after completion, then edit one occurrence or the series and inspect its history.
+Repeat every 1–168 hours with an optional end date and time, daily, on weekdays or Chinese working days, weekly, monthly or after completion. Edit one occurrence or the series and inspect its history.
 
 ![Recurring tasks](docs/images/tasks-repeat.webp)
 
@@ -1906,7 +1915,7 @@ npm run setup
 npm start
 ```
 
-Open [127.0.0.1:4761](http://127.0.0.1:4761). The first setup initializes a private database cluster and compiles the native helpers. If needed, set `SOULSTACK_PG_BIN` to the absolute path of your PostgreSQL 17 bin directory. Check discovery with `bash scripts/db.sh --print-bin`.
+Open [127.0.0.1:4761](http://127.0.0.1:4761). The first setup initializes a private database cluster and compiles the native helpers. If needed, set `SOULSTACK_PG_BIN` to the absolute path of your PostgreSQL 17 bin directory and verify the version with `"$SOULSTACK_PG_BIN/pg_ctl" --version`.
 
 Open More → Model settings (更多 → 模型设置) to [connect a local CLI](#connect), then try the [book club example](#example).
 
@@ -1928,6 +1937,6 @@ Personal data defaults to `~/.local/share/soulstack/`. The service is for a sing
 
 You can also manage tasks, notes and projects manually without a model account. Imported notes and quick captures start private. New handwritten notes allow explicit lookup by default. Review access in the notebook before connecting an assistant. Online models may receive prompts, relevant records, authorized notes and attachments. Native CLI tools and MCP servers have separate permissions. Review automatic approvals and external notification destinations before enabling them.
 
-See [contribution and test instructions](CONTRIBUTING.md), [community guidelines](CODE_OF_CONDUCT.md) and [private reporting](SECURITY.md).
+See [contribution and test instructions](CONTRIBUTING.md), [performance benchmarks and browser checks](docs/performance.md), [community guidelines](CODE_OF_CONDUCT.md) and [private reporting](SECURITY.md).
 
 Original code is available under the [MIT License](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md) for music, samples, fonts, icons and build dependencies.

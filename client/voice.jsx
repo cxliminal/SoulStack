@@ -1,3 +1,4 @@
+import './material/library.css'
 import { focusLocksWorkspace } from '../shared/focus-clock.mjs'
 import { VoiceFramePicker, withVoiceFrame, useCallView } from './voice-frame'
 import { MediaDock } from './media-dock'
@@ -23,9 +24,10 @@ import {
   ShieldCheck,
   AlertTriangle,
 } from 'lucide-react'
-import { useStack, api, go, labels, Modal, formatDate } from './common'
+import { useStack, api, go, labels, formatDate } from './common'
+import { Modal } from './page-shell'
 import { NoteProposalPreview } from './note-proposal'
-import { ModelButton } from './models'
+import { ModelButton } from './model-button'
 import { useRecordingSilence } from './sounds.mjs'
 import {
   DEFAULT_VOICE_CONFIG,

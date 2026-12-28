@@ -8,19 +8,65 @@ const labels = {
   weekly: '每周',
   monthly: '每月',
 }
+export const maxRepeatHours = 168
+export function intervalHours(rule) {
+  if (typeof rule !== 'string' || !/^hourly:[1-9]\d{0,2}$/.test(rule)) return null
+  const hours = Number(rule.slice(7))
+  return hours <= maxRepeatHours ? hours : null
+}
 export function validRule(rule) {
   return (
     typeof rule === 'string' &&
-    (Object.hasOwn(labels, rule) || (/^after:[1-9]\d{0,2}$/.test(rule) && Number(rule.slice(6)) <= 365))
+    (Object.hasOwn(labels, rule) ||
+      !!intervalHours(rule) ||
+      (/^after:[1-9]\d{0,2}$/.test(rule) && Number(rule.slice(6)) <= 365))
   )
 }
 export function repeatLabel(rule) {
   if (!validRule(rule)) return '不重复'
+  if (intervalHours(rule)) return '每 ' + intervalHours(rule) + ' 小时'
   return labels[rule] || '完成 ' + rule.slice(6) + ' 天后'
 }
 const date = (value) => DateTime.fromISO(value, { zone: 'Asia/Shanghai' })
+const minute = "yyyy-MM-dd'T'HH:mm"
+
+export function reminderOffsetMinutes(plan, remindAt) {
+  return remindAt ? date(remindAt).diff(date(plan), 'minutes').minutes : null
+}
+
+// Both the occurrence and its alarm must fit inside a bounded series.
+export function lastHourlyStart(until, reminderMinutes) {
+  return until && reminderMinutes > 0
+    ? date(until).minus({ minutes: reminderMinutes }).toFormat(minute)
+    : until
+}
+
+// The first occurrence and an occurrence exactly on the last minute both count.
+function countThrough(hours, start, end) {
+  if (!hours || !start.isValid || !end.isValid) return null
+  return Math.max(0, Math.floor(end.diff(start, 'hours').hours / hours) + 1)
+}
+
+export function hourlyCount(rule, anchor, until, remindAt = null) {
+  if (!until || !anchor) return null
+  const through = lastHourlyStart(until, reminderOffsetMinutes(anchor, remindAt))
+  return countThrough(intervalHours(rule), date(anchor), date(through))
+}
+
+// Keep the original minute even when catching up across midnight. Choose the
+// first slot strictly after the lower bound, without iterating missed slots.
+export function nextHourly(rule, anchor, after = anchor, until = null) {
+  if (!anchor || !after) return null
+  const hours = intervalHours(rule)
+  const start = date(anchor)
+  const steps = countThrough(hours, start, date(after))
+  if (steps === null) return null
+  const next = start.plus({ hours: steps * hours }).toFormat(minute)
+  return next.length === 16 && (!until || next <= until) ? next : null
+}
+
 export function nextDate(rule, anchor, base, holidayConfig = null) {
-  if (!validRule(rule) || !anchor || !base) return null
+  if (!validRule(rule) || intervalHours(rule) || !anchor || !base) return null
   const start = date(anchor)
   const at = date(base)
   if (!start.isValid || !at.isValid) return null
@@ -43,16 +89,4 @@ export function nextDate(rule, anchor, base, holidayConfig = null) {
   return (rule === 'weekdays' && next.weekday > 5 ? next.plus({ days: 8 - next.weekday }) : next).toISODate()
 }
 
-// Quick actions in lists, calendars and the inspector act on one occurrence.
-// The full editor can opt in to series-wide changes with its original version.
-export function scopeTaskEdit(record, op, changes) {
-  if (
-    record.kind !== 'task' || !record.seriesId || !record.seriesActive ||
-    record.status !== 'active' || !['update', 'cancel'].includes(op)
-  ) return changes
-  return {
-    ...changes,
-    repeatScope: changes.status === 'completed' ? 'once' : changes.repeatScope ?? 'once',
-    seriesVersion: changes.seriesVersion ?? record.seriesVersion,
-  }
-}
+export { scopeTaskEdit } from './recurring-edit.mjs'

@@ -1,4 +1,5 @@
 import React, { useId, useState } from 'react'
+import { dayQuestion } from '../shared/day-agenda.mjs'
 import {
   AlarmClock,
   Bookmark,
@@ -98,7 +99,7 @@ export function ChatEmblem() {
 const everyday = [
   [
     [AlarmClock, '设个提醒', '明天上午十点提醒我给植物浇水'],
-    [ListChecks, '梳理今天', '今天有哪些待办？'],
+    [ListChecks, '梳理今天', dayQuestion],
     [NotebookPen, '整理笔记', '帮我整理最近的笔记，按主题归纳要点，并附上来源。'],
     [Bookmark, '记住偏好', '以后旅行优先找地铁站附近的酒店'],
   ],

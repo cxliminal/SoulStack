@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { api, useStack, go } from './common'
 import { NoteDialog } from './notes-library'
-import { titleOf } from '../shared/note-links.mjs'
+import { titleOf } from '../shared/note-catalog.mjs'
 import {
   presets,
   fieldsFor,

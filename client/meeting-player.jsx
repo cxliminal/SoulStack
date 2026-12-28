@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react'
 import { BookmarkPlus, RefreshCw, Undo2, Redo2, Square, FileText } from 'lucide-react'
-import { api, Busy, Modal, useStack } from './common'
+import { api, Busy, useStack } from './common'
+import { Modal } from './page-shell'
 import { formatTimestampMs } from '../shared/meetings.mjs'
 import { SpeechStatus } from './speech-tools'
 

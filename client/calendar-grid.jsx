@@ -2,7 +2,7 @@ import React, { useMemo } from 'react'
 import { DateTime } from 'luxon'
 import { Plus } from 'lucide-react'
 import { dayMeta, monthGridDates, weekDates } from '../shared/calendar.mjs'
-import { taskStatusText } from './task-status'
+import { taskStatusText } from '../shared/task-status.mjs'
 import { LiquidSelection } from './liquid'
 
 const weekLabels = [...'一二三四五六日']
@@ -67,8 +67,10 @@ export function CalendarGrid({
           </button>
         )
       return (
-        <div
+        <button
           key={ev.id}
+          type="button"
+          tabIndex={!preview && iso === date ? 0 : -1}
           className={[
             'cal-pill',
             'layer-' + ev.layer,
@@ -85,13 +87,13 @@ export function CalendarGrid({
           {...(!preview && eventProps?.(ev, iso))}
         >
           {ev.priority === 'high' && (
-            <b className="cal-priority" aria-label="高优先级">
+            <b className="cal-priority" role="img" aria-label="高优先级">
               !
             </b>
           )}
           {time && <span className="cal-pill-time">{time}</span>}
           <span className="truncate">{ev.title}</span>
-        </div>
+        </button>
       )
     })
     const more = events.length - limit
@@ -108,9 +110,14 @@ export function CalendarGrid({
       <div className="cal-cell-events">
         {entries}
         {more > 0 && (
-          <div className="cal-more" onClick={() => onDay(iso)}>
+          <button
+            type="button"
+            className="cal-more"
+            tabIndex={!preview && iso === date ? 0 : -1}
+            onClick={() => onDay(iso)}
+          >
             +{more} 项
-          </div>
+          </button>
         )}
       </div>
     )
@@ -157,15 +164,14 @@ export function CalendarGrid({
             <div
               key={iso}
               {...(!preview && {
-                'data-date': iso,
-                ...(!inline && {
-                  role: 'button',
-                  tabIndex: selected ? 0 : -1,
-                  'aria-pressed': selected,
-                  'aria-current': current ? 'date' : undefined,
-                  'aria-description': iso + '，' + events.length + ' 项日程',
-                  onDoubleClick: () => onDay(iso),
-                }),
+                ...(inline
+                  ? { 'data-date': iso }
+                  : {
+                      'data-cell-date': iso,
+                      onDoubleClick: (event) => {
+                        if (!event.target.closest('button:not(.cal-day-num)')) onDay(iso)
+                      },
+                    }),
                 onClick: () => onSelect?.(iso),
                 ...attrs,
               })}
@@ -224,7 +230,17 @@ export function CalendarGrid({
                       <LiquidSelection group={'calendar-date-' + cells[0].iso} />
                     ))}
                   <div className="cal-cell-head">
-                    <span className="cal-day-num">{cell.day}</span>
+                    <button
+                      type="button"
+                      className="cal-day-num"
+                      data-date={preview ? undefined : iso}
+                      tabIndex={!preview && selected ? 0 : -1}
+                      aria-label={label + '，' + events.length + ' 项日程'}
+                      aria-current={current ? 'date' : undefined}
+                      aria-pressed={selected}
+                    >
+                      {cell.day}
+                    </button>
                     <span className="cal-day-sub">{cell.meta.subLabel}</span>
                     {badge && (
                       <span className={'cal-hbadge ' + (badge === '休' ? 'is-rest' : 'is-work')}>

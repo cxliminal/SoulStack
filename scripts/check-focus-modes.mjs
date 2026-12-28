@@ -1,14 +1,13 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { mkdir } from 'node:fs/promises'
-import { chromium, webkit } from 'playwright-core'
+import { engine, launchUiBrowser } from './ui-browser.mjs'
 import { appFor } from '../server/app.mjs'
 import { one, tx } from '../server/db.mjs'
 import { manageNotes } from '../server/notes.mjs'
 import { fixture } from '../tests/fixture.mjs'
 
 const { pool, close } = await fixture()
-const engine = process.env.UI_ENGINE || 'chrome'
 let server, browser, app, page
 try {
   app = appFor(pool, {
@@ -18,10 +17,7 @@ try {
   server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')
   const url = 'http://127.0.0.1:' + server.address().port
-  browser =
-    engine === 'webkit'
-      ? await webkit.launch({ executablePath: process.env.UI_EXECUTABLE })
-      : await chromium.launch({ channel: 'chrome' })
+  browser = await launchUiBrowser()
   const desktop = { width: 1440, height: 920 }
   page = await browser.newPage({ viewport: desktop, reducedMotion: 'reduce', locale: 'zh-CN' })
   page.setDefaultTimeout(10000)
@@ -117,7 +113,7 @@ try {
   assert.equal(await launch.count(), 0)
   await shot('expanded')
   await clearOfControls()
-  await click('选择专注音乐', corner)
+  await click(/^选择专注音乐[， ].+/, corner)
   await click('完成', page.locator('.fm-library'))
   await click('收起专注面板', corner)
   await page.keyboard.press('Meta+k')

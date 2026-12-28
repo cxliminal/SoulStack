@@ -15,7 +15,7 @@ import {
   ShieldAlert,
   SquareCheck,
 } from 'lucide-react'
-import { titleOf } from '../shared/note-links.mjs'
+import { titleOf } from '../shared/note-catalog.mjs'
 import { ancestorFolders } from './note-tree.mjs'
 import { readNoteSetting, storeNoteSetting } from './note-workbench.mjs'
 import './note-file-tree.css'

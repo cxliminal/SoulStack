@@ -1,96 +1,19 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { DateTime } from 'luxon'
-import { AlertTriangle, CalendarPlus, ChevronRight, Settings2, Sparkles, Undo2 } from 'lucide-react'
-import { api, go, Modal, useStack } from './common'
+import { CalendarPlus, ChevronRight, Settings2, Sparkles } from 'lucide-react'
+import { api, go, useStack } from './common'
+import { Modal } from './page-shell'
 import { TemporalField } from './temporal-field'
-import { analyzeDay, analyzeDays, DEFAULT_HOURS } from '../shared/planning.mjs'
+import { analyzeDay, analyzeDays } from '../shared/planning.mjs'
 import { autoReminderPlan } from '../shared/auto-reminders.mjs'
-import './calendar-planning.css'
+import { formatMinutes, formatSpan, zone, planningOptions, usePlanningTime } from './calendar-capacity'
 
-const zone = 'Asia/Shanghai'
-const here = () => DateTime.now().setZone(zone).toFormat("yyyy-MM-dd'T'HH:mm")
-const fmt = (m) =>
-  [m >= 60 && Math.floor(m / 60) + ' 小时', (m % 60 || !m) && (m % 60) + ' 分钟'].filter(Boolean).join(' ')
 const plus = (start, minutes) => {
   if (!start) return ''
   const n = Math.min(1439, +start.slice(0, 2) * 60 + +start.slice(-2) + minutes)
   return String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0')
 }
-const span = (s) => s.start + '–' + s.end
 const dayAt = (date, n) => DateTime.fromISO(date, { zone }).plus({ days: n }).toISODate()
-function options(data, now) {
-  return {
-    blocks: data.timeBlocks,
-    meetings: data.meetings,
-    holidays: data.holidays,
-    hours: data.planning?.hours ?? DEFAULT_HOURS,
-    now,
-  }
-}
-function useNow() {
-  const [now, set] = useState(here)
-  useEffect(() => {
-    const tick = () => set(here())
-    const timer = setInterval(tick, 15000)
-    document.addEventListener('visibilitychange', tick)
-    return () => {
-      clearInterval(timer)
-      document.removeEventListener('visibilitychange', tick)
-    }
-  }, [])
-  return now
-}
-
-export function DayCapacity({ date, show }) {
-  const { data } = useStack()
-  const now = useNow()
-  const day = useMemo(() => analyzeDay({ ...options(data, now), date }), [data, date, now])
-  const summary = !day.working
-    ? '休息日'
-    : date < data.today
-      ? '已占用 ' + fmt(day.busyMinutes)
-      : '空闲 ' + fmt(day.freeMinutes)
-  return (
-    <section className="capacity" aria-label="当日时间规划">
-      <div className="capacity-line">
-        <button
-          className="capacity-heading"
-          onClick={() => show({ kind: 'analysis', date })}
-          aria-label="空闲时间分析"
-        >
-          <strong>{summary}</strong>
-          <ChevronRight size={15} />
-        </button>
-        <button type="button" className="outline" onClick={() => show({ kind: 'block', date })}>
-          <CalendarPlus size={14} />
-          时间块
-        </button>
-      </div>
-      {day.conflicts.length > 0 && (
-        <button className="conflict-count" onClick={() => show({ kind: 'analysis', date })}>
-          <AlertTriangle size={14} />
-          {day.conflicts.length} 处时间冲突 · 查看
-        </button>
-      )}
-      {day.free.length > 0 && (
-        <div className="capacity-slots">
-          {day.free.slice(0, 2).map((s) => (
-            <button
-              key={s.start}
-              title="在空闲时段安排时间块"
-              onClick={() => show({ kind: 'block', date, slot: s })}
-            >
-              {span(s)}
-            </button>
-          ))}
-          {day.free.length > 2 && (
-            <button onClick={() => show({ kind: 'analysis', date })}>+{day.free.length - 2}</button>
-          )}
-        </div>
-      )}
-    </section>
-  )
-}
 
 function TimePair({ value, onChange, keys = ['start', 'end'], names = ['开始时间', '结束时间'] }) {
   return (
@@ -199,7 +122,7 @@ function WorkHours({ save, busy, error }) {
 
 function BlockForm({ panel, save, busy, error, items }) {
   const { data, tasks } = useStack()
-  const now = useNow()
+  const now = usePlanningTime()
   const { block, slot } = panel
   const [id] = useState(() => block?.id || crypto.randomUUID())
   const [date, setDate] = useState(panel.date)
@@ -207,7 +130,7 @@ function BlockForm({ panel, save, busy, error, items }) {
   const [autoRemind, setAutoRemind] = useState(block?.autoRemind !== false)
   const [task, setTask] = useState(() => panel.task || tasks.find((t) => t.id === block?.taskId))
   const day = useMemo(
-    () => analyzeDay({ ...options(data, now), date: date || panel.date }),
+    () => analyzeDay({ ...planningOptions(data, now), date: date || panel.date }),
     [data, now, date, panel.date],
   )
   const duration = task?.estimateMinutes || data.planning.hours.defaultMinutes
@@ -283,7 +206,7 @@ function BlockForm({ panel, save, busy, error, items }) {
         <p>
           {task.planDate && task.planDate !== date ? '原计划日为 ' + task.planDate + '。' : ''}
           保存后同步这次待办的计划日，保留截止和提醒时间。
-          {task.estimateMinutes ? '预计 ' + fmt(task.estimateMinutes) + '。' : ''}
+          {task.estimateMinutes ? '预计 ' + formatMinutes(task.estimateMinutes) + '。' : ''}
         </p>
       )}
       <PlanDate value={date} set={setDate} />
@@ -322,7 +245,7 @@ function BlockForm({ panel, save, busy, error, items }) {
               className="outline"
               onClick={() => setRange({ start: s.start, end: plus(s.start, Math.min(s.minutes, duration)) })}
             >
-              {span(s)}
+              {formatSpan(s)}
             </button>
           ))}
         </div>
@@ -335,7 +258,7 @@ function BlockForm({ panel, save, busy, error, items }) {
           <strong>时间冲突</strong>
           {conflicts.map((c) => (
             <div key={c.id}>
-              {span(c)} · {c.title}
+              {formatSpan(c)} · {c.title}
             </div>
           ))}
           <label className="plan-check">
@@ -395,9 +318,13 @@ function BlockForm({ panel, save, busy, error, items }) {
 
 function Availability({ date, show }) {
   const { data } = useStack()
-  const now = useNow()
+  const now = usePlanningTime()
   const days = useMemo(
-    () => analyzeDays({ ...options(data, now), dates: Array.from({ length: 7 }, (_, i) => dayAt(date, i)) }),
+    () =>
+      analyzeDays({
+        ...planningOptions(data, now),
+        dates: Array.from({ length: 7 }, (_, i) => dayAt(date, i)),
+      }),
     [data, date, now],
   )
   const hours = data.planning.hours
@@ -407,7 +334,7 @@ function Availability({ date, show }) {
     <div className="planning-body">
       <div className="plan-buttons">
         <strong>
-          7 天空闲 {fmt(free)} · {conflicts} 处冲突
+          7 天空闲 {formatMinutes(free)} · {conflicts} 处冲突
         </strong>
         <button className="outline" onClick={() => show({ kind: 'hours', date })}>
           <Settings2 size={15} />
@@ -415,7 +342,7 @@ function Availability({ date, show }) {
         </button>
       </div>
       <p>
-        {span(hours)}
+        {formatSpan(hours)}
         {hours.breakStart && '，午休 ' + hours.breakStart + '–' + hours.breakEnd}
         {hours.workdaysOnly ? '，仅工作日' : ''}
         。空闲扣除已过去的时间、时间块和有时长的会议，重叠只扣一次。提醒和全天事项不占时。
@@ -427,7 +354,9 @@ function Availability({ date, show }) {
               {d.date} 周{'一二三四五六日'[DateTime.fromISO(d.date, { zone }).weekday - 1]}
             </strong>
             <span>
-              {d.working ? '占用 ' + fmt(d.busyMinutes) + ' · 空闲 ' + fmt(d.freeMinutes) : '休息日'}
+              {d.working
+                ? '占用 ' + formatMinutes(d.busyMinutes) + ' · 空闲 ' + formatMinutes(d.freeMinutes)
+                : '休息日'}
             </span>
           </div>
           {d.conflicts.map(({ a, b, start, end }) => (
@@ -445,7 +374,7 @@ function Availability({ date, show }) {
                   : show({ kind: 'block', block: data.timeBlocks.find((b) => b.id === o.id), date: d.date })
               }
             >
-              <time>{span(o)}</time>
+              <time>{formatSpan(o)}</time>
               <span>{o.title}</span>
               <ChevronRight size={15} />
             </button>
@@ -458,7 +387,7 @@ function Availability({ date, show }) {
                 onClick={() => show({ kind: 'block', date: d.date, slot: s })}
               >
                 <CalendarPlus size={14} />
-                {span(s)}
+                {formatSpan(s)}
               </button>
             ))}
           </div>
@@ -478,8 +407,8 @@ function AutoSchedule({ date, save, busy, error, show, panel, resetError, items 
   const [search, setSearch] = useState(draft.search ?? '')
   const [loading, setLoading] = useState('')
   const [issue, setIssue] = useState('')
-  const [plan, setPlan] = useState(null)
-  const [checked, setChecked] = useState([])
+  const [plan, setPlan] = useState(draft.preview ?? null)
+  const [checked, setChecked] = useState(() => draft.preview?.scheduled.map((s) => s.taskId) ?? [])
   const running = useRef(null)
   useEffect(() => () => running.current?.abort(), [])
   const { hours } = data.planning
@@ -537,7 +466,7 @@ function AutoSchedule({ date, save, busy, error, show, panel, resetError, items 
     return (
       <div key="preview" className="planning-body">
         <strong>
-          {plan.source === 'ai' ? 'AI 建议 · 已校验可用时段' : '本地排程'} · 已安排 {plan.scheduled.length} 项
+          {plan.source === 'ai' ? 'AI 建议 · 已校验可用时段' : '本地排程'} · 待确认 {plan.scheduled.length} 项
         </strong>
         {plan.notice && <div className="plan-warning">{plan.notice}</div>}
         <p>
@@ -555,7 +484,7 @@ function AutoSchedule({ date, save, busy, error, show, panel, resetError, items 
               />
               <span>
                 <b>
-                  {s.date} · {span(s)}
+                  {s.date} · {formatSpan(s)}
                 </b>
                 <span>{s.title}</span>
                 <small>{s.reason}</small>
@@ -634,7 +563,7 @@ function AutoSchedule({ date, save, busy, error, show, panel, resetError, items 
         </div>
         <div className="plan-buttons">
           <p>
-            {span(hours)}
+            {formatSpan(hours)}
             {hours.workdaysOnly ? ' · 仅工作日' : ''} · 未估时按 {hours.defaultMinutes} 分钟
           </p>
           <button
@@ -649,7 +578,7 @@ function AutoSchedule({ date, save, busy, error, show, panel, resetError, items 
         <div className="plan-buttons">
           <strong>
             已选 {chosen.length} 项 ·{' '}
-            {fmt(chosen.reduce((sum, t) => sum + (t.estimateMinutes || hours.defaultMinutes), 0))}
+            {formatMinutes(chosen.reduce((sum, t) => sum + (t.estimateMinutes || hours.defaultMinutes), 0))}
           </strong>
           <div className="plan-shortcuts">
             <button className="outline" onClick={() => select(visible.slice(0, 30).map((t) => t.id))}>
@@ -688,7 +617,7 @@ function AutoSchedule({ date, save, busy, error, show, panel, resetError, items 
                     t.priority === 'high' && '高优先级',
                     t.planDate ? '计划 ' + t.planDate : '未排期',
                     t.dueDate && t.dueDate + ' 截止',
-                    fmt(t.estimateMinutes || hours.defaultMinutes),
+                    formatMinutes(t.estimateMinutes || hours.defaultMinutes),
                   ]
                     .filter(Boolean)
                     .join(' · ')}
@@ -773,7 +702,7 @@ export function PlanningPanel({ panel, show, onSaved, items }) {
     block: panel.block ? '编辑时间块' : '新建时间块',
     hours: '工作时间',
     analysis: '空闲时间分析',
-    auto: 'AI 自动排程',
+    auto: panel.draft?.preview ? '排程预览' : 'AI 自动排程',
   }
   return (
     <Modal className="narrow plan-surface" title={names[panel.kind]} subtitle="北京时间" onClose={close}>
@@ -782,36 +711,5 @@ export function PlanningPanel({ panel, show, onSaved, items }) {
       {panel.kind === 'hours' && <WorkHours {...props} />}
       {panel.kind === 'auto' && <AutoSchedule {...props} />}
     </Modal>
-  )
-}
-
-export function UndoPlan({ batch, setBatch }) {
-  const { refresh, toast } = useStack()
-  const [busy, setBusy] = useState(false)
-  async function undo() {
-    setBusy(true)
-    try {
-      await api('planning/undo', batch)
-      await refresh()
-      setBatch(null)
-      toast('已撤销这次排程')
-    } catch (e) {
-      toast(e.message)
-      await refresh()
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <div className="plan-undo lens" data-lens="">
-      <span>已写入 {batch.blocks.length} 个时间块</span>
-      <button className="outline" disabled={busy} onClick={undo}>
-        <Undo2 size={14} />
-        撤销本次排程
-      </button>
-      <button disabled={busy} onClick={() => setBatch(null)}>
-        关闭
-      </button>
-    </div>
   )
 }

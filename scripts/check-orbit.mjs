@@ -1,7 +1,7 @@
 // Run against a disposable local database. No model calls, system reminders or live records.
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { chromium, firefox, webkit } from 'playwright-core'
+import { engine, launchUiBrowser } from './ui-browser.mjs'
 import { appFor } from '../server/app.mjs'
 import { useCachedWeather } from './browser-weather.mjs'
 import { fixture } from '../tests/fixture.mjs'
@@ -12,8 +12,7 @@ import { faces, scenes } from '../client/scenes/catalog.js'
 
 const { pool, close } = await fixture()
 const errors = []
-const engine = process.env.UI_ENGINE || 'chrome'
-let browser, server
+let app, browser, server
 try {
   const start = local()
   const tomorrow = start.plus({ days: 1 }).toISODate()
@@ -33,19 +32,17 @@ try {
   await add('milestone', { title: '寄出样张', projectId: project.id, dueDate: tomorrow })
   for (const title of ['上门取件', '确认样张'])
     await add('task', { title, projectId: project.id, planDate: tomorrow, remindAt: tomorrow + 'T11:15' })
-  server = appFor(pool, {
+  app = appFor(pool, {
     permissions: async () => ({ status: 'granted' }),
     listModels: async () => [],
     model: async () => {
       throw new Error('Unexpected external model call')
     },
-  }).listen(0, '127.0.0.1')
+  })
+  server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')
   const base = 'http://127.0.0.1:' + server.address().port
-  browser =
-    engine === 'chrome'
-      ? await chromium.launch({ channel: 'chrome' })
-      : await { webkit, firefox }[engine].launch({ executablePath: process.env.UI_EXECUTABLE })
+  browser = await launchUiBrowser()
   const page = await browser.newPage({
     locale: 'zh-CN',
     timezoneId: 'Asia/Shanghai',
@@ -119,8 +116,10 @@ try {
     () => !!getComputedStyle(document.documentElement).getPropertyValue('--sample-scene').trim(),
   )
   if (gpu) await el('.optical-edges[data-ready]').waitFor({ state: 'attached' })
-  await btn('外观').click()
   const panel = el('.appearance-panel')
+  assert.equal(await panel.locator('.scene-options button').count(), 0, '未打开外观时不创建壁纸预览')
+  await btn('外观').click()
+  await panel.getByRole('group', { name: '外观主题' }).waitFor()
   assert.equal(await panel.locator('.scene-options button').count(), Object.keys(scenes).length)
   for (const [key, { name, clock }] of Object.entries(scenes)) {
     await btn(name, panel).click()
@@ -267,6 +266,7 @@ try {
       features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }],
     })
     await el('html[data-background=still]').waitFor()
+    await el('.optical-edges[data-ready]').waitFor({ state: 'detached' })
     await btn('外观').click()
     await panel.locator('.transparency-note').waitFor()
     assert.equal(await panel.locator('.material-ranges').isVisible(), false)
@@ -277,6 +277,7 @@ try {
     await session.send('Emulation.setEmulatedMedia', { media: '', features: [] })
     await session.detach()
     await page.waitForFunction(() => ['live', 'drift'].includes(document.documentElement.dataset.background))
+    if (gpu) await el('.optical-edges[data-ready]').waitFor({ state: 'attached' })
   }
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await el('html[data-background=still]').waitFor()
@@ -524,7 +525,7 @@ try {
   )
   await btn('下周一', picker).click()
   const monday = start.plus({ weeks: 1 }).startOf('week').toISODate()
-  assert.equal(await el('.cal-cell[aria-pressed=true]').getAttribute('data-date'), monday)
+  assert.equal(await el('.cal-cell button.cal-day-num[aria-pressed=true]').getAttribute('data-date'), monday)
   if (engine === 'chrome') {
     // The timeline scrolls independently. A swipe beginning inside its
     // scrollport needs to work on a touchscreen as well as with a mouse.
@@ -565,6 +566,7 @@ try {
   assert.deepEqual(errors, [])
 } finally {
   await browser?.close()
-  server?.close()
+  if (server) await server[Symbol.asyncDispose]()
+  await app?.locals.closeAgents()
   await close()
 }

@@ -20,7 +20,8 @@ import {
   MEMORY_CATEGORY_MAP,
   CONFLICT_TYPES,
 } from '../shared/memory.mjs'
-import { api, Badge, Busy, Empty, formatDate, PageShell, useStack } from './common'
+import { api, Badge, Busy, Empty, formatDate, useStack } from './common'
+import { PageShell } from './page-shell'
 import { Observations } from './observations'
 import './memory-page.css'
 

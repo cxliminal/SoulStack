@@ -11,23 +11,41 @@ import {
   Feather,
 } from 'lucide-react'
 import { api, go, useStack } from './common'
-import { noteIndex, linkCandidates, targetPath, titleOf } from '../shared/note-links.mjs'
-import { noteSections } from '../shared/note-document.mjs'
+import { noteIndex, linkCandidates, targetPath, titleOf } from '../shared/note-catalog.mjs'
 import { useDesktopNote, useDesktopWarning } from './desktop'
 import { NoteSession } from './note-session.mjs'
-import { LibrarySidebar, Tool, noteTags } from './notes-library'
+import { LibrarySidebar, NoteDialog, Tool, noteTags } from './notes-library'
 import { useNoteFullscreen } from './note-fullscreen'
-import { NotesDialog } from './notes-dialogs'
-import { NotesDesk } from './notes-desk'
-import { assetURL, isEmbeddable } from './notes-preview'
-import { emptyNote, draftStorage, recoverDrafts, rawOffset } from './note-workbench.mjs'
+import { lazyRoute } from './lazy-route.mjs'
+import { assetURL, isEmbeddable } from './note-writing-data.mjs'
+import { emptyNote, draftStorage, rawOffset } from './note-workbench.mjs'
 import { upload } from './note-upload.mjs'
-import { useNoteTabs, TabBar, ReferenceDesk } from './note-tabs'
-import { NoteCollections } from './note-collections'
-import { WorkbenchDialog, extraDialog } from './note-actions'
-import { copyRich, printNote } from './note-writing-export.mjs'
+import { useNoteTabs, TabBar } from './note-tabs'
 import './notes.css'
 import './note-workbench.css'
+
+const NoteDialogHost = React.lazy(() => import('./note-dialog-host'))
+const loadDesk = () => import('./notes-desk')
+const NotesDesk = lazyRoute(loadDesk, 'NotesDesk')
+const ReferenceDesk = lazyRoute(() => import('./note-reference'), 'ReferenceDesk')
+
+// On narrow screens the library covers the desk. Wait for a selection or a
+// wider window before reading a document. Once opened, keep its session alive
+// while the user visits the directory or rotates the phone.
+function useDeskRequested(libraryOnly) {
+  const [opened, setOpened] = useState(() => !libraryOnly || !matchMedia('(max-width: 780px)').matches)
+  useEffect(() => {
+    if (opened) return
+    const screen = matchMedia('(max-width: 780px)')
+    const check = () => {
+      if (!libraryOnly || !screen.matches) setOpened(true)
+    }
+    check()
+    screen.addEventListener('change', check)
+    return () => screen.removeEventListener('change', check)
+  }, [opened, libraryOnly])
+  return opened || !libraryOnly
+}
 
 function NoteScreenButtons({ screen, library = false }) {
   const { appFull, windowFull, canWrite, toggleApp, toggleWindow, toggleZen } = screen
@@ -132,7 +150,7 @@ function useCatalog() {
       // The edit response also covers the revision bump. An older catalog
       // request still in flight must not replace this newer view.
       sequence.current++
-      const { markdown, epoch, ...entry } = note
+      const { markdown: _markdown, epoch: _epoch, ...entry } = note
       const pages = previous.pages.filter((p) => p.id !== note.id)
       const pos = note.pinned ? 0 : pages.findIndex((p) => !p.pinned)
       pages.splice(pos === -1 ? pages.length : pos, 0, entry)
@@ -289,6 +307,7 @@ export function NotesPage({ id, segmentId }) {
   const [treeFolder, revealFolder] = useState(null)
   const [sidebar, setSidebar] = useState(true)
   const [mobileList, setMobileList] = useState(!id)
+  const deskRequested = useDeskRequested(mobileList && !id)
   const [selected, select] = useState(() => id || lastId())
   const [fresh, setFresh] = useState(null)
   const [undo, setUndo] = useState(null)
@@ -313,8 +332,13 @@ export function NotesPage({ id, segmentId }) {
         return false
       }
     })()
-  const active =
-    (!blank && id) || (index?.byId.has(selected) ? selected : catalog?.pages.find((p) => !p.deletedAt)?.id)
+  const active = deskRequested
+    ? (!blank && id) || (index?.byId.has(selected) ? selected : catalog?.pages.find((p) => !p.deletedAt)?.id)
+    : null
+  useEffect(() => {
+    // Load in parallel with the selected note. The lazy boundary handles failures.
+    if (active) loadDesk().catch(() => {})
+  }, [active])
   const meta =
     index?.byId.get(active) ?? (fresh?.id === active ? null : catalog?.pages.find((p) => p.id === active))
   const { session, state, pageError } = usePage(
@@ -350,13 +374,15 @@ export function NotesPage({ id, segmentId }) {
     show(null)
     fail('')
   }, [id])
-  useEffect(() => {
-    if (note && creation.current === note.id) {
-      creation.current = null
-      desk.current?.focus()
-      requestAnimationFrame(() => desk.current?.focus())
-    }
-  }, [note?.id])
+  const bindDesk = useCallback((handle) => {
+    desk.current = handle
+    if (!handle || !creation.current || creation.current !== handle.session.snapshot().note.id) return
+    creation.current = null
+    handle.focus()
+    requestAnimationFrame(() => {
+      if (desk.current?.session === handle.session && document.activeElement === document.body) handle.focus()
+    })
+  }, [])
   useEffect(() => {
     if (!session) return
     const save = (e) => {
@@ -456,6 +482,7 @@ export function NotesPage({ id, segmentId }) {
     let line
     if (link.anchor) {
       const target = entry.id === active ? session.snapshot().text : (await api('notes/' + entry.id)).markdown
+      const { noteSections } = await import('../shared/note-document.mjs')
       line = noteSections(target, link.anchor)?.line
       if (!line) toast('未找到引用位置，已打开笔记。')
     }
@@ -493,6 +520,12 @@ export function NotesPage({ id, segmentId }) {
     })
     return inserted
   }
+  function exportNote(write, success) {
+    return preventOverlap(async () => {
+      await write(state.text, { index, path: note.path, title: titleOf(note.path) })
+      if (success) toast(success)
+    })
+  }
   async function action(kind, args = {}) {
     fail('')
     if (kind === 'quick') {
@@ -524,15 +557,6 @@ export function NotesPage({ id, segmentId }) {
       show(null)
       navigate(seed.id)
     }
-    if (kind === 'rich' || kind === 'print')
-      return preventOverlap(async () => {
-        const options = { index, path: note.path, title: titleOf(note.path) }
-        if (kind === 'print') await printNote(state.text, options)
-        else {
-          await copyRich(state.text, options)
-          toast('已复制富文本')
-        }
-      })
     if (kind === 'undo')
       return preventOverlap(async () => {
         await Promise.all([session?.flush(), secondary.session?.flush()])
@@ -937,30 +961,39 @@ export function NotesPage({ id, segmentId }) {
         )}
         <div className="nt-panes">
           {deskVisible && state ? (
-            <NotesDesk
-              key={active}
-              ref={desk}
-              {...{
-                session,
-                state,
-                zen,
-                segmentId,
-                open,
-                action,
-                onOpen,
-                onFiles,
-                index,
-                catalog,
-                tags,
-                showSidebar: reveal,
-                sidebar,
-                busy,
-              }}
-              setTag={(name) => {
-                display({ kind: 'tag', name })
-                reveal()
-              }}
-            />
+            <React.Suspense
+              fallback={
+                <div className="nt-welcome" role="status">
+                  正在加载编辑器…
+                </div>
+              }
+            >
+              <NotesDesk
+                key={active}
+                ref={bindDesk}
+                {...{
+                  session,
+                  state,
+                  zen,
+                  segmentId,
+                  open,
+                  action,
+                  onOpen,
+                  onFiles,
+                  exportNote,
+                  index,
+                  catalog,
+                  tags,
+                  showSidebar: reveal,
+                  sidebar,
+                  busy,
+                }}
+                setTag={(name) => {
+                  display({ kind: 'tag', name })
+                  reveal()
+                }}
+              />
+            </React.Suspense>
           ) : (
             <div className="nt-welcome">
               <button className="nt-link" onClick={reveal}>
@@ -976,25 +1009,49 @@ export function NotesPage({ id, segmentId }) {
             </div>
           )}
           {secondary.state && !secondary.state.note.deletedAt && (
-            <ReferenceDesk
-              key={tabs.split}
-              {...secondary}
-              {...{ tabs, index, tags, open, action, toast, busy }}
-            />
+            <React.Suspense
+              fallback={
+                <div className="nt-reference" role="status">
+                  正在加载并排笔记…
+                </div>
+              }
+            >
+              <ReferenceDesk
+                key={tabs.split}
+                {...secondary}
+                {...{ tabs, index, tags, open, action, toast, busy }}
+              />
+            </React.Suspense>
           )}
         </div>
       </div>
-      {dialog && ['properties', 'collections', 'review'].includes(dialog.kind) ? (
-        <NoteCollections {...{ catalog, note, session, open, close, load }} kind={dialog.kind} />
-      ) : dialog && extraDialog(dialog.kind) ? (
-        <WorkbenchDialog
-          key={dialog.kind}
-          {...{ catalog, dialog, note, index, close, submit, busy, error, tabs, open, action }}
-        />
-      ) : (
-        dialog && (
-          <NotesDialog key={dialog.kind} {...{ catalog, dialog, note, index, close, submit, busy, error }} />
-        )
+      {dialog && (
+        <React.Suspense
+          fallback={
+            <NoteDialog title="笔记" close={close}>
+              <span role="status">正在加载…</span>
+            </NoteDialog>
+          }
+        >
+          <NoteDialogHost
+            key={dialog.kind}
+            {...{
+              catalog,
+              dialog,
+              note,
+              session,
+              index,
+              close,
+              submit,
+              busy,
+              error,
+              tabs,
+              open,
+              action,
+              load,
+            }}
+          />
+        </React.Suspense>
       )}
     </div>
   )

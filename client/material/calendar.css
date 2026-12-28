@@ -184,7 +184,7 @@ html[data-tone='light'] .shell .cal-command .cal-views {
   background: transparent;
   outline: 0;
 }
-.shell .cal-grid-wrap .cal-cell:focus-visible {
+.shell .cal-grid-wrap .cal-cell:has(.cal-day-num:focus-visible) {
   outline: 2px solid var(--accent);
   outline-offset: -4px;
   border-radius: 14px;
@@ -201,6 +201,8 @@ html[data-tone='light'] .shell .cal-command .cal-views {
 .shell .cal-grid-wrap .cal-day-num {
   width: 25px;
   height: 25px;
+  /* The entire cell already selects its date on touch screens. */
+  min-height: 0;
   font-size: 14px;
   line-height: 1;
 }
@@ -363,13 +365,24 @@ html[data-tone='light'] .shell .cal-command .cal-views {
   }
 }
 @container tasks (width < 860px) {
+  .shell .task-viewport .cal-page {
+    gap: 5px;
+  }
   .shell .cal-page .cal-workspace:not(.single) {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: max-content max-content;
     align-content: start;
   }
-  .shell .cal-page .cal-workspace:not(.single) > :is(.cal-day-panel, .cal-grid-wrap) {
+  .shell .cal-page .cal-workspace:not(.single) > .cal-day-panel {
     overflow: hidden;
+  }
+  /* The stacked calendar scrolls in the workspace. Let the weekdays
+     stick to that scrollport instead of an unscrollable grid wrapper. */
+  .shell .cal-page .cal-workspace:not(.single) > .cal-grid-wrap {
+    overflow: clip;
+  }
+  .shell .cal-page .cal-grid-wrap .cal-weekdays {
+    background: color-mix(in srgb, rgb(var(--opal)) 45%, white);
   }
   .shell .cal-page .calendar-day {
     height: max(345px, 66cqh);
@@ -383,7 +396,62 @@ html[data-tone='light'] .shell .cal-command .cal-views {
     flex: 1;
   }
 }
+@container tasks (width < 610px) {
+  .shell .cal-page .task-plan-strip {
+    padding: 1px 3px;
+  }
+  .shell .cal-page .task-plan-summary > [role='status'] {
+    order: 0;
+    flex: 1 1 auto;
+    padding-bottom: 0;
+  }
+}
+/* A short phone has too little height for nested scrolling. Give the
+   month and details one scrollport, with the month above the weekdays. */
+@container tasks (width < 860px) and (height < 390px) {
+  .shell .task-panel .task-viewport > .cal-page[data-period='month'] {
+    --cal-nav-height: 38px;
+    height: auto;
+  }
+  .shell .cal-page[data-period='month'] .cal-workspace {
+    flex: none;
+    overflow: visible;
+  }
+  .shell .cal-page[data-period='month'] :is(.cal-command, .cal-toolbar) {
+    display: contents;
+  }
+  .shell .cal-page[data-period='month'] .cal-command .cal-controls {
+    order: 0;
+    flex: none;
+  }
+  .shell .cal-page[data-period='month'] .cal-command .cal-nav {
+    --lens-ink: var(--ink);
+    --lens-line: var(--line);
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    flex: none;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    height: var(--cal-nav-height);
+    padding-inline: 4px;
+    background: rgb(var(--opal));
+  }
+  .shell .cal-page[data-period='month'] .cal-grid-wrap .cal-weekdays {
+    top: var(--cal-nav-height);
+  }
+  .cal-page[data-period='month'] :is(button, input, a, select) {
+    scroll-margin-block-start: var(--cal-nav-height);
+  }
+}
 @container tasks (width < 550px) {
+  .shell .cal-page .cal-command .cal-views {
+    padding: 2px;
+  }
+  .shell .cal-page .task-plan-summary .link,
+  .shell .cal-page .cal-command .cal-views button {
+    min-height: 34px;
+  }
   .shell .cal-page .cal-command .cal-nav {
     width: 100%;
     justify-content: space-between;
@@ -425,6 +493,16 @@ html[data-tone='light'] .shell .cal-command .cal-views {
   }
 }
 @container tasks (width < 340px) {
+  .shell .cal-page[data-period='month'] .cal-command .cal-nav > .icon {
+    min-width: 34px;
+  }
+  .shell .cal-page[data-period='month'] .cal-command .cal-range-btn {
+    gap: 2px;
+    padding-inline: 1px;
+  }
+  .shell .cal-page[data-period='month'] .cal-command .cal-range-title {
+    white-space: nowrap;
+  }
   .shell .cal-page .cal-command .cal-top-actions .outline > span {
     display: none;
   }
@@ -460,8 +538,8 @@ html[data-tone='light'] .shell .cal-command .cal-views {
     align-items: center;
   }
   .shell .cal-page .cal-cell .cal-day-num {
-    width: 23px;
-    height: 23px;
+    width: 24px;
+    height: 24px;
     font-size: 13px;
   }
   .shell .cal-page .cal-weekdays {
@@ -482,6 +560,35 @@ html[data-tone='light'] .shell .cal-command .cal-views {
     justify-content: center;
     gap: 3px;
     flex-wrap: wrap;
+  }
+  .shell .cal-page .cal-grid.month .cal-cell {
+    padding-block: 4px;
+    gap: 2px;
+    min-height: clamp(40px, 9cqh, 49px);
+  }
+  .shell .cal-page .cal-grid.month .cal-cell-dots {
+    margin-top: 0;
+  }
+  .shell .cal-page .cal-grid.month .cal-cell-dots .cal-dot {
+    width: 5px;
+    height: 5px;
+  }
+}
+/* The two pinned headings and borders take 72px. Use complete weeks
+   of at least 40px, so the heading doesn't cover half a row of dates. */
+@container tasks (width < 560px) and (height < 312px) {
+  .shell .cal-page .cal-grid.month .cal-cell {
+    min-height: clamp(40px, (100cqh - 72px) / var(--visible-weeks, 5), 54px);
+  }
+}
+@container tasks (height < 272px) {
+  .cal-grid.month {
+    --visible-weeks: 4;
+  }
+}
+@container tasks (height < 232px) {
+  .cal-grid.month {
+    --visible-weeks: 3;
   }
 }
 @container tasks (width < 560px) {

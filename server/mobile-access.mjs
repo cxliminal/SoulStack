@@ -56,10 +56,9 @@ export function mobileStateView(result) {
     personFields: [],
     relationTypes: [],
     projectCategories: [],
-    projectOrder: [],
     meetings: [],
     automations: { rules: [], unreadCount: 0 },
     mcp: null,
-    notifications: { ...(result.notifications || {}), channels: [] },
+    notifications: { settings: result.notifications?.settings, channels: [], routes: [], deliveries: [] },
   }
 }

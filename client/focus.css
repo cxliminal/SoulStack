@@ -1,3 +1,18 @@
+.focus-attribution {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+}
+.focus-attribution > span {
+  min-width: 0;
+  flex: 1 1 12em;
+  overflow-wrap: anywhere;
+}
+.focus-attribution > button {
+  flex: none;
+  min-height: 32px;
+}
 .focus-behavior {
   display: grid;
   gap: 6px;

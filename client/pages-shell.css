@@ -446,3 +446,9 @@ main.page-receipt {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.project-pin-mark {
+  flex: none;
+  color: var(--deep);
+  transform: rotate(28deg);
+}

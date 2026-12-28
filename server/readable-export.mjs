@@ -98,6 +98,8 @@ async function taskCsv(db, today) {
       '待办编号',
       '原始状态',
       '延误天数',
+      '计划时间（北京）',
+      '重复结束时间（北京）',
     ],
     tasks.map((t) => [
       t.title,
@@ -123,6 +125,8 @@ async function taskCsv(db, today) {
       t.id,
       t.status,
       delayDays(t, today),
+      t.planTime,
+      t.repeatUntil,
     ]),
   )
 }
@@ -335,6 +339,7 @@ function markdown(data, today) {
     detail('提醒', t.remindAt?.replace('T', ' '))
     detail('自动提醒', t.autoReminders?.filter((a) => a.status === 'pending').map((a) => a.time.replace('T', ' ')).join('、'))
     detail('重复', t.repeatRule)
+    detail('重复结束时间（北京）', t.repeatUntil?.replace('T', ' '))
     for (const st of t.subtasks) md.push(`  - ${box(st.done)} ${st.title}`)
     for (const n of t.notes) {
       detail('进展 ' + n.createdAt.slice(0, 10), n.content)

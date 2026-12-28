@@ -33,9 +33,11 @@ const copy = (from, to) => {
 const command = (bin, args) => execFileSync(bin, args, { encoding: 'utf8' }).trim()
 const readJSON = (p) => JSON.parse(readFileSync(p, 'utf8'))
 const runtime = [
+  '@yakult-green-tea/qq-music-api',
   'busboy',
   'express',
   'fflate',
+  'kugoumusicapi',
   'luxon',
   'mssql',
   'mysql2',
@@ -45,6 +47,7 @@ const runtime = [
   'saxes',
   'sherpa-onnx-node',
   'solarlunar',
+  'ws',
   'yaml',
   'yauzl',
   'zod',
@@ -96,6 +99,9 @@ function include(name, from = '', optional = false) {
       return true
     },
   })
+  // Only the dependency-free serverless and MQTT entry points are used.
+  // Do not ship the standalone QQ API server's Koa stack in the Mac app.
+  if (name === '@yakult-green-tea/qq-music-api') return
   for (const dep of Object.keys(pkg.dependencies || {})) include(dep, base, !!pkg.optionalDependencies?.[dep])
   for (const dep of Object.keys(pkg.optionalDependencies || {})) include(dep, base, true)
   for (const dep of Object.keys(pkg.peerDependencies || {}))
@@ -229,6 +235,15 @@ execFileSync(
     '-e',
     `
  await import('./server/app.mjs')
+ const { createRequire } = await import('node:module')
+ const require = createRequire(import.meta.url)
+ const qq = '@yakult-green-tea/qq-music-api'
+ if (typeof require(qq + '/serverless').handleRequest !== 'function' ||
+     typeof require(qq + '/mqtt').createMqttListenOver !== 'function') throw Error('QQ Music load failed')
+ require('kugoumusicapi/util/request')
+ for (const name of ['login_qr_key', 'login_qr_create', 'login_qr_check', 'search', 'song_url', 'search_lyric', 'lyric']) {
+   if (typeof require('kugoumusicapi/module/' + name + '.js') !== 'function') throw Error('KuGou load failed')
+ }
  const pty = await import('node-pty')
  if(typeof pty.spawn!=='function')throw Error('PTY load failed')
 `,

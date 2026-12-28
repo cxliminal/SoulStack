@@ -5,6 +5,7 @@ import { local, one, tx } from '../server/db.mjs'
 import { chat, decide } from '../server/chat.mjs'
 import { get, list, generateRecurringTasks } from '../server/store.mjs'
 import { recurrenceChanges } from '../server/chat-recurrence.mjs'
+import { tick } from '../server/worker.mjs'
 
 // The local reminder validator checks the actual wall clock. Pick a future Monday at noon.
 const now = local().plus({ weeks: 2 }).startOf('week').set({ hour: 12 })
@@ -124,6 +125,162 @@ test('重复提案核对首次日期和提醒，拒绝不入库，批准一次�
   assert.equal(next.remindAt, day(2) + 'T09:00')
   assert.deepEqual((await pool.query('SELECT "taskId" FROM task_attachments')).rows, [{ taskId: first.id }])
   assert.equal((await one(pool, 'SELECT actor FROM receipts WHERE "targetId"=$1', [next.id])).actor, 'system')
+})
+
+test('每天早上 9 点报工记录从下一次 09:00 开始，系统按天保留计划时分', async (t) => {
+  const { pool, execute } = await setup(t)
+  const first = await execute('每天早上9点报工记录', {
+    op: 'create',
+    changes: { title: '报工记录', planDate: day(0), planTime: '18:00' },
+  })
+  assert.equal(first.repeatRule, 'daily')
+  assert.equal(first.planDate, day(1))
+  assert.equal(first.planTime, '09:00')
+  assert.equal(first.remindAt, null)
+  await tx(pool, (db) => generateRecurringTasks(db, now.plus({ days: 2 }).toJSDate()))
+  const next = (await list(pool, 'task')).find((r) => r.seriesIndex === 2)
+  assert.equal(next.planDate, day(2))
+  assert.equal(next.planTime, '09:00')
+})
+
+test('从今天到明天每隔两小时提醒，只提议一次，批准后所有时刻按原话核算至明天结束', async (t) => {
+  const { pool, proposal, approve } = await setup(t)
+  const p = await proposal(
+    '从今天到明天，每隔两小时提醒我报工记录',
+    create('报工记录', 'hourly:2', {
+      planDate: day(9),
+      planTime: '16:30',
+      repeatUntil: day(8),
+      dueDate: day(1),
+      remindAt: day(8) + 'T11:30',
+    }),
+  )
+  assert.deepEqual(p.changes, {
+    title: '报工记录',
+    repeatRule: 'hourly:2',
+    planDate: day(0),
+    planTime: '14:00',
+    repeatUntil: day(1) + 'T23:59',
+    remindAt: day(0) + 'T14:00',
+  })
+  for (const table of ['tasks', 'task_series', 'reminders', 'auto_reminders'])
+    assert.equal(await one(pool, 'SELECT * FROM ' + table), undefined)
+  assert.equal((await approve(p)).status, 'executed')
+  assert.equal((await approve(p)).status, 'executed')
+  assert.equal((await list(pool, 'task')).length, 1)
+  const received = []
+  const run = (hours) => tick(pool, async (m) => received.push(m), now.plus({ hours }).toJSDate())
+  for (let hours = 0; hours <= 38; hours++) await run(hours)
+  assert.equal(received.length, 17)
+  const all = (await list(pool, 'task')).sort((a, b) => a.seriesIndex - b.seriesIndex)
+  assert.equal(all.length, 17)
+  assert.equal(new Set(all.map((r) => r.seriesId)).size, 1)
+  for (const [i, r] of all.entries()) {
+    assert.equal(r.remindAt, now.plus({ hours: (i + 1) * 2 }).toFormat("yyyy-MM-dd'T'HH:mm"))
+    assert.equal(received[i].id, r.reminder.id)
+    assert.equal(r.seriesActive, false)
+    assert.deepEqual(r.autoReminders, [])
+  }
+})
+
+test('整点、指定起止、自然语言数字和跨天取整，不受模型预测时间影响', () => {
+  for (const [evidence, rule, expected, until] of [
+    ['每隔 ２ 个小时提醒我喝水', 'hourly:2', day(0) + 'T14:01'],
+    ['每小时提醒我看进度', 'hourly:1', day(0) + 'T13:01'],
+    ['从今天 23:30 到明天 03:30，每两小时提醒我值班', 'hourly:2', day(0) + 'T23:30', day(1) + 'T03:30'],
+    ['从今天上午九点到明天下午五点，每隔两小时提醒我喝水', 'hourly:2', day(0) + 'T13:00', day(1) + 'T17:00'],
+    ['明早九点开始，每隔两个小时提醒我巡检，直到明晚八点', 'hourly:2', day(1) + 'T09:00', day(1) + 'T20:00'],
+    ['每隔十二小时提醒我查看进度，持续到明天', 'hourly:12', day(1) + 'T00:01', day(1) + 'T23:59'],
+    ['创建一个间隔两小时的重复待办并提醒我报工', 'hourly:2', day(0) + 'T14:01'],
+    ['每2小时提醒我1次', 'hourly:2', day(0) + 'T14:01'],
+    [
+      '从' + now.plus({ days: 1 }).toFormat('yyyy-M-d') + ' 09:00 到明天 17:00，每两小时提醒我报工',
+      'hourly:2',
+      day(1) + 'T09:00',
+      day(1) + 'T17:00',
+    ],
+  ]) {
+    const changes = {}
+    recurrenceChanges({ op: 'create', evidence }, changes, null, now.plus({ seconds: 15 }))
+    assert.equal(changes.repeatRule, rule)
+    assert.equal(changes.remindAt, expected)
+    assert.equal(changes.repeatUntil, until)
+  }
+})
+
+test('按小时提案拒绝漏掉结束范围、擅自设定结束时间、否定、冲突与不支持的频率', async (t) => {
+  const { invalid } = await setup(t)
+  for (const text of [
+    '今天到今天上午九点，每隔两小时提醒我喝水',
+    '每隔两小时半提醒我喝水',
+    '每隔两小时三十分钟提醒我喝水',
+    '每隔四小时提醒我喝水',
+    '每隔两小时或每隔三小时提醒我喝水',
+    '每隔两小时提醒我喝水，共三次',
+    '每隔两小时提醒我喝水，持续三天',
+    '每隔两小时提醒我喝水，到周末',
+    '每隔两小时提醒我喝水2次',
+    '不要从今天到明天，每隔两小时提醒我喝水',
+    '每天上午九点到下午五点每隔两小时提醒我喝水',
+    '两小时后提醒我喝水',
+  ])
+    await invalid(text, create('喝水', 'hourly:2'))
+  const evidence = '每隔两小时提醒我喝水'
+  for (const text of [
+    '不要' + evidence,
+    '从今天到明天，' + evidence,
+    '从明天早上九点开始，' + evidence,
+    evidence + '，直到明天',
+    evidence + '，持续三天',
+  ])
+    await invalid(text, { ...create('喝水', 'hourly:2'), evidence })
+  await invalid(evidence, create('喝水', 'hourly:2', { repeatUntil: day(1) }))
+})
+
+test('同一句话被模型拆成多个时刻时只生成一个可批准的重复系列', async (t) => {
+  const { pool, approve } = await setup(t)
+  const text = '从今天到明天，每隔两小时提醒我喝水'
+  const turn = await chat(
+    pool,
+    { text },
+    async () => ({
+      summary: '请确认',
+      actions: ['14:00', '16:00', '18:00'].map((time) => ({
+        kind: 'task',
+        op: 'create',
+        targetId: null,
+        dependsOn: null,
+        evidence: text,
+        changes: { title: '喝水', remindAt: day(0) + 'T' + time },
+      })),
+    }),
+    now,
+  )
+  assert.equal(turn.status, 'ready', turn.error)
+  const { rows } = await pool.query('SELECT * FROM proposals WHERE "conversationId"=$1', [turn.id])
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].changes.repeatRule, 'hourly:2')
+  assert.equal((await approve(rows[0])).status, 'executed')
+  assert.equal((await list(pool, 'task')).length, 1)
+})
+
+test('对话修改系列结束时间须有完整依据，停止重复按已有规则保留本次待办', async (t) => {
+  const { execute, invalid, pool } = await setup(t)
+  const first = await execute('每两小时提醒我巡检', create('巡检', 'hourly:2'))
+  await invalid('仅修改这次巡检的结束时间到明天18:00', command(first, 'update', { repeatUntil: day(1) }))
+  const changed = await execute(
+    '把巡检整个系列的结束时间改到明天18:00',
+    command(first, 'update', { repeatUntil: day(3) }),
+  )
+  assert.equal(changed.repeatUntil, day(1) + 'T18:00')
+  assert.equal(changed.remindAt, first.remindAt)
+  const stopped = await execute('停止巡检后续重复', command(changed, 'update', { repeatRule: null }))
+  assert.equal(stopped.seriesActive, false)
+  assert.equal(stopped.repeatUntil, null)
+  assert.equal(stopped.status, 'active')
+  assert.equal(stopped.remindAt, first.remindAt)
+  await tx(pool, (db) => generateRecurringTasks(db, now.plus({ days: 3 }).toJSDate()))
+  assert.equal((await list(pool, 'task')).length, 1)
 })
 
 test('拒绝无依据、错误、越界或缺少首次日期的频率以及没有明确范围的编辑', async (t) => {

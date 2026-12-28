@@ -1,6 +1,5 @@
 import { z } from 'zod'
-import { approvalIds } from '../shared/approval-policy.mjs'
-import { removesExtensionData } from '../shared/modules.mjs'
+import { approvalIds, removesExtensionData } from '../shared/approval-policy.mjs'
 import { check, one, tx } from './db.mjs'
 
 const grants = z

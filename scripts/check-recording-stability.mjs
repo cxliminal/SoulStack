@@ -5,7 +5,7 @@ import { once } from 'node:events'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { chromium } from 'playwright-core'
+import { launchChrome } from './ui-browser.mjs'
 import { appFor } from '../server/app.mjs'
 import { manageMeeting } from '../server/meetings.mjs'
 import { fixture } from '../tests/fixture.mjs'
@@ -26,8 +26,13 @@ try {
   server = appFor(pool, { permissions: async () => ({ status: 'denied' }) }).listen(0, '127.0.0.1')
   await once(server, 'listening')
   const base = `http://127.0.0.1:${server.address().port}`
-  browser = await chromium.launch({ channel: 'chrome', args: ['--autoplay-policy=no-user-gesture-required'] })
-  const context = await browser.newContext({ locale: 'zh-CN', timezoneId: 'Asia/Shanghai' })
+  browser = await launchChrome({ args: ['--autoplay-policy=no-user-gesture-required'] })
+  const context = await browser.newContext({
+    locale: 'zh-CN',
+    timezoneId: 'Asia/Shanghai',
+    serviceWorkers: 'block',
+    hasTouch: true,
+  })
   await context.addInitScript(() => {
     navigator.mediaDevices.getUserMedia = async () => {
       const ctx = new AudioContext()
@@ -60,6 +65,35 @@ try {
   assert.equal(stateRequests, baseline, '录音期间不应触发后台 /api/state 轮询')
   assert.deepEqual(await page.evaluate(() => window.__pageLifecycle), lifecycle, '录音期间不应刷新文档')
   assert.equal(await page.locator('.media-dock').count(), 1)
+  const desktop = page.viewportSize()
+  for (const width of [540, 568, 667, 812, 844]) {
+    await page.setViewportSize({ width, height: 375 })
+    const fits = await page.locator('.workbar').evaluate((bar) => {
+      const visible = (target) => {
+        const { x, y, width, height } = target.getBoundingClientRect()
+        return (
+          x >= 0 &&
+          x + width <= innerWidth &&
+          target.contains(document.elementFromPoint(x + width / 2, y + height / 2))
+        )
+      }
+      const dock = bar.querySelector('.dock')
+      return (
+        document.documentElement.scrollWidth <= innerWidth + 1 &&
+        dock.scrollWidth <= dock.clientWidth + 1 &&
+        visible(bar.querySelector('.recording-status')) &&
+        visible(bar.querySelector('.appearance-trigger'))
+      )
+    })
+    assert.ok(fits, width + 'px 触屏横向录音时，录音入口、导航和外观按钮应同时可用')
+  }
+  await page.setViewportSize(desktop)
+  await page.route('**/assets/chat-*.js', (route) => route.fulfill({ status: 404, body: '' }))
+  await page.goto(base + '/#chat')
+  await page.locator('main.page-chat .page-error').waitFor()
+  await page.locator('.recording-status').filter({ hasText: '录音中' }).waitFor()
+  assert.equal(await page.locator('.media-dock').count(), 1)
+  assert.equal(stateRequests, baseline, '其他页面加载失败时不得刷新录音所在的窗口')
   console.log('✓ 录音期间工作区不轮询、不刷新文档，悬浮录音条保持稳定')
 } finally {
   await browser?.close()

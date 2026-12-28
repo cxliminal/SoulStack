@@ -1,7 +1,7 @@
 // Real local HTTP + PostgreSQL + Chrome. Disposable fixture, no notification worker or live AI.
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { chromium } from 'playwright-core'
+import { launchChrome } from './ui-browser.mjs'
 import { appFor } from '../server/app.mjs'
 import { useCachedWeather } from './browser-weather.mjs'
 import { fixture } from '../tests/fixture.mjs'
@@ -65,7 +65,7 @@ try {
   }).listen(0, '127.0.0.1')
   await once(server, 'listening')
   const url = 'http://127.0.0.1:' + server.address().port
-  browser = await chromium.launch({ channel: 'chrome' })
+  browser = await launchChrome()
   page = await browser.newPage({ viewport: { width: 1420, height: 1020 }, locale: 'zh-CN', timezoneId: zone })
   await useCachedWeather(page)
   page.setDefaultTimeout(6000)

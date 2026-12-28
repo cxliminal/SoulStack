@@ -22,7 +22,8 @@ import {
   DB_SSL_MODES,
   parseCsvText,
 } from '../shared/dbstudio.mjs'
-import { api, Busy, Modal } from './common'
+import { api, Busy } from './common'
+import { Modal } from './page-shell'
 
 // ===== 1. VISUAL EXPLAIN PLAN =====
 function PlanNodeRow({ node, depth = 0 }) {

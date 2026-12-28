@@ -58,6 +58,20 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 14px;
 }
+.repeat-fields label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  align-content: start;
+}
+.repeat-fields :is(input, select) {
+  min-width: 0;
+  width: 100%;
+}
+.repeat-preview {
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
 .repeat-preview,
 .repeat-history ul {
   border-radius: 10px;

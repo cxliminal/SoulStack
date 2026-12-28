@@ -2,13 +2,12 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { mkdir } from 'node:fs/promises'
-import { chromium, webkit } from 'playwright-core'
+import { engine, launchUiBrowser } from './ui-browser.mjs'
 import { appFor } from '../server/app.mjs'
 import { tx } from '../server/db.mjs'
 import { mutate } from '../server/store.mjs'
 import { fixture } from '../tests/fixture.mjs'
 
-const engine = process.env.UI_ENGINE || 'chrome'
 const { pool, close } = await fixture()
 const names = ['01 · 新品调研', '02 · 品牌设计', '03 · 新品发布', '04 · 渠道合作']
 const nameOf = (number) => names[number - 1]
@@ -42,10 +41,7 @@ try {
   await once(server, 'listening')
   const url = 'http://127.0.0.1:' + server.address().port + '/#projects'
   await mkdir('.local', { recursive: true })
-  browser =
-    engine === 'webkit'
-      ? await webkit.launch({ executablePath: process.env.UI_EXECUTABLE })
-      : await chromium.launch({ channel: 'chrome' })
+  browser = await launchUiBrowser()
   page = await browser.newPage({
     viewport: { width: 1440, height: 940 },
     locale: 'zh-CN',

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { mkdir } from 'node:fs/promises'
-import { chromium } from 'playwright-core'
+import { engine, launchUiBrowser } from './ui-browser.mjs'
 import { appFor } from '../server/app.mjs'
 import { chat } from '../server/chat.mjs'
 import { fixture } from '../tests/fixture.mjs'
@@ -24,7 +24,7 @@ try {
   const url = 'http://127.0.0.1:' + server.address().port
   const state = async () => (await fetch(url + '/api/state')).json()
   await mkdir('.local', { recursive: true })
-  browser = await chromium.launch({ channel: 'chrome' })
+  browser = await launchUiBrowser()
   page = await browser.newPage({
     viewport: { width: 1366, height: 900 },
     locale: 'zh-CN',
@@ -79,8 +79,31 @@ try {
   const firstStage = stageCards.first()
   const quickInput = firstStage.locator('input[placeholder*="添加学习待办"]')
   await quickInput.fill('完成所有权与借用 10 道练习')
-  await quickInput.press('Enter')
+  // Starting the next task while a write is pending must not erase it when
+  // the first request resolves. Pause just the save, not the refresh.
+  const pendingWrite = Promise.withResolvers()
+  await page.route('**/api/records', async (route) => {
+    await pendingWrite.promise
+    await route.continue()
+  }, { times: 1 })
+  const sent = page.waitForRequest('**/api/records')
+  try {
+    await quickInput.press('Enter')
+    await sent
+    await quickInput.fill('下一条待办草稿')
+  } finally {
+    pendingWrite.resolve()
+  }
   await firstStage.getByText('完成所有权与借用 10 道练习').waitFor()
+  await page.waitForFunction(() => !document.querySelector('.stage-card .quick button.link:disabled'))
+  assert.equal(await quickInput.inputValue(), '下一条待办草稿')
+  const detailTabs = page.getByRole('group', { name: '学习计划内容' })
+  await detailTabs.getByRole('button', { name: /^证据与心得/ }).click()
+  await quickInput.waitFor({ state: 'detached' })
+  await detailTabs.getByRole('button', { name: /^路线图/ }).click()
+  assert.equal(await quickInput.inputValue(), '下一条待办草稿')
+  assert.equal(await stageCards.nth(1).locator('.quick input').inputValue(), '')
+  await quickInput.fill('')
 
   // Verify the task also appears in #tasks with learning plan badge
   await page.goto(url + '/#tasks')
@@ -229,6 +252,34 @@ try {
   await page.getByText('英语口语进阶计划').waitFor()
   await layout()
 
+  // Plan and stage words can be combined. Both the detail back button and
+  // browser history should return to the same search and status filter.
+  const list = page.locator('.learning-plans')
+  const search = list.getByLabel('搜索学习计划')
+  const allPlans = btn('全部', list)
+  await allPlans.click()
+  await search.fill('英语  播客')
+  const match = list.locator('.learning-card')
+  await match.getByText('定位阶段 · 阶段一：播客跟读').waitFor()
+  assert.equal(await match.count(), 1)
+  await match.click()
+  const selected = page.locator('.stage-card:focus')
+  await selected.waitFor()
+  assert.equal(await selected.getAttribute('aria-label'), '阶段一：播客跟读')
+  assert.equal(await selected.getAttribute('data-stage-id'), new URL(page.url()).hash.split('/').at(-1))
+  await btn('返回学习列表').click()
+  await list.waitFor()
+  assert.equal(await search.inputValue(), '英语  播客')
+  assert.equal(await allPlans.getAttribute('aria-pressed'), 'true')
+  await search.fill('ＲＵＳＴ　cli')
+  await match.click()
+  await page.getByRole('heading', { name: 'Rust 系统编程实战' }).waitFor()
+  await page.goBack()
+  await list.waitFor()
+  assert.equal(await search.inputValue(), 'ＲＵＳＴ　cli')
+  assert.equal(await allPlans.getAttribute('aria-pressed'), 'true')
+  await layout()
+
   // 6. Mobile 375px layout check
   await page.setViewportSize({ width: 375, height: 812 })
   await page.goto(url + '/#learning/' + plan.id)
@@ -236,7 +287,7 @@ try {
   await shot('learning-mobile')
 
   assert.deepEqual(errors, [])
-  console.log('Chrome learning acceptance passed (desktop + mobile, zero overflow, zero errors)')
+  console.log(engine, 'learning acceptance passed (desktop + mobile, zero overflow, zero errors)')
 } finally {
   await browser?.close()
   await new Promise((resolve) => (server ? server.close(resolve) : resolve()))

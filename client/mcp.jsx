@@ -1,3 +1,4 @@
+import './material/library.css'
 import { LiquidTabs } from './liquid'
 import React, { useEffect, useMemo, useState } from 'react'
 import {
@@ -19,7 +20,8 @@ import {
   Trash2,
   Wrench,
 } from 'lucide-react'
-import { api, Busy, Empty, formatDate, Modal, EditorForm, useStack } from './common'
+import { api, Busy, Empty, formatDate, useStack } from './common'
+import { Modal, EditorForm } from './page-shell'
 import { buildClientConfigs, MCP_SCOPES, MCP_WRITE_MODES } from '../shared/mcp.mjs'
 import './mcp.css'
 
@@ -60,7 +62,7 @@ function CopyCode({ title, code, hint }) {
           {copied ? '已复制' : '复制'}
         </button>
       </div>
-      <pre>
+      <pre tabIndex={0} role="region" aria-label={title + ' 接入示例'}>
         <code>{code}</code>
       </pre>
     </div>
@@ -758,7 +760,7 @@ export function McpPage() {
                 )}
               </div>
               {playResult ? (
-                <pre className="mcp-json-output">
+                <pre className="mcp-json-output" tabIndex={0} role="region" aria-label="调用结果">
                   <code>{JSON.stringify(playResult, null, 2)}</code>
                 </pre>
               ) : (

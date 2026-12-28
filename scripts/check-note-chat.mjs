@@ -3,13 +3,12 @@ import { once } from 'node:events'
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { chromium, webkit } from 'playwright-core'
+import { engine, launchUiBrowser } from './ui-browser.mjs'
 import { appFor } from '../server/app.mjs'
 import { one, tx } from '../server/db.mjs'
 import { manageNotes } from '../server/notes.mjs'
 import { fixture } from '../tests/fixture.mjs'
 
-const engine = process.env.UI_ENGINE || 'chrome'
 const { pool, close } = await fixture()
 const root = await realpath(await mkdtemp(join(tmpdir(), 'ss-note-chat-')))
 const previousDir = process.env.SOULSTACK_DEFAULT_WORKSPACE_DIR
@@ -49,10 +48,7 @@ try {
   await once(server, 'listening')
   const url = 'http://127.0.0.1:' + server.address().port
   await mkdir('.local', { recursive: true })
-  browser =
-    engine === 'webkit'
-      ? await webkit.launch({ executablePath: process.env.UI_EXECUTABLE })
-      : await chromium.launch({ channel: 'chrome' })
+  browser = await launchUiBrowser()
   page = await browser.newPage({
     locale: 'zh-CN',
     viewport: { width: 1440, height: 960 },

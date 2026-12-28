@@ -60,6 +60,10 @@ const fields = {
     remindAt: z.iso.datetime({ local: true, precision: -1 }).nullable(),
     autoRemind: z.boolean(),
     repeatRule: z.string().refine(validRule).nullable(),
+    repeatUntil: z.union([
+      z.iso.date().transform((value) => value + 'T23:59'),
+      z.iso.datetime({ local: true, precision: -1 }).length(16),
+    ]).nullable(),
     repeatScope: z.enum(['once', 'series']),
     seriesVersion: z.number().int().positive(),
     tags: z.array(z.string().trim().min(1).max(32)).max(16),
@@ -170,7 +174,9 @@ export async function list(db, kind, id) {
         'seriesVersion',
         'seriesAnchor',
         'occurrenceDate',
+        'occurrenceTime',
         'repeatRule',
+        'repeatUntil',
       ])
         delete row[field]
     if (kind === 'task')
@@ -214,6 +220,7 @@ export function validate(kind, changes, before = null, editingFiles = false, hol
       remindAt: '提醒时间',
       priority: '优先级',
       repeatRule: '重复规则',
+      repeatUntil: '重复结束时间',
       projectId: '关联项目',
       categoryId: '项目分类',
       status: '状态',
@@ -324,7 +331,9 @@ async function saveOccurrence(db, patch, id, effectiveAt) {
   if (patch.status === 'cancelled') columns.cancelledAt = new Date()
   const saved = await persist(db, 'task', columns, id)
   await syncReminder(db, saved, before, remindAt === undefined ? before?.remindAt : remindAt, effectiveAt)
-  await syncAutoReminders(db, 'task', saved.id)
+  // A wake-up may generate the current interval a few seconds late. Let the
+  // delivery worker apply the same grace period as for a pre-queued alarm.
+  await syncAutoReminders(db, 'task', saved.id, !id && patch.occurrenceTime ? effectiveAt : undefined)
   const after = await get(db, 'task', saved.id)
   await db.query(
     `INSERT INTO receipts(actor,kind,op,"targetId",title,before,after)

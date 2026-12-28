@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DateTime } from 'luxon'
-import { chromium } from 'playwright-core'
+import { launchChrome } from './ui-browser.mjs'
 import { appFor } from '../server/app.mjs'
 import { one } from '../server/db.mjs'
 import { fixture } from '../tests/fixture.mjs'
@@ -71,8 +71,7 @@ try {
   await once(server, 'listening')
   const url = `http://127.0.0.1:${server.address().port}`
 
-  browser = await chromium.launch({
-    channel: 'chrome',
+  browser = await launchChrome({
     headless: true,
     args: [
       '--no-first-run',

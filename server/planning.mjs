@@ -5,7 +5,8 @@ import { get, mutate } from './store.mjs'
 import { autoProjection, syncAutoReminders } from './auto-reminders.mjs'
 import { holidayConfig } from './holidays.mjs'
 import { suggestSchedule, PlanningModelError } from './planning-model.mjs'
-import { analyzeDay, analyzeDays, DEFAULT_HOURS, scheduleTasks } from '../shared/planning.mjs'
+import { analyzeDay, analyzeDays, clock as formatClock, DEFAULT_HOURS, scheduleTasks } from '../shared/planning.mjs'
+import { clockMinute } from '../shared/clock-minute.mjs'
 
 const time = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/)
 const date = z.iso.date().refine((s) => s >= '0001-01-01')
@@ -73,15 +74,18 @@ function parse(schema, value, message = '请检查日期、时间和待办信息
   return result.data
 }
 const clockString = (dt) => dt.setZone(zone).toFormat("yyyy-MM-dd'T'HH:mm")
-export async function timeBlocks(db) {
+// Give the user time to review a suggestion before it becomes stale.
+export const earliestScheduleTime = (now) => clockString(now.plus({ minutes: 5 }))
+export async function timeBlocks(db, day = null) {
   return (
     await db.query(`SELECT b.id,b.version,b."taskId", t.version AS "taskVersion",
     coalesce(t.title,b.title) title, coalesce(t."planDate",b.date) date,
     to_char(b."start",'HH24:MI') "start",to_char(b."end",'HH24:MI') "end",
     coalesce(t."autoRemind", b."autoRemind") AS "autoRemind" ${autoProjection('block')}
     FROM calendar_blocks b LEFT JOIN tasks t ON t.id=b."taskId"
-    WHERE b."taskId" IS NULL OR (t."deletedAt" IS NULL AND t.status<>'cancelled' AND t."planDate" IS NOT NULL)
-    ORDER BY date,"start",b.id`)
+    WHERE (b."taskId" IS NULL OR (t."deletedAt" IS NULL AND t.status<>'cancelled' AND t."planDate" IS NOT NULL))
+      AND ($1::date IS NULL OR coalesce(t."planDate",b.date) = $1::date)
+    ORDER BY date,"start",b.id`, [day])
   ).rows
 }
 
@@ -90,16 +94,26 @@ export async function planningPreferences(db) {
   return { hours: hours || DEFAULT_HOURS, version }
 }
 
-async function snapshot(db) {
+export async function planningSnapshot(db, day = null) {
   const { hours, version } = await planningPreferences(db)
   return {
-    blocks: await timeBlocks(db),
+    blocks: await timeBlocks(db, day),
     hours,
     preferencesVersion: version,
     holidays: await holidayConfig(db),
     meetings: (
-      await db.query(`SELECT id,title,status,"startedAt","endedAt","durationSeconds" FROM meetings
-      WHERE "deletedAt" IS NULL AND "startedAt" IS NOT NULL`)
+      // Include overnight meetings, imports with duration only and active recordings.
+      await db.query(
+        `SELECT id,title,status,"startedAt","endedAt","durationSeconds" FROM meetings
+         WHERE "deletedAt" IS NULL AND "startedAt" IS NOT NULL
+           AND ($1::date IS NULL OR (
+             "startedAt" < (($1::date + 1)::timestamp AT TIME ZONE $2)
+             AND (status = 'recording' OR
+                  greatest("endedAt", "startedAt" + "durationSeconds" * interval '1 second') >
+                    ($1::date::timestamp AT TIME ZONE $2))
+           ))`,
+        [day, zone],
+      )
     ).rows,
   }
 }
@@ -144,7 +158,7 @@ async function addBlock(
 }
 
 async function saveBlock(db, block, now) {
-  const context = await snapshot(db)
+  const context = await planningSnapshot(db)
   const { id, version, taskId, taskVersion, date, start, end, title } = block
   const old = context.blocks.find((b) => b.id === id)
   if (version) check(old && old.version === version && (old.taskId || null) === (taskId || null), stale, 409)
@@ -180,6 +194,46 @@ function rangeDays({ from, days }) {
   check(dates.at(-1)?.length === 10, '所选日期超过可用范围。')
   return dates
 }
+
+// Reserve fixed starts only for this calculation. A linked calendar block
+// takes precedence and must never be counted twice.
+export function reserveFixedStarts({ blocks = [], hours }, tasks) {
+  const reservations = blocks.filter((b) => !b.deletedAt && !b.hidden && b.status !== 'cancelled')
+  const booked = new Set(reservations.map((b) => b.taskId))
+  const fallback = hours?.defaultMinutes ?? DEFAULT_HOURS.defaultMinutes
+  let assumedMinutes = 0
+  for (const task of tasks) {
+    if (!task.planDate || !task.planTime || booked.has(task.id)) continue
+    const start = clockMinute(task.planTime)
+    if (!Number.isFinite(start)) continue
+    const end = formatClock(Math.min(1439, start + (task.estimateMinutes ?? fallback)))
+    reservations.push({
+      id: 'fixed-' + task.id,
+      taskId: task.id,
+      date: task.planDate,
+      start: task.planTime,
+      end,
+    })
+    booked.add(task.id)
+    if (!task.estimateMinutes) assumedMinutes = fallback
+  }
+  return { blocks: reservations, booked, assumedMinutes }
+}
+
+async function scheduleSnapshot(db, dates, selected) {
+  const context = await planningSnapshot(db)
+  // Recheck unselected appointments when applying a preview, including when
+  // the user deselected a task after generating a multi-task preview.
+  const { rows } = await db.query(
+    `SELECT id,"planDate","planTime","estimateMinutes" FROM tasks
+     WHERE status='active' AND "deletedAt" IS NULL AND "planTime" IS NOT NULL
+       AND "planDate" BETWEEN $1 AND $2 AND id <> ALL($3::uuid[])`,
+    [dates[0], dates.at(-1), selected],
+  )
+  const { blocks } = reserveFixedStarts(context, rows)
+  return { ...context, blocks }
+}
+
 async function preview(pool, body, now, model, signal, resolveSelection) {
   const { tasks: refs, from, days, instruction, useAI } = body
   check(new Set(refs.map((t) => t.id)).size === refs.length, '请移除重复的待办。')
@@ -187,7 +241,7 @@ async function preview(pool, body, now, model, signal, resolveSelection) {
   const state = await tx(
     pool,
     async (db) => {
-      const context = await snapshot(db)
+      const context = await scheduleSnapshot(db, dates, refs.map((task) => task.id))
       const tasks = []
       for (const ref of refs) tasks.push(await checkedTask(db, ref.id, ref.version))
       return { ...context, tasks }
@@ -196,7 +250,7 @@ async function preview(pool, body, now, model, signal, resolveSelection) {
   )
   // Leave a small window for inference and confirmation. No write lock during inference.
   const current = now().setZone(zone)
-  const earliest = clockString(current.plus({ minutes: 5 }))
+  const earliest = earliestScheduleTime(current)
   const free = analyzeDays({ ...state, dates, now: earliest }).flatMap((d) => d.free)
   let suggestions = [],
     source = 'local',
@@ -247,10 +301,10 @@ async function preview(pool, body, now, model, signal, resolveSelection) {
 // Revalidate every accepted slot under the workspace lock. Neither a model
 // response nor a client preview can bypass working hours or move an existing plan.
 async function applySchedule(db, body, now) {
-  const context = await snapshot(db)
   const { slots, preferencesVersion } = body
-  check(preferencesVersion === context.preferencesVersion, '工作时间已变化，请重新生成方案。', 409)
   const dates = rangeDays(body)
+  const context = await scheduleSnapshot(db, dates, slots.map((slot) => slot.taskId))
+  check(preferencesVersion === context.preferencesVersion, '工作时间已变化，请重新生成方案。', 409)
   const tasks = []
   for (const { taskId, taskVersion, date, start, end } of slots) {
     check(dates.includes(date) && start < end, '安排超出所选日期或时间范围。')

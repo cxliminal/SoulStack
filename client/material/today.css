@@ -1,3 +1,6 @@
+.shell .page-today {
+  --scroll-thumb: color-mix(in srgb, var(--lens-ink) 29%, transparent);
+}
 /* Daily workspace */
 .shell .page-today {
   --page-gap: clamp(18px, 2vw, 36px);
@@ -408,6 +411,11 @@ html[data-tone='dark'] .clock-detail {
 .day-entry {
   flex: none;
 }
+.day-entry[data-exiting] {
+  position: absolute;
+  inset-inline: 0;
+  pointer-events: none;
+}
 .day-window .day-entry + .day-entry {
   border-top: 1px solid var(--lens-line);
 }
@@ -769,5 +777,22 @@ html[data-tone='dark'] .day-clock .clock-detail p {
       opacity 0.14s,
       translate 0.22s,
       visibility 0s 0.14s;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .shell .page-today :is(.focus-now, .day-add):active {
+    scale: 0.93;
+  }
+  .shell .week-days button:active {
+    scale: 0.88;
+  }
+  .day-progress circle:last-child {
+    transition: stroke-dashoffset 0.5s var(--curve);
+  }
+  @starting-style {
+    .day-progress circle:last-child {
+      stroke-dashoffset: 1;
+    }
   }
 }

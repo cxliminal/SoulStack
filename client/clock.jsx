@@ -1,5 +1,5 @@
 import React, { useEffect, useEffectEvent, useId, useState, useSyncExternalStore } from 'react'
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { useOutgoing } from './transitions'
 import { isInQuietHours } from '../shared/quiet-hours.mjs'
 import { workspaceReminders } from '../shared/reminder-views.mjs'
 import { useStack } from './common'
@@ -107,8 +107,24 @@ function subscribe(notify) {
 const faceName = () => document.documentElement.dataset.face || 'glass'
 const ticks = Array.from({ length: 60 }, (_, i) => i)
 
+function RollingDigit({ digit, face, delay }) {
+  const [previous, outgoing] = useOutgoing(digit)
+  const draw = (value) => (face === 'glass' ? <GlassDigit value={value} /> : value)
+  return (
+    <span className="digit-slot" style={{ '--roll-delay': delay + 'ms' }}>
+      {previous != null && (
+        <span ref={outgoing} className="clock-numeral exiting" aria-hidden="true" key={previous}>
+          {draw(previous)}
+        </span>
+      )}
+      <span className={'clock-numeral' + (previous == null ? '' : ' entering')} key={digit}>
+        {draw(digit)}
+      </span>
+    </span>
+  )
+}
+
 function RollingTime({ time, face }) {
-  const still = useReducedMotion()
   return (
     <span className="rolling-time">
       {Array.from(time).map((digit, i) =>
@@ -118,24 +134,7 @@ function RollingTime({ time, face }) {
             <i />
           </span>
         ) : (
-          <span className="digit-slot" key={i}>
-            <AnimatePresence initial={false}>
-              <motion.span
-                key={digit}
-                className="clock-numeral"
-                initial={still ? false : { y: '45%', rotateX: -66, opacity: 0 }}
-                animate={{ y: 0, rotateX: 0, opacity: 1 }}
-                exit={{ y: '-52%', rotateX: 64, opacity: 0 }}
-                transition={
-                  still
-                    ? { duration: 0 }
-                    : { type: 'spring', stiffness: 174, damping: 21, delay: (4 - i) * 0.025 }
-                }
-              >
-                {face === 'glass' ? <GlassDigit value={digit} /> : digit}
-              </motion.span>
-            </AnimatePresence>
-          </span>
+          <RollingDigit key={i} digit={digit} face={face} delay={(4 - i) * 25} />
         ),
       )}
     </span>

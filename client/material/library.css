@@ -317,7 +317,7 @@
   .shell .learning-detail > :not(.plan-layout),
   .shell .learning-work > *,
   .shell .learning-side > *,
-  .shell .learning-plans .learning-card {
+  .shell .learning-plans .learning-grid {
     animation: pane-arrive 0.44s var(--curve) backwards;
   }
   .shell .learning-pulse > .heatmap-card {
@@ -878,6 +878,12 @@
   flex: none;
   border-radius: 50%;
 }
+.learning-context {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+}
 .learning-name .badge {
   background: var(--light);
   color: var(--ink);
@@ -1024,7 +1030,7 @@
   margin-left: auto;
   font-size: 13px;
 }
-.shell .learning-detail .stage-head {
+.shell .learning-detail .stage-card .stage-head {
   gap: 12px;
   flex-wrap: wrap;
   background: none;
@@ -1138,8 +1144,9 @@
     display: inline-flex;
   }
   .shell .learning-top-bar .learning-name {
-    flex: 1;
-    min-width: min(245px, 100%);
+    /* Wrap the actions while the title can still fit a useful line. */
+    flex: 1 1 460px;
+    min-width: min(460px, 100%);
   }
   .shell .learning-detail .learning-side {
     grid-template-columns: repeat(auto-fit, minmax(min(314px, 100%), 1fr));
@@ -1210,6 +1217,29 @@
   }
   .shell .learning-detail .stage-card {
     padding: 13px;
+  }
+}
+@media (max-width: 565px) {
+  .shell .learning-top-bar .learning-name {
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr) 36px;
+    gap: 2px 8px;
+  }
+  .shell .learning-detail .learning-name .icon {
+    width: 36px;
+    height: 36px;
+  }
+  .shell .learning-detail .learning-name h1 {
+    min-width: 0;
+    text-wrap: balance;
+  }
+  .learning-context {
+    grid-column: 2;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+  }
+  .shell .learning-name .learning-jump {
+    grid-area: 1 / 3;
   }
 }
 @media (max-width: 470px) {

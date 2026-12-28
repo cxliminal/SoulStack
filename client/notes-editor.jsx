@@ -31,7 +31,7 @@ import {
   closeCompletion,
 } from '@codemirror/autocomplete'
 import { parseNote, wikiPattern, wikiParts } from '../shared/note-document.mjs'
-import { titleOf, resolveLink } from '../shared/note-links.mjs'
+import { titleOf, resolveLink } from '../shared/note-catalog.mjs'
 
 import {
   formatCell,

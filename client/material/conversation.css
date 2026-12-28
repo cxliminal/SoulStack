@@ -1,11 +1,4 @@
 /* Conversation history, transcript and composer */
-.composer .composer-command-menu[popover] {
-  position: fixed;
-  inset: auto;
-  margin: 0;
-  overscroll-behavior: contain;
-  color: var(--ink);
-}
 .shell .chat-layout .thread-pane {
   padding: 21px 15px 16px;
   border-color: #ffffff70;
@@ -22,24 +15,6 @@
   color: var(--lens-ink);
   font-size: 23px;
   letter-spacing: -0.035em;
-}
-.shell .thread-pane .thread-new,
-.shell .thread-pane .thread-new:not(:disabled):hover,
-.shell .cal-day-panel .primary {
-  width: auto;
-  gap: 5px;
-  font-size: 13px;
-  font-weight: 560;
-  color: #134475;
-  background: linear-gradient(145deg, #ffffff, #eafbffbd);
-  border: var(--rim);
-  border-radius: 24px;
-  min-height: 36px;
-  padding: 7px 13px;
-  box-shadow: var(--float);
-}
-.shell .thread-pane .thread-new:not(:disabled):hover {
-  background-color: #fff;
 }
 .shell .thread-list {
   gap: 5px;
@@ -335,41 +310,6 @@
   font-size: 11.5px;
   color: var(--muted);
 }
-.shell .chat-page .chat-bottom .send,
-.shell .primary,
-.soul-subpage .primary,
-.shell .primary:not(:disabled):hover,
-.soul-subpage .primary:not(:disabled):hover {
-  background: linear-gradient(135deg, #3a9cf8, #1463d8 59%, #399bf6) 0% 0%/160% 100%;
-  color: white;
-  border: 1px solid #e5f4ff5c;
-  border-radius: 22px;
-  box-shadow:
-    inset 0 1px 2px #ffffff79,
-    inset 0 -2px 4px #0146af36,
-    0 6px 13px -6px #0c4dacc7;
-}
-.shell .primary:hover:not(:disabled),
-.soul-subpage .primary:hover:not(:disabled),
-.shell .chat-page .chat-bottom .send:hover:not(:disabled) {
-  background-position: 100% 0;
-}
-.shell .outline,
-.soul-subpage .outline,
-.shell .soul-page-back,
-.soul-subpage .soul-page-back {
-  border-radius: 21px;
-}
-.shell .icon,
-.soul-subpage .icon {
-  border-radius: 50%;
-}
-.shell .cal-page .cal-day-panel .cal-item-title {
-  color: inherit;
-}
-.shell .cal-command .cal-date-jump {
-  margin-left: 0;
-}
 @media (max-width: 960px) {
   .shell .chat-layout .thread-pane {
     top: calc(var(--bar) + 4px);
@@ -481,26 +421,6 @@
     gap: 5px;
   }
 }
-@media (max-width: 375px) {
-  .shell .cal-command {
-    padding-inline: 13px;
-  }
-  .shell .cal-command .cal-nav {
-    gap: 2px;
-  }
-  .shell .cal-command .cal-nav > .icon {
-    width: 25px;
-  }
-  .shell .cal-command .cal-range-btn .cal-range-title {
-    font-size: 12.5px;
-  }
-  .shell .cal-command .cal-today-btn:not(.active, .chosen) {
-    padding-inline: 7px;
-  }
-  .shell .cal-command .cal-date-jump {
-    width: 30px;
-  }
-}
 @media (prefers-reduced-motion: no-preference) {
   .shell .chat-page .transcript,
   .shell .chat-page .turn:last-of-type {
@@ -508,5 +428,27 @@
   }
   .shell .chat-page :is(.approval-bar, .batch-result, .proposal) {
     animation: pane-arrive 0.31s var(--curve) backwards;
+  }
+}
+@media (max-height: 520px) and (max-width: 1000px) {
+  .shell .chat-page .chat-title {
+    padding-bottom: 5px;
+    min-height: 0;
+  }
+  .shell .chat-page .chat-bottom p {
+    display: none;
+  }
+  .shell .chat-page .chat-bottom {
+    padding-top: 5px;
+  }
+  .shell .chat-page .transcript {
+    min-height: 36px;
+    padding-block: 8px;
+  }
+  .shell .chat-page .composer {
+    padding-block: 7px;
+  }
+  .shell .chat-page .composer textarea {
+    max-height: 84px;
   }
 }

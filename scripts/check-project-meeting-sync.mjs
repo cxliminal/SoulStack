@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { chromium } from 'playwright-core'
+import { launchChrome } from './ui-browser.mjs'
 import { appFor } from '../server/app.mjs'
 import { tx } from '../server/db.mjs'
 import { mutate } from '../server/store.mjs'
@@ -90,7 +90,7 @@ try {
   server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')
   const url = 'http://127.0.0.1:' + server.address().port
-  browser = await chromium.launch({ channel: 'chrome' })
+  browser = await launchChrome()
   const page = await browser.newPage({ viewport: { width: 1366, height: 900 } })
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))

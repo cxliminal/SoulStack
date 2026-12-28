@@ -1,216 +1,3 @@
-/* Project Category pills, swatches & editor picker */
-.cat-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 12px;
-  font-weight: 500;
-  padding: 2px 9px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--cat-color, #6e60ea) 12%, #fff);
-  color: color-mix(in srgb, var(--cat-color, #6e60ea) 42%, var(--ink));
-  border: 1px solid color-mix(in srgb, var(--cat-color, #6e60ea) 26%, transparent);
-  white-space: nowrap;
-}
-.cat-pill.is-archived {
-  opacity: 0.72;
-}
-.cat-pill small {
-  font-size: 10.5px;
-  opacity: 0.8;
-}
-.cat-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex: none;
-}
-
-.cat-create-box {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px;
-  border-radius: 12px;
-  background: var(--pale);
-  border: 1px solid var(--line);
-}
-.cat-swatches {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-  align-items: center;
-}
-.cat-swatch {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  border: 2px solid transparent;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  cursor: pointer;
-}
-.cat-swatch.selected {
-  border-color: #1f1b38;
-  box-shadow: 0 0 0 2px #fff inset;
-}
-
-.cat-picker-field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.cat-picker-field label {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--ink);
-}
-
-/* Hierarchical Category Manager tree & drag-and-drop */
-.cat-drag-tip {
-  font-size: 12px;
-  line-height: 1.5;
-  padding: 6px 10px;
-  border-radius: 9px;
-  background: var(--fill);
-  border: 1px dashed var(--accent-line);
-}
-.cat-root-drop {
-  border: 1.5px dashed var(--accent-line);
-  border-radius: 10px;
-  padding: 8px 12px;
-  text-align: center;
-  font-size: 12.5px;
-  color: var(--muted);
-  background: var(--surface-2);
-  transition: all 0.15s ease;
-  display: none;
-}
-.cat-root-drop.is-visible {
-  display: block;
-}
-.cat-root-drop.is-over {
-  border-color: var(--purple);
-  background: var(--accent-soft-2);
-  color: var(--purple);
-  font-weight: 600;
-}
-.cat-tree-manager-list {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  max-height: 420px;
-  overflow-y: auto;
-  padding: 2px 1px;
-}
-.cat-tree-row {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px 10px;
-  padding-left: calc(var(--depth, 0) * 22px + 10px);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--surface);
-  transition: border-color 0.12s ease, background 0.12s ease, opacity 0.12s ease;
-}
-.cat-tree-row:hover {
-  border-color: var(--accent-line);
-  background: var(--surface-2);
-}
-.cat-tree-row.archived {
-  opacity: 0.72;
-  background: var(--fill);
-}
-.cat-tree-row.is-dragging {
-  opacity: 0.4;
-}
-.cat-tree-row.drop-before {
-  box-shadow: inset 0 3px 0 0 var(--purple);
-}
-.cat-tree-row.drop-after {
-  box-shadow: inset 0 -3px 0 0 var(--purple);
-}
-.cat-tree-row.drop-inside {
-  border: 1.5px dashed var(--purple);
-  background: var(--fill);
-}
-.cat-tree-row-main {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  flex: 1;
-  flex-wrap: wrap;
-}
-.cat-drag-handle {
-  color: var(--muted);
-  cursor: grab;
-  display: inline-flex;
-  align-items: center;
-}
-.cat-drag-handle:active {
-  cursor: grabbing;
-}
-.cat-level-tag {
-  font-size: 10.5px;
-  font-weight: 600;
-  padding: 1px 6px;
-  border-radius: 6px;
-  background: var(--pale);
-  color: var(--muted);
-  border: 1px solid var(--line);
-  white-space: nowrap;
-}
-.cat-drop-inside-badge {
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--purple);
-  background: var(--surface);
-  border: 1px solid var(--accent-line);
-  padding: 1px 8px;
-  border-radius: 999px;
-}
-.cat-inline-child-form {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 10px;
-  border-radius: 10px;
-  background: var(--fill);
-  border: 1px solid var(--accent-line);
-}
-.cat-subfilter-bar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-  margin: -4px 0 12px;
-  padding: 7px 10px;
-  border-radius: 11px;
-  background: var(--pale);
-  border: 1px solid var(--line);
-}
-.cat-tree-subcat {
-  border-left: 2px solid var(--line);
-  padding-left: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-/* Category filter strip on Projects page */
-.cat-filter-bar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-  margin-bottom: 12px;
-}
 .cat-chip-btn {
   display: inline-flex;
   align-items: center;
@@ -235,189 +22,6 @@
 .cat-chip-btn small {
   font-size: 11.5px;
   color: var(--muted);
-}
-
-/* View switcher toolbar */
-.view-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin-bottom: 14px;
-}
-.view-switcher {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  padding: 3px;
-  border-radius: 11px;
-  background: var(--pale);
-  border: 1px solid var(--line);
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  max-width: 100%;
-}
-.view-switcher button {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 6px 10px;
-  border-radius: 8px;
-  border: none;
-  background: transparent;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 500;
-  white-space: nowrap;
-}
-.view-switcher button:hover {
-  color: var(--ink);
-  background: rgba(255, 255, 255, 0.7);
-}
-.view-switcher button.active {
-  background: #fff;
-  color: var(--purple);
-  font-weight: 600;
-  box-shadow: 0 1px 3px rgba(31, 27, 56, 0.08);
-}
-.view-subbar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-bottom: 12px;
-}
-
-/* Unified task status legend */
-.status-legend {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  font-size: 12px;
-  color: var(--muted);
-}
-.status-legend-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  white-space: nowrap;
-}
-.status-legend-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex: none;
-}
-
-/* Shared state custom-property mapping across multi-views */
-.entity-card.state-inProgress,
-.kanban-card.state-inProgress,
-.data-table tr.state-inProgress,
-.gantt-bar.state-inProgress,
-.mini-cal-pill.state-inProgress,
-.matrix-item.state-inProgress {
-  --st-accent: var(--st-active-accent);
-  --st-bg: var(--st-active-bg);
-  --st-border: var(--st-active-border);
-  --st-badge: var(--st-active-badge);
-  --st-ink: var(--st-active-ink);
-}
-.entity-card.state-notStarted,
-.kanban-card.state-notStarted,
-.data-table tr.state-notStarted,
-.gantt-bar.state-notStarted,
-.mini-cal-pill.state-notStarted,
-.matrix-item.state-notStarted {
-  --st-accent: var(--st-not-started-accent);
-  --st-bg: var(--st-not-started-bg);
-  --st-border: var(--st-not-started-border);
-  --st-badge: var(--st-not-started-badge);
-  --st-ink: var(--st-not-started-ink);
-}
-.entity-card.state-delayed,
-.kanban-card.state-delayed,
-.data-table tr.state-delayed,
-.gantt-bar.state-delayed,
-.mini-cal-pill.state-delayed,
-.matrix-item.state-delayed {
-  --st-accent: var(--st-overdue-accent);
-  --st-bg: var(--st-overdue-bg);
-  --st-border: var(--st-overdue-border);
-  --st-badge: var(--st-overdue-badge);
-  --st-ink: var(--st-overdue-ink);
-}
-.entity-card.state-completed,
-.kanban-card.state-completed,
-.data-table tr.state-completed,
-.gantt-bar.state-completed,
-.mini-cal-pill.state-completed,
-.matrix-item.state-completed {
-  --st-accent: var(--st-completed-accent);
-  --st-bg: var(--st-completed-bg);
-  --st-border: var(--st-completed-border);
-  --st-badge: var(--st-completed-badge);
-  --st-ink: var(--st-completed-ink);
-}
-.entity-card.state-cancelled,
-.kanban-card.state-cancelled,
-.data-table tr.state-cancelled,
-.gantt-bar.state-cancelled,
-.mini-cal-pill.state-cancelled,
-.matrix-item.state-cancelled {
-  --st-accent: var(--st-cancelled-accent);
-  --st-bg: var(--st-cancelled-bg);
-  --st-border: var(--st-cancelled-border);
-  --st-badge: var(--st-cancelled-badge);
-  --st-ink: var(--st-cancelled-ink);
-}
-
-/* 1. Cards / Gallery View */
-.cards-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(275px, 1fr));
-  gap: 12px;
-}
-.entity-card {
-  position: relative;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--surface);
-  padding: 14px 15px;
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-  overflow: hidden;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
-}
-.entity-card:hover {
-  border-color: var(--accent-line);
-  box-shadow: 0 6px 20px rgba(84, 65, 195, 0.06);
-}
-.entity-card[class*='state-'] {
-  background: var(--st-bg, #fff);
-  border-color: var(--st-border, var(--line));
-}
-.entity-card[class*='state-']:hover {
-  border-color: var(--st-accent, #cfc6fb);
-  box-shadow: 0 6px 18px rgba(37, 39, 57, 0.055);
-}
-.entity-card.state-completed .entity-card-title.done {
-  color: var(--st-completed-ink);
-  opacity: 0.78;
-}
-.entity-card.state-cancelled .entity-card-title.done {
-  color: var(--st-cancelled-ink);
-  opacity: 0.78;
-}
-.entity-card-accent {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3.5px;
 }
 .entity-card-title {
   justify-content: flex-start;
@@ -448,57 +52,6 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.progress-track {
-  width: 100%;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--pale);
-  overflow: hidden;
-}
-.progress-fill {
-  height: 100%;
-  border-radius: 999px;
-  transition: width 0.25s ease;
-}
-.entity-card-foot {
-  margin-top: auto;
-  padding-top: 8px;
-  border-top: 1px solid var(--line);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  flex-wrap: wrap;
-  font-size: 12px;
-  color: var(--muted);
-}
-.task-card-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
-}
-.task-card-head .mini-check {
-  width: 20px;
-  height: 20px;
-  margin-top: 1px;
-  border-radius: 6px;
-  border: 1.5px solid var(--st-accent, #c9c3de);
-  background: var(--surface);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  padding: 0;
-  color: #fff;
-}
-.task-card-head .mini-check.done {
-  background: var(--st-completed-accent);
-  border-color: var(--st-completed-accent);
-}
-.task-card-head .mini-check.cancelled {
-  background: var(--st-cancelled-accent);
-  border-color: var(--st-cancelled-accent);
-}
 .tag-mini {
   font-size: 11.5px;
   padding: 1px 7px;
@@ -527,568 +80,317 @@
   border-color: var(--st-completed-border);
   color: var(--st-completed-ink);
 }
-
-/* 2. Kanban Board View */
-.kanban-board {
-  display: flex;
-  gap: 12px;
-  overflow-x: auto;
-  padding-bottom: 10px;
-  align-items: flex-start;
-}
-.kanban-col {
-  flex: 0 0 286px;
-  min-width: 260px;
-  background: var(--pale);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  padding: 11px;
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-  transition: border-color 0.15s ease, background 0.15s ease;
-}
-.kanban-col.is-over {
-  border-color: var(--purple);
-  background: var(--fill);
-}
-.kanban-col-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 2px 3px 6px;
-  border-bottom: 1px solid var(--line);
-}
-.kanban-col-title {
-  display: inline-flex;
-  align-items: center;
+.shell main .collection-stage .view-subbar {
+  margin: 0 0 var(--view-gap);
+  padding: 11px 20px;
   gap: 7px;
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--ink);
 }
-.kanban-cards {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-height: 44px;
+.shell main .collection-stage .view-subbar .link {
+  margin-left: auto;
 }
-.kanban-card {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 11px;
-  padding: 10px 11px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  cursor: grab;
+.shell .view-subbar .cat-chip-btn {
+  border-color: transparent;
+  color: var(--muted);
+  background: #ffffff42;
+  border-radius: 24px;
+  min-height: 34px;
+  padding: 6px 13px;
 }
-.kanban-card:active {
-  cursor: grabbing;
+.shell .view-subbar .cat-chip-btn.active {
+  background: #fffd;
+  box-shadow: var(--float);
+  color: var(--deep);
 }
-.kanban-card:hover {
-  border-color: var(--accent-line);
+.shell .view-subbar .cat-chip-btn:hover:not(.active) {
+  background: #ffffff89;
 }
-.kanban-card[class*='state-'] {
-  background: var(--st-bg, #fff);
-  border-color: var(--st-border, var(--line));
-  border-left: 3.5px solid var(--st-accent, var(--st-active-accent));
+@media (hover: hover) {
+  .shell main .collection-stage .entity-card:hover,
+  .shell main .kanban-card:hover {
+    translate: 0 -3px;
+    box-shadow:
+      var(--wet-edge),
+      0 14px 29px -10px rgb(var(--tint) / 0.28);
+    background-color: #ffffff53;
+  }
 }
-.kanban-card[class*='state-']:hover {
-  border-color: var(--st-accent, #cfc6fb);
+@media (prefers-reduced-motion: no-preference) {
+  .shell main .collection-stage .entity-card,
+  .shell main .collection-stage .kanban-col {
+    animation: pane-arrive 0.46s var(--curve) backwards;
+  }
+  .shell main .collection-stage :is(.entity-card, .kanban-col):nth-child(2) {
+    animation-delay: 40ms;
+  }
+  .shell main .collection-stage :is(.entity-card, .kanban-col):nth-child(3) {
+    animation-delay: 70ms;
+  }
+  .shell main .collection-stage :is(.entity-card, .kanban-col):nth-child(4) {
+    animation-delay: 90ms;
+  }
 }
-.kanban-move-select {
-  font-size: 11.5px;
-  padding: 2px 6px;
-  height: 24px;
-  border-radius: 7px;
-  width: auto;
-  max-width: 118px;
-}
-
-/* 3. Gantt / Timeline View */
-.gantt-shell {
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--surface);
-  overflow: hidden;
-}
-.gantt-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+/* The time ribbon and calendar share the same period picker. */
+.shell main :is(.mini-cal-head, .gantt-toolbar) {
+  background: #ffffff24;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px 20px;
   flex-wrap: wrap;
-  padding: 10px 14px;
   border-bottom: 1px solid var(--line);
-  background: var(--pale);
+  height: auto;
 }
-.gantt-scroll {
-  overflow-x: auto;
-  position: relative;
-}
-.gantt-grid {
-  position: relative;
-  min-width: 100%;
-}
-.gantt-header {
-  display: flex;
-  border-bottom: 1px solid var(--line);
-  background: var(--surface-2);
-  position: sticky;
-  top: 0;
-  z-index: 3;
-}
-.gantt-sticky-col {
-  flex: 0 0 220px;
-  width: 220px;
-  position: sticky;
-  left: 0;
-  z-index: 4;
-  background: inherit;
-  border-right: 1px solid var(--line);
-  padding: 8px 12px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--muted);
-  display: flex;
-  align-items: center;
+.shell main :is(.mini-cal-head, .gantt-toolbar) .row {
+  min-width: 0;
+  flex-wrap: wrap;
   gap: 6px;
 }
-.gantt-timeline-head {
-  position: relative;
-  height: 36px;
+.shell main :is(.mini-cal-head, .gantt-toolbar) .outline {
+  border-radius: 18px;
+  min-height: 34px;
+  padding: 6px 11px;
+  border: 1px solid #ffffff86;
   flex: none;
-}
-.gantt-tick {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  border-left: 1px solid var(--line);
-  padding: 8px 5px 0;
-  font-size: 11.5px;
-  color: var(--muted);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-.gantt-group-row {
-  display: flex;
-  background: var(--fill);
-  border-bottom: 1px solid var(--line);
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--ink);
-}
-.gantt-row {
-  display: flex;
-  border-bottom: 1px solid var(--line);
-  background: var(--surface);
-  min-height: 40px;
-}
-.gantt-row:hover {
-  background: var(--surface-2);
-}
-.gantt-row .gantt-sticky-col {
-  font-weight: 500;
-  color: var(--ink);
-  justify-content: space-between;
-}
-.gantt-row-label {
-  justify-content: flex-start;
-  width: 100%;
-  border: none;
-  background: transparent;
-  padding: 0;
-  text-align: left;
-  color: var(--ink);
   font-size: 13px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  flex: 1;
 }
-.gantt-row-label:hover {
-  color: var(--purple);
-}
-.gantt-track {
-  position: relative;
-  flex: none;
-  height: 40px;
-}
-.gantt-today-line {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 2px;
-  background: var(--st-overdue-accent);
-  z-index: 2;
-  pointer-events: none;
-}
-.gantt-bar {
-  position: absolute;
-  top: 8px;
-  height: 24px;
-  border-radius: 7px;
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  padding: 0 8px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 5px;
-  font-size: 11.5px;
-  font-weight: 500;
-  color: #fff;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  cursor: pointer;
-  z-index: 1;
-}
-.gantt-bar:hover {
-  filter: brightness(0.97);
-}
-.gantt-bar.is-task-state {
-  background: var(--st-badge);
-  border: 1px solid var(--st-border);
-  border-left: 3.5px solid var(--st-accent);
-  color: var(--st-ink);
-  padding: 0 6px;
-}
-.gantt-bar.is-task-state.state-completed,
-.gantt-bar.is-task-state.state-cancelled {
-  text-decoration: line-through;
-  opacity: 0.86;
-}
-.gantt-bar.overdue:not(.is-task-state) {
-  box-shadow: 0 0 0 1.5px var(--st-overdue-accent);
-}
-.gantt-bar-progress {
-  position: absolute;
-  inset: 0 auto 0 0;
-  background: rgba(255, 255, 255, 0.26);
-  pointer-events: none;
-}
-.gantt-bar span {
-  position: relative;
-  z-index: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.gantt-unscheduled {
-  border-top: 1px solid var(--line);
-  padding: 11px 14px;
-  background: var(--pale);
+.shell main :is(.mini-cal-head, .gantt-toolbar) .period-choice {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
+  gap: 2px;
+  border-radius: 23px;
+  background: rgb(var(--tint) / 0.075);
+  padding: 4px;
+  border: 1px solid #fff9;
+  flex-wrap: nowrap;
 }
-.gantt-unscheduled-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-}
-
-/* 4. Embedded Calendar View */
-.mini-cal-shell {
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--surface);
-  overflow: hidden;
-}
-.mini-cal-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--line);
-  background: var(--pale);
-}
-.mini-cal-weekdays {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  border-bottom: 1px solid var(--line);
-  background: var(--surface-2);
-}
-.mini-cal-weekdays span {
-  padding: 7px 6px;
-  text-align: center;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted);
-}
-.mini-cal-grid {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  /* Keep draggable entries inside their own day even in a short scroll pane. */
-  grid-auto-rows: minmax(max-content, auto);
-}
-.mini-cal-cell {
-  min-height: 102px;
-  border-right: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
-  padding: 6px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-.mini-cal-cell:nth-child(7n) {
-  border-right: none;
-}
-.mini-cal-cell.is-outside {
-  background: var(--fill);
-}
-.mini-cal-cell.is-outside :is(.mini-cal-daynum, .mobile-date) {
-  color: var(--muted);
-}
-.mini-cal-cell.is-today {
-  background: var(--fill);
-}
-.mini-cal-daytop {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-  font-size: 12px;
-}
-.mini-cal-daynum {
-  font-weight: 600;
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
-}
-.mini-cal-cell.is-today .mini-cal-daynum {
-  color: var(--purple);
-}
-.mini-cal-add {
-  width: 20px;
-  height: 20px;
-  border-radius: 6px;
-  padding: 0;
-  opacity: 0.45;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-.mini-cal-cell:hover .mini-cal-add {
-  opacity: 1;
-}
-.mini-cal-pill {
-  justify-content: flex-start;
-  width: 100%;
-  text-align: left;
+.shell main .row.period-choice button.cat-chip-btn {
   border: none;
-  border-left: 3px solid var(--pill-color, #6e60ea);
-  background: color-mix(in srgb, var(--pill-color, #6e60ea) 11%, #fff);
-  color: var(--ink);
-  border-radius: 5px;
-  padding: 2px 5px;
-  font-size: 11.5px;
-  line-height: 1.35;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.mini-cal-pill:hover {
-  background: color-mix(in srgb, var(--pill-color, #6e60ea) 20%, #fff);
-}
-.mini-cal-pill[class*='state-'] {
-  border-left: 3px solid var(--st-accent);
-  background: var(--st-badge);
-  color: var(--st-ink);
-}
-.mini-cal-pill[class*='state-']:hover {
-  filter: brightness(0.96);
-}
-.mini-cal-pill.done {
-  color: var(--muted);
-  text-decoration: line-through;
-}
-
-.project-pin-mark {
-  flex: none;
-  color: var(--deep);
-  transform: rotate(28deg);
-}
-.project-board-heading {
-  display: flex;
-  gap: 7px;
-  min-width: 0;
-  align-items: center;
-}
-.project-board-heading .entity-card-title {
-  flex: 1 1 auto;
-}
-.mini-cal-pill[data-project-pinned]::before {
-  content: '置顶';
-  margin-inline-end: 4px;
-  color: var(--deep);
-  font-size: 0.9em;
-  font-weight: 600;
-}
-[data-view='project-table'] th[aria-sort] button,
-[data-view='project-table'] th button:hover {
-  color: var(--deep);
-}
-[data-view='project-table'] .entity-card-title {
-  gap: 6px;
-  overflow-wrap: anywhere;
-}
-
-/* 5. Table / Spreadsheet View */
-.data-table-wrap {
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--surface);
-  overflow-x: auto;
-}
-.data-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13.5px;
-  min-width: 680px;
-}
-.data-table th {
-  text-align: left;
-  padding: 10px 12px;
-  background: var(--pale);
-  border-bottom: 1px solid var(--line);
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--muted);
-  white-space: nowrap;
-}
-.data-table th button {
-  padding: 0;
-  border: none;
-  background: transparent;
-  font: inherit;
-  color: inherit;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-.data-table td {
-  padding: 9px 12px;
-  border-bottom: 1px solid var(--line);
-  vertical-align: middle;
-}
-.data-table td.meta {
-  display: table-cell;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-.data-table tr:last-child td {
-  border-bottom: none;
-}
-.data-table tr:hover td {
-  background: var(--surface-2);
-}
-.data-table tbody tr[class*='state-'] td {
-  background: var(--st-bg, #fff);
-}
-.data-table tbody tr[class*='state-'] td:first-child {
-  box-shadow: inset 3.5px 0 0 var(--st-accent);
-}
-.data-table tbody tr[class*='state-']:hover td {
-  filter: brightness(0.985);
-}
-.table-inline-select {
-  width: auto;
-  min-width: 92px;
-  padding: 3px 7px;
-  font-size: 12.5px;
-  border-radius: 8px;
-}
-.table-status {
+  border-radius: 18px;
   position: relative;
-  display: inline-flex;
-  align-items: center;
-  cursor: pointer;
+  isolation: isolate;
+  padding: 8px 13px;
+  color: var(--muted);
+  font-size: 13px;
+  background: none;
 }
-.table-status select.table-inline-select {
-  position: absolute;
+.shell main .row.period-choice .active.cat-chip-btn {
+  color: var(--deep);
+}
+.shell .row.period-choice .cat-chip-btn:not(.active):hover {
+  background: #fff5;
+}
+.period-choice .liquid-selection {
   inset: 0;
-  opacity: 0;
+  border-radius: inherit;
+  z-index: -1;
+  box-shadow: var(--float);
+}
+@media (max-width: 680px) {
+  .shell main .collection-stage .view-subbar {
+    padding: 10px 14px;
+    gap: 3px;
+  }
+  .shell .view-subbar .cat-chip-btn {
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+  .shell .view-subbar > .meta {
+    display: none;
+  }
+  .shell main .collection-stage .view-subbar .link {
+    font-size: 12px;
+    padding: 6px;
+  }
+  .shell main :is(.mini-cal-head, .gantt-toolbar) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    padding: 13px;
+    justify-items: center;
+  }
+  .shell main :is(.mini-cal-head, .gantt-toolbar) > .row {
+    justify-content: center;
+  }
+  .shell main :is(.mini-cal-head, .gantt-toolbar) .outline {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+}
+.shell
+  .task-viewport
+  :is(
+    .matrix-items,
+    .kanban-board,
+    .kanban-cards,
+    .gantt-scroll,
+    .gantt-unscheduled-chips,
+    .mini-cal-grid,
+    .time-track,
+    .data-table-wrap
+  ) {
   min-width: 0;
-  cursor: pointer;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--tint) / 0.25) transparent;
+  overscroll-behavior: contain;
+  outline-offset: -2px;
 }
-.table-status:is(:hover, :focus-within) .badge {
-  outline: 2px solid var(--st-accent);
-  outline-offset: 2px;
+.shell .task-viewport :focus-visible {
+  outline-color: var(--deep);
 }
-
-/* 6. Eisenhower Matrix (Tasks) */
-.matrix-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+.shell .task-viewport > .empty {
+  color: var(--lens-muted);
 }
-.matrix-quad {
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--surface);
-  padding: 13px 14px;
+.shell main .task-viewport :is(.entity-card, .matrix-quad, .kanban-col, .mini-cal-shell, .gantt-shell) {
+  color: var(--ink);
+  border-radius: var(--inner-radius);
+  background: var(--milk), rgb(var(--opal) / 0.39);
+  box-shadow:
+    var(--light-edge),
+    0 5px 10px -7px rgb(var(--tint) / 0.19);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html[data-tone='dark']
+  .shell
+  .task-viewport
+  :is(.entity-card, .matrix-quad, .kanban-col, .mini-cal-shell, .gantt-shell) {
+  background: var(--milk), rgb(var(--opal) / 0.79);
+}
+/* One completion control across the cards, matrix and table. */
+.shell .task-panel .mini-check {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  position: relative;
+  padding: 0;
+  width: 21px;
+  height: 21px;
+  border: 1.6px solid color-mix(in srgb, var(--st-accent) 80%, var(--ink));
+  border-radius: 50%;
+  color: white;
+  background: #ffffff36;
+  box-shadow: inset 0 1px 3px #071b3e10;
+  transition:
+    box-shadow 0.18s,
+    background-color 0.18s;
+}
+.shell .task-panel .mini-check::after {
+  content: '';
+  position: absolute;
+  inset: -7px;
+}
+.shell .task-panel .mini-check.done {
+  background: #138568;
+}
+.shell .task-panel .mini-check.cancelled {
+  background: #667994;
+}
+.shell .task-panel .mini-check:hover {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--st-accent) 18%, transparent);
+}
+.shell .task-viewport .badge {
+  white-space: nowrap;
+  flex: none;
+  border-radius: 18px;
+  line-height: 1.35;
+  font-size: 12px;
+  padding: 5px 10px;
+}
+.shell .task-viewport .tag-mini {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* A horizontal board with independently scrolling columns. */
+.shell .task-viewport :is([data-view='task-board'], .gantt-shell, .mini-cal-shell) {
   display: flex;
   flex-direction: column;
-  gap: 9px;
-  min-height: 220px;
+  min-width: 0;
 }
-.matrix-quad.q1 {
-  border-top: 3.5px solid var(--st-overdue-accent);
-}
-.matrix-quad.q2 {
-  border-top: 3.5px solid var(--st-active-accent);
-}
-.matrix-quad.q3 {
-  border-top: 3.5px solid var(--st-today-accent);
-}
-.matrix-quad.q4 {
-  border-top: 3.5px solid var(--st-cancelled-accent);
-}
-.matrix-quad-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--line);
-}
-.matrix-quad-head h3 {
-  margin: 0;
-  font-size: 14.5px;
-}
-.matrix-quad-head small {
-  color: var(--muted);
-  font-size: 12px;
-}
-.matrix-item {
-  display: flex;
+.shell main .task-viewport .view-subbar {
+  flex: none;
+  padding: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   align-items: center;
-  gap: 8px;
-  padding: 7px 9px;
-  border-radius: 9px;
-  border: 1px solid var(--st-border, var(--line));
-  border-left: 3px solid var(--st-accent, var(--st-active-accent));
-  background: var(--st-bg, #faf9fd);
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin-bottom: 10px;
 }
-.matrix-item:hover {
-  border-color: var(--st-accent, #cfc6fb);
+.shell .task-viewport .view-subbar .meta {
+  color: var(--lens-muted);
 }
-
-@media (max-width: 720px) {
-  .matrix-grid {
-    grid-template-columns: 1fr;
+.shell .task-viewport .view-subbar .cat-chip-btn {
+  flex: none;
+  white-space: nowrap;
+  color: var(--lens-muted);
+  background: transparent;
+}
+.shell .task-viewport .view-subbar .cat-chip-btn.active {
+  background: #ffffffdc;
+  color: var(--deep);
+}
+.shell main .task-viewport :is(.gantt-toolbar, .mini-cal-head) {
+  flex: none;
+  gap: 9px;
+  padding: 11px 16px;
+}
+@media (max-width: 680px) {
+  .shell main .task-viewport :is(.mini-cal-head, .gantt-toolbar) {
+    padding: 7px;
+    gap: 6px;
   }
-  .gantt-sticky-col {
-    flex: 0 0 132px;
-    width: 132px;
-    padding: 6px 8px;
+  .shell main .task-viewport :is(.mini-cal-head, .gantt-toolbar) .outline {
+    padding: 5px 7px;
+    min-height: 30px;
   }
-  .mini-cal-cell {
-    min-height: 76px;
-    padding: 4px;
+  .shell main .task-viewport .view-subbar {
+    gap: 2px;
+    margin-bottom: 6px;
+  }
+  .shell .task-viewport .view-subbar .cat-chip-btn {
+    padding: 4px 8px;
+  }
+  .shell .task-viewport .view-subbar .cat-chip-btn {
+    min-height: 32px;
+    font-size: 12px;
+  }
+}
+@container tasks (height < 410px) {
+  .shell main .task-viewport :is(.gantt-toolbar, .mini-cal-head) {
+    padding: 6px 9px;
+    gap: 5px;
+  }
+}
+@container tasks (height < 325px) {
+  .shell main .task-viewport :is(.gantt-toolbar, .mini-cal-head) {
+    padding: 4px 6px;
+  }
+  .shell main .task-viewport :is(.mini-cal-head, .gantt-toolbar) .period-choice {
+    padding: 2px;
+    min-height: 0;
+  }
+  .shell main .task-viewport .row.period-choice button.cat-chip-btn {
+    min-height: 28px;
+    padding: 4px 10px;
+    font-size: 12px;
+  }
+  .shell main .task-viewport :is(.gantt-toolbar, .mini-cal-head) {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .shell main .task-viewport :is(.gantt-toolbar, .mini-cal-head) > .row {
+    gap: 3px;
+    flex-wrap: nowrap;
+  }
+  .shell .task-viewport .gantt-toolbar .outline span,
+  .shell .task-viewport .period-suffix {
+    display: none;
   }
 }

@@ -166,8 +166,12 @@ html[data-tone='light']
   :is(.collection-panel.lens, .collection-nav.lens, .day-list.lens, .agenda .lens, .thread-pane.lens) {
   background-color: rgb(var(--opal) / 0.129);
 }
-html[data-tone='dark'] .shell :is(.cal-command.lens, .soul-page-header, .glass-heading) {
+html[data-tone='dark'] .shell :is(.cal-command.lens, .glass-heading) {
   background-color: rgb(var(--tint) / 0.21);
+}
+/* A bright horizon can pass directly behind the small heading and actions. */
+html[data-tone='dark'] .shell main .soul-page-header {
+  background-color: color-mix(in srgb, rgb(var(--tint) / 75%), rgb(5 22 50 / 75%));
 }
 html[data-tone] .shell :is(.collection-stage, .project-detail, .soul-page-content, .editor) .link,
 html[data-tone]
@@ -374,176 +378,15 @@ html .appearance-panel {
   margin-right: auto;
   animation: unfold-detail 0.44s var(--curve);
 }
-html .appearance-panel .scene-options {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 14px 10px;
-  margin: 19px 0;
-}
-html .appearance-panel .scene-set-label {
-  grid-column: 1 / -1;
-  margin-top: 6px;
-  padding: 4px 2px 0;
-  color: var(--deep);
-  font-size: 12px;
-  font-weight: 640;
-  letter-spacing: 0.04em;
-}
-html .appearance-panel .scene-options button {
-  padding: 0;
-  gap: 7px;
-  min-width: 0;
-  color: var(--muted);
-  font-weight: 515;
-  font-size: 13px;
-}
-html .appearance-panel .scene-options button[aria-pressed='true'] {
-  color: var(--deep);
-  font-weight: 630;
-}
-html .appearance-panel .scene-options button span {
-  aspect-ratio: 1.26;
-  min-width: 0;
-  border-radius: 16px;
-  background-size: cover;
-  box-shadow: var(--float);
-  transition:
-    scale 0.42s var(--spring),
-    box-shadow 0.32s;
-}
-html .appearance-panel .scene-options button[aria-pressed='true'] span {
-  outline-color: var(--accent);
-  outline-offset: 2px;
-}
-.appearance-panel .appearance-row {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  justify-content: space-between;
-  margin: 12px 0;
-}
-.appearance-row strong {
-  font-size: 14px;
-  font-weight: 540;
-}
-.appearance-choices {
-  display: flex;
-  gap: 1px;
-  align-items: center;
-  padding: 4px;
-  background: rgb(var(--tint) / 0.08);
-  border: 1px solid #fff6;
-  box-shadow: inset 0 1px 4px #2737580d;
-  border-radius: 24px;
-}
-.appearance-choices button {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 13px;
-  min-height: 32px;
-  padding: 6px 11px;
-  border-radius: 18px;
-  position: relative;
-  isolation: isolate;
-  color: var(--muted);
-  background: transparent;
-}
-.appearance-choices button[aria-pressed='true'] {
-  color: var(--deep);
-  font-weight: 590;
-}
-.appearance-choices button[aria-pressed='false']:hover {
-  background: #fff6;
-}
-.appearance-panel .material-ranges {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  grid-auto-flow: column;
-  grid-template-rows: auto auto;
-  column-gap: 24px;
-  border-top: 1px solid var(--line);
-  margin-top: 15px;
-  padding-top: 15px;
-}
-.appearance-panel .material-ranges input {
-  margin: 5px 0 10px;
-  height: 30px;
-}
-.appearance-panel .material-ranges input[type='range'] {
-  width: 100%;
-  min-width: 0;
-}
-.appearance-panel .material-ranges label {
-  font-size: 13px;
-}
-.motion-note {
-  display: none;
-}
 @media (max-width: 640px) {
   html .appearance-panel {
     max-height: calc(100dvh - var(--bar) - 16px);
     inset: var(--bar) 12px auto auto;
     padding: 17px;
   }
-  html .appearance-panel .scene-options {
-    gap: 13px 9px;
-    margin: 15px 0;
-  }
-  html .appearance-panel .scene-options button span {
-    border-radius: 13px;
-    aspect-ratio: 1;
-  }
-  .appearance-choices button {
-    padding-inline: 7px;
-    font-size: 12px;
-    min-height: 34px;
-    gap: 4px;
-  }
-  .appearance-panel .appearance-row {
-    gap: 2px;
-  }
-  .appearance-row strong {
-    font-size: 13px;
-  }
-  .appearance-panel .material-ranges {
-    column-gap: 17px;
-  }
 }
 @media (max-width: 380px) {
-  .appearance-panel .appearance-row {
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-  .appearance-panel .appearance-choices {
-    flex: 1;
-    min-width: 100%;
-    justify-content: space-evenly;
-  }
-  .appearance-panel .appearance-choices button {
-    flex: 1;
-    justify-content: center;
-    white-space: nowrap;
-  }
-  .appearance-panel .appearance-choices button:first-child {
-    flex: auto;
-  }
-  .appearance-panel .material-ranges {
-    column-gap: 12px;
-  }
-  .appearance-panel .material-ranges :is(label, output) {
-    font-size: 12px;
-  }
   .appearance-panel .scene-description {
-    display: none;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .appearance-panel .motion-note {
-    display: block;
-    font-size: 12px;
-    color: var(--muted);
-  }
-  .appearance-panel .appearance-row:has([aria-label='动态背景']) {
     display: none;
   }
 }
@@ -611,6 +454,9 @@ html[data-scene='puppy'] {
   }
 }
 .shell:has(.scene-preview[open]) > :not(.living-scene, .scene-preview) {
+  /* A widget can override inherited visibility. Hide the whole layer
+     while keeping its layout available to the wallpaper. */
+  opacity: 0;
   visibility: hidden;
 }
 .shell dialog.scene-preview {
@@ -641,13 +487,4 @@ html[data-scene='puppy'] {
   border-radius: 24px;
   background: rgb(255 255 255 / 80%);
   color: var(--ink);
-}
-
-@media (max-width: 419px) {
-  html .appearance-panel .scene-options button {
-    font-size: clamp(10px, 2.9vw, 12px);
-  }
-  html .appearance-panel .scene-options {
-    column-gap: 6px;
-  }
 }

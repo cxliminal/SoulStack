@@ -85,3 +85,17 @@
 .shell main .task-panel .cal-page :is(.cal-day-panel, .cal-grid-wrap, .cal-agenda) {
   animation: none;
 }
+
+.shell .task-panel .searchbox .clear-query {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  color: inherit;
+  margin-inline-end: -5px;
+}
+.shell .task-panel .reset-task-filters {
+  display: flex;
+  min-height: 36px;
+  margin: 6px auto 0;
+  align-items: center;
+}

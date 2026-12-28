@@ -1,70 +1,81 @@
-// xy is the centre and zw its exact velocity, in screen-height units.
+// xy in viewport heights. zw hold body length and depth, or the age and
+// strength of a pulse imparted to the water by an earlier stroke.
 uniform vec4 shoal[3];
+uniform vec4 ripples[6];
+uniform vec2 directions[6];
 
-float wake(vec2 p,float phase){
-  float r=fract(t*.22+phase);
-  float d=length(p)-r*.23;
-  return exp(-85.*abs(d))*sin(d*337.)*sin(PI*r);
+float openWater(vec2 p,vec3 plate){
+  // The pink petals float above the fish. Near the banks, separate the
+  // warmer leaf greens and their shaded edges from the blue-green water.
+  float petal=smoothstep(-.035,.012,plate.g-plate.r);
+  float bank=max(smoothstep(.61,.74,p.x)*smoothstep(.48,.61,p.y),
+                 smoothstep(.72,.9,abs(p.x-.5)*2.));
+  float clear=smoothstep(.51,.74,plate.b)*(1.-smoothstep(.136,.179,plate.g-plate.b));
+  return petal*mix(1.,clear,bank);
 }
 
-vec3 koiSprite(vec3 color,vec2 s,vec4 path,float scale,vec3 tint,float opacity,float phase){
-  vec2 heading=normalize(path.zw);
-  vec2 side=vec2(-heading.y,heading.x);
-  vec2 delta=s-path.xy;
-  // Use the same orientation on either side of a vertical tangent. A turn
-  // never swaps the image, flips an axis or blends two fish silhouettes.
-  vec2 local=vec2(dot(delta,heading),dot(delta,side));
-  float perspective=1.+heading.y*.12;
-  // An oblique view over the pond. The projected body shortens smoothly
-  // while swimming toward or away from the viewer.
-  vec2 span=scale*perspective*vec2(2.31-.34*sq(heading.y),1.36);
-  vec2 q=local/span+.5;
-  if(any(greaterThan(abs(q-.5),vec2(.58,.74))))return color;
+// A small crescent peels off on the side the fin pushed. Break up the
+// leading edge with the surface slope and let it disperse into open water.
+float wake(vec2 s,int index,float size,vec2 slope){
+  vec4 pulse=ripples[index];
+  vec2 d=(s-pulse.xy)/size;
+  float age=pulse.z;
+  if(age>=.86||pulse.w<.003||dot(d,d)>.36)return 0.;
+  vec2 axis=directions[index];
+  vec2 q=vec2(dot(d,axis),dot(d,vec2(-axis.y,axis.x)));
+  q+=.016*slope;
+  float radius=.055+.39*age;
+  float edge=length(q*vec2(1.,.78))-radius;
+  float width=.039+.049*age;
+  float fan=smoothstep(-.36,.64,q.x/radius);
+  float weight=smoothstep(0.,.16,age)*(1.-smoothstep(.19,.86,age));
+  return sin(edge*69.)*exp(-sq(edge/width))*weight*pulse.w*fan;
+}
 
-  // The body wave travels from the pectoral girdle to the tail. Deform
-  // both fins at their roots with a continuous mask, leaving the centreline
-  // intact even where the silhouette crosses it.
-  float axial=q.x;
-  float tail=1.-smoothstep(.08,.63,axial);
-  float head=smoothstep(.62,.96,axial);
-  float beat=phase*1.23+.21*sin(phase*.27);
-  q.y+=sin(beat+axial*7.6)*(.009+.065*tail);
-  q.x+=cos(beat*2.+axial*4.)*.009*tail;
-  q.y+=sin(beat-1.3)*.017*head;
-  float fin=smoothstep(.57,.72,q.x)*(1.-smoothstep(.75,.89,q.x));
-  float finBeat=sin(phase*1.48+q.x*8.);
-  q.y+=(q.y-.5)*finBeat*fin*.13;
-  if(any(greaterThan(abs(q-.5),vec2(.5))))return color;
+vec3 underwater(vec3 col,vec2 s,vec4 fish,float tile,vec2 slope,float sun){
+  float depth=fish.w;
+  vec2 local=(s-fish.xy)/(1.5*fish.z);
+  if(any(greaterThan(abs(local),vec2(.49))))return col;
+  float texels=float(textureSize(fishTex,0).y);
+  float lod=log2(texels/(1.5*fish.z*canvas.y));
+  vec2 q=local+.5+slope*(.0022+.0032*depth);
+  vec2 atlas=vec2((q.x+tile)/3.,q.y);
+  vec4 carp=textureLod(fishTex,atlas,max(0.,lod-.31+.48*depth));
 
-  float footprint=float(textureSize(fishTex,0).y)/(span.x*canvas.y);
-  vec4 texel=textureLod(fishTex,vec2(q.y-.018,1.-q.x),max(0.,log2(footprint)-.15));
-  if(texel.a<.001)return color;
-  vec3 pigment=texel.rgb/texel.a;
-  vec3 base=pigment*mix(vec3(1.),tint,.26);
-  vec3 palette=vec3(dot(pigment,vec3(.30,.59,.11)))*tint;
-  vec3 detail=mix(base,palette,smoothstep(.74,1.05,tint.b)*.46+.13);
-  detail+=vec3(.08,.06,.03)*(.5+.5*finBeat)*fin*.32;
-  float mouth=1.-smoothstep(.0,.029,length((q-vec2(.977,.494))*vec2(2.,1.)));
-  float breath=smoothstep(.7,1.,sin(phase*1.32))*smoothstep(-.55,.25,sin(phase*.24));
-  detail=mix(detail,vec3(.035,.02,.015),mouth*(.16+.52*breath));
-  return mix(color,detail,texel.a*opacity);
+  // Soft penumbra on the lake bed. A high fish is farther from the bed.
+  vec2 shadeUV=atlas-vec2(.012,.052)*(1.-.53*depth);
+  float shadow=textureLod(fishTex,shadeUV,5.03-.58*depth).a;
+  col*=1.-vec3(.182,.128,.106)*shadow;
+  vec3 skin=carp.rgb*(.84+.26*sun);
+  skin+=carp.a*vec3(.098,.11,.11)*smoothstep(.85,1.45,sun);
+  skin=mix(skin,vec3(.31,.58,.54)*carp.a,.044+.17*depth);
+  return col+(skin-col*carp.a)*(.96-.205*depth);
 }
 
 vec3 shade(){
-  vec2 s=planar(uv);
-  vec2 p=landscape();
-  vec3 col=photo(p);
-  float ripple=wake(s-vec2(.32*ratio,.16),0.)+wake(s+vec2(.31*ratio,.07),.48);
-  float shade=noise(p*vec2(18.,28.)-vec2(t*.12,t*.22));
-  float water=smoothstep(.55,.79,col.g)*smoothstep(.39,.68,col.b);
-  float size=min(1.,ratio*.9+.38);
-  // The smaller carp always passes below the two adults.
-  col=koiSprite(col,s,shoal[2],.052*size,vec3(1.08,.76,.34),water*.78,t*3.9+1.35);
-  col=koiSprite(col,s,shoal[1],.073*size,vec3(.74,.91,1.02),water*.87,t*4.7+2.9);
-  col=koiSprite(col,s,shoal[0],.09*size,vec3(1.04,.84,.62),water*.9,t*4.5);
-  col+=vec3(.16,.12,.1)*ripple*water;
-  col+=vec3(.075,.064,.055)*water*(shade-.41);
-  float caustic=noise(p*vec2(31.,48.)+vec2(t*.12,-t*.17));
-  col+=vec3(.34,.56,.45)*smoothstep(.74,.94,caustic)*water*.06;
-  return col;
+  vec2 s=planar(uv), p=landscape();
+  vec3 plate=photo(p);
+  float water=openWater(p,plate);
+  vec2 drift=vec2(t*.12,t*.17);
+  float light=noise(p*vec2(17.,27.)-drift);
+  float crossed=noise(p*vec2(32.,53.)+vec2(drift.x,-drift.y));
+  vec2 slope=vec2(light,crossed)*2.-1.;
+  float waves=0.;
+  for(int i=0;i<3;i++){
+    waves+=wake(s,i*2,shoal[i].z,slope)+wake(s,i*2+1,shoal[i].z,slope);
+  }
+
+  // Sunlight focuses along moving ridges. Both the pigment and the
+  // highlights are seen through the same surface, including the tail wake.
+  float lens=noise(p*vec2(39.,64.)+.58*slope+drift);
+  float ridge=abs(lens*.45+light*.35+crossed*.20-.56);
+  float caustic=(1.-smoothstep(.0,.068,ridge))*(.25+.75*light);
+  vec3 col=plate;
+  for(int i=0;i<3;i++){
+    col=underwater(col,s,shoal[i],float(i),slope+waves,light+.88*caustic);
+  }
+  col+=vec3(.071,.058,.045)*(light-.45);
+  col+=vec3(.033,.042,.035)*caustic;
+  col+=vec3(.112,.098,.079)*waves*(.65+.77*light);
+  return mix(plate,col,water);
 }

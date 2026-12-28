@@ -1,7 +1,7 @@
 // Use independent browser contexts to catch client-only changes to saved geometry.
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { chromium } from 'playwright-core'
+import { launchChrome } from './ui-browser.mjs'
 import { appFor } from '../server/app.mjs'
 import { fixture } from '../tests/fixture.mjs'
 
@@ -12,7 +12,7 @@ await once(server, 'listening')
 const url = 'http://127.0.0.1:' + server.address().port
 let browser
 try {
-  browser = await chromium.launch({ channel: 'chrome' })
+  browser = await launchChrome()
   const errors = []
   const writes = []
   const device = async (width = 1440, height = 900) => {
@@ -175,6 +175,15 @@ try {
   const action = page.locator('.widget-create-action-row input')
   await action.nth(0).fill('去待办')
   await action.nth(1).fill('#tasks')
+  const previewLinks = page.locator('.widget-create-preview a[href="#tasks"]')
+  assert.equal(await previewLinks.count(), 2)
+  assert.ok(
+    await previewLinks.evaluateAll((links) => links.every((link) => {
+      link.focus()
+      return link !== document.activeElement
+    })),
+    '预览中的正文和快捷操作不能跳走或抢走输入焦点',
+  )
   await saved(page, () => page.getByRole('button', { name: '保存卡片' }).click())
   await page.getByRole('button', { name: '完成', exact: true }).click()
   const first = await page.request
@@ -192,6 +201,7 @@ try {
     assert.equal(await card(current, 'learning').count(), 0, 'unexpected hidden widget')
     assert.equal(await card(current, 'folia').getAttribute('data-widget-size'), '2x1')
     await current.getByText('跨设备验证', { exact: true }).first().waitFor()
+    await current.getByRole('link', { name: '去待办', exact: true }).waitFor()
     const photo = current.getByAltText('标志').first()
     await photo.scrollIntoViewIfNeeded()
     assert.match(await photo.getAttribute('src'), /^data:image\/png;base64,/)

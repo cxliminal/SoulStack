@@ -1,8 +1,7 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
-import { animate, motion, useMotionValue, useReducedMotion } from 'motion/react'
+import { slideFrom, useReducedMotion } from './transitions'
 import { LayoutGrid } from 'lucide-react'
 import { defaultDock } from '../shared/dock.mjs'
-import { spring } from './liquid'
 
 // A drag previews each destination without mounting its page. Normal taps,
 // keyboard activation and modified clicks keep their native link behavior.
@@ -20,9 +19,8 @@ export function Dock({ buttons, current, drawer, badge, customize, compact }) {
         ? 'launcher'
         : current
   const still = useReducedMotion()
-  const x = useMotionValue(0)
-  const width = useMotionValue(0)
-  const height = useMotionValue(0)
+  const glass = useRef(null)
+  const settling = useRef(null)
 
   // Fit longer labels and extra buttons within the space between the
   // logo and tools. Keep all desktop destinations available as icons.
@@ -56,18 +54,17 @@ export function Dock({ buttons, current, drawer, badge, customize, compact }) {
   useLayoutEffect(() => {
     const dock = navBar.current
     const port = dock.querySelector('.port.active')
+    const highlight = glass.current
     const align = () => {
-      x.jump(port.offsetLeft)
-      width.jump(port.offsetWidth)
-      height.jump(port.offsetHeight)
+      settling.current?.cancel()
+      highlight.style.translate = port.offsetLeft + 'px'
+      highlight.style.width = port.offsetWidth + 'px'
+      highlight.style.height = port.offsetHeight + 'px'
     }
     if (preview && !still) return
-    if (still || !width.get()) align()
-    else {
-      animate(x, port.offsetLeft, spring)
-      animate(width, port.offsetWidth, spring)
-      height.jump(port.offsetHeight)
-    }
+    const from = !still && highlight.style.width ? highlight.getBoundingClientRect() : null
+    align()
+    settling.current = slideFrom(highlight, from)
     let size = [dock.offsetWidth, port.offsetLeft, port.offsetWidth, port.offsetHeight].join('/')
     const observer = new ResizeObserver(() => {
       const next = [dock.offsetWidth, port.offsetLeft, port.offsetWidth, port.offsetHeight].join('/')
@@ -77,7 +74,7 @@ export function Dock({ buttons, current, drawer, badge, customize, compact }) {
     observer.observe(dock)
     observer.observe(port)
     return () => observer.disconnect()
-  }, [selected, preview, still, x, width, height, layout])
+  }, [selected, preview, still, layout])
 
   function start(event) {
     preventClick.current = false
@@ -120,8 +117,10 @@ export function Dock({ buttons, current, drawer, badge, customize, compact }) {
     if (next && !still) {
       const span = next.offsetWidth
       const left = event.clientX - gesture.box.left - span / 2 - 1
-      width.jump(span)
-      x.jump(Math.max(4, Math.min(left, gesture.box.width - span - 6)))
+      const x = Math.max(4, Math.min(left, gesture.box.width - span - 6))
+      settling.current?.cancel()
+      glass.current.style.width = span + 'px'
+      glass.current.style.translate = x + 'px'
     }
     setPreview(next?.dataset.port ?? null)
   }
@@ -170,8 +169,6 @@ export function Dock({ buttons, current, drawer, badge, customize, compact }) {
       'port ' +
       (key === 'launcher' || defaultDock.includes(key) ? key : 'extra-port') +
       (selected === key ? ' active' : ''),
-    whileTap: { scale: 0.92 },
-    transition: spring,
   })
 
   return (
@@ -206,10 +203,10 @@ export function Dock({ buttons, current, drawer, badge, customize, compact }) {
         }
       }}
     >
-      <motion.i className="liquid-selection" aria-hidden="true" style={{ x, width, height }} />
+      <i ref={glass} className="liquid-selection" aria-hidden="true" />
       {buttons.map(({ route: key, label, Icon, name }) => {
         return (
-          <motion.a
+          <a
             {...portProps(key)}
             key={key}
             href={'#' + key}
@@ -221,10 +218,10 @@ export function Dock({ buttons, current, drawer, badge, customize, compact }) {
             <Icon size={19} strokeWidth={selected === key ? 2.2 : 1.85} />
             <span className="port-label">{label}</span>
             {badge(key)}
-          </motion.a>
+          </a>
         )
       })}
-      <motion.button
+      <button
         {...portProps('launcher')}
         title="打开菜单"
         aria-label="更多功能"
@@ -234,7 +231,7 @@ export function Dock({ buttons, current, drawer, badge, customize, compact }) {
       >
         <LayoutGrid size={18} />
         <span className="port-label">更多</span>
-      </motion.button>
+      </button>
     </nav>
   )
 }

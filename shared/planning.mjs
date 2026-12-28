@@ -1,3 +1,4 @@
+import { clockMinute as minute } from './clock-minute.mjs'
 import { DateTime } from 'luxon'
 import { calendarForLookup, isChineseWorkday } from './holidays.mjs'
 
@@ -11,12 +12,7 @@ export const DEFAULT_HOURS = Object.freeze({
   defaultMinutes: 30,
 })
 
-function minute(time) {
-  if (typeof time !== 'string' || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)) return NaN
-  return Number(time.slice(0, 2)) * 60 + Number(time.slice(3))
-}
-
-function clock(n) {
+export function clock(n) {
   return String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0')
 }
 

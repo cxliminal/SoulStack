@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { mkdir } from 'node:fs/promises'
-import { chromium } from 'playwright-core'
+import { launchChrome } from './ui-browser.mjs'
 import { DateTime } from 'luxon'
 import { appFor } from '../server/app.mjs'
 import { tx } from '../server/db.mjs'
@@ -136,7 +136,7 @@ try {
   await once(server, 'listening')
   const url = 'http://127.0.0.1:' + server.address().port
 
-  browser = await chromium.launch({ channel: 'chrome' })
+  browser = await launchChrome()
   const context = await browser.newContext({ viewport: { width: 1366, height: 900 } })
   page = await context.newPage()
   page.on('pageerror', (e) => errors.push(e.message))
@@ -255,6 +255,22 @@ try {
   await page.getByRole('tab', { name: '甘特图' }).click()
   await page.locator('[data-view="projects-gantt"] .gantt-bar').first().waitFor()
   await page.screenshot({ path: '.local/projects-gantt.png', fullPage: false })
+  const desktop = page.viewportSize()
+  await page.setViewportSize({ width: 375, height: 740 })
+  await page.waitForFunction(() => {
+    const pane = document.querySelector('.gantt-scroll')
+    const label = pane.querySelector('.gantt-sticky-col').getBoundingClientRect()
+    const marker = pane.querySelector('.gantt-header .gantt-today-line').getBoundingClientRect()
+    const width = pane.getBoundingClientRect().right - label.right
+    return marker.left > label.right && marker.left < label.right + width * 0.6
+  })
+  const timeline = page.getByRole('region', { name: '甘特图时间轴' })
+  await timeline.evaluate((el) => (el.scrollLeft = 420))
+  await page.setViewportSize({ width: 430, height: 740 })
+  await timeline.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+  assert.equal(await timeline.evaluate((el) => el.scrollLeft), 420, '调整宽度保留手动定位的日期')
+  await page.setViewportSize(desktop)
+  await page.getByRole('button', { name: '回到今天', exact: true }).click()
 
   await page.getByRole('tab', { name: '日历' }).click()
   await page.locator('[data-view="projects-calendar"] .mini-cal-cell').first().waitFor()
@@ -299,7 +315,7 @@ try {
     ['卡片', '[data-view="task-cards"] .entity-card.state-delayed', '.local/tasks-cards-states.png'],
     ['看板', '[data-view="task-board"] .kanban-card.state-delayed', '.local/tasks-board-states.png'],
     ['甘特图', '[data-view="tasks-gantt"] .gantt-bar.is-task-state', '.local/tasks-gantt-states.png'],
-    ['日历', '[data-view="tasks-calendar"] .cal-cell[data-date] .cal-pill', null],
+    ['日历', '[data-view="tasks-calendar"] .cal-cell[data-cell-date] .cal-pill', null],
     ['表格', '[data-view="task-table"] tbody tr.state-delayed', '.local/tasks-table-states.png'],
     ['四象限', '[data-view="task-matrix"] .matrix-item', '.local/tasks-matrix.png'],
   ]) {
@@ -379,6 +395,10 @@ try {
       await page.getByRole('tab', { name, exact: true }).click()
       const area = page.locator(selector).first()
       await area.waitFor()
+      if (name === '四象限') {
+        const overflow = await page.locator('.q1 .matrix-items').evaluate((el) => getComputedStyle(el).overflowY)
+        assert.equal(overflow, viewport.width > 720 ? 'auto' : 'visible', '窄屏四象限应只滚动外层列表')
+      }
       const result = await area.evaluate(async (element) => {
         const toolbar = document.querySelector('.task-panel .view-toolbar')
         const start = toolbar.getBoundingClientRect().top

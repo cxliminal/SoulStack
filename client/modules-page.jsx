@@ -45,7 +45,8 @@ import {
   getModule,
   mergeCatalog,
 } from '../shared/modules.mjs'
-import { api, go, Modal, PageShell, useStack, formatDate } from './common'
+import { api, go, useStack, formatDate } from './common'
+import { Modal, PageShell } from './page-shell'
 import { CustomExtensionBuilder } from './custom-extension'
 import { ModuleIcon } from './module-icon'
 import './modules-page.css'
@@ -152,7 +153,9 @@ function UninstallModuleView({ mod, onClose, onDone }) {
                         ? '停止全部下载，清除任务、来源设置和去重索引。已下载的文件和本机运行环境会保留。'
                         : mod.id === 'video-encoder'
                           ? '请先完成或取消所有任务。永久清空编码任务和处理报告，保留原视频和已导出的文件。'
-                          : '永久清空该自定义扩展内已录入的全部业务记录（扩展定义仍保留在扩展中心，可随时重装）。'}
+                          : mod.id === 'music-player'
+                            ? '清除本机工作区中所有账号导入的 QQ 音乐歌单，并断开音源。QQ 音乐原歌单、浏览器中的本地曲库与文件会保留。'
+                            : '永久清空该自定义扩展内已录入的全部业务记录（扩展定义仍保留在扩展中心，可随时重装）。'}
               </p>
             </button>
           </div>

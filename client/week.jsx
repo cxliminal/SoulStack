@@ -1,17 +1,15 @@
-import { useState } from 'react'
+import { useVisitState } from './visit-state'
 import { DateTime } from 'luxon'
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
-import { motion, useReducedMotion } from 'motion/react'
-import { LiquidSelection, spring } from './liquid'
+import { LiquidSelection } from './liquid'
 import { DatePager } from './date-pager'
 
 const days = Array.from('一二三四五六日')
-export function Week({ today, selected, onSelect, scheduled }) {
+export function Week({ today, selected, onSelect, scheduled, memory }) {
   // The Today dashboard has enough room for the full month. Keeping it open
   // makes the calendar useful at a glance while the control still lets users
   // switch back to the compact week view when they need it.
-  const [expanded, setExpanded] = useState(true)
-  const still = useReducedMotion()
+  const [expanded, setExpanded] = useVisitState(memory, 'monthExpanded', true)
   const date = DateTime.fromISO(selected, { zone: 'Asia/Shanghai' })
   const unit = expanded ? 'month' : 'week'
   const step = (n) => onSelect(date.plus({ [unit]: n }).toISODate())
@@ -27,9 +25,8 @@ export function Week({ today, selected, onSelect, scheduled }) {
           const iso = day.toISODate()
           const n = scheduled.get(iso) || 0
           const active = value === iso
-          const Day = preview ? 'button' : motion.button
           return (
-            <Day
+            <button
               type="button"
               key={iso}
               className={expanded && day.month !== current.month ? 'outside' : ''}
@@ -43,8 +40,6 @@ export function Week({ today, selected, onSelect, scheduled }) {
                 'aria-label': day.month + '月' + day.day + '日 星期' + days[i % 7] + '，' + n + ' 项待办',
                 title: n + ' 项待办',
                 onClick: () => onSelect(iso),
-                whileTap: still ? undefined : { scale: 0.88 },
-                transition: spring,
               })}
             >
               {active &&
@@ -55,7 +50,7 @@ export function Week({ today, selected, onSelect, scheduled }) {
                 ))}
               <b>{day.day}</b>
               <i className={n ? 'has-tasks' : 'task-dot'} />
-            </Day>
+            </button>
           )
         })}
       </div>

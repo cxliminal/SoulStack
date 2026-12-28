@@ -3,7 +3,7 @@ import { Decoration, EditorView, ViewPlugin, WidgetType, showTooltip } from '@co
 import { closeCompletion, startCompletion } from '@codemirror/autocomplete'
 import { syntaxTree } from '@codemirror/language'
 import { parseNote, wikiParts, localLink } from '../shared/note-document.mjs'
-import { resolveLink } from '../shared/note-links.mjs'
+import { resolveLink } from '../shared/note-catalog.mjs'
 import { isEmbeddable, parseTable, paragraphMove, webURL } from './note-writing-data.mjs'
 
 import { TableRow } from './note-live-table.mjs'

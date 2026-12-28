@@ -1,14 +1,13 @@
 import { once } from 'node:events'
 import { mkdir, writeFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
-import { chromium, firefox, webkit } from 'playwright-core'
+import { engine, launchUiBrowser } from './ui-browser.mjs'
 import express from 'express'
 import { agentModes } from '../shared/agent-modes.mjs'
 import { fixture } from '../tests/fixture.mjs'
 import { appFor } from '../server/app.mjs'
 import { createThread } from '../server/threads.mjs'
 
-const engine = process.env.UI_ENGINE || 'chrome'
 const longHistory = process.env.PARITY_HISTORY === '1'
 const path = process.env.PARITY_PATH || '.local/chat-parity/' + engine + (longHistory ? '-history' : '')
 const turnCount = longHistory ? 6 : 1
@@ -101,10 +100,7 @@ try {
       rows.push({ stage, mode, id: thread.id })
     }
   }
-  browser =
-    engine === 'chrome'
-      ? await chromium.launch({ channel: 'chrome' })
-      : await { webkit, firefox }[engine].launch({ executablePath: process.env.UI_EXECUTABLE })
+  browser = await launchUiBrowser()
   const page = await browser.newPage({
     locale: 'zh-CN',
     viewport: { width: 1440, height: 900 },
@@ -299,6 +295,24 @@ try {
     await page.getByText('已整理项目计划，下一步是确认会议时间。', { exact: true }).first().waitFor()
     assert.equal(await input.inputValue(), '保留这份草稿')
   }
+  // A draft can wrap without a keystroke when a sidebar or window changes width.
+  const reflow = '把今天的讨论整理成会议笔记，标记需要回复的内容和下一步行动。'
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await settle()
+  await input.fill(reflow)
+  await settle()
+  const height = () => input.evaluate((el) => el.clientHeight)
+  const wide = await height()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await settle()
+  const narrow = await height()
+  assert.ok(narrow > wide, '缩窄窗口后，草稿应按折行增高')
+  assert.ok(await input.evaluate((el) => el.scrollHeight <= el.clientHeight + 1), '短草稿不应被裁切')
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await settle()
+  assert.equal(await height(), wide, '恢复宽屏后应收回多余高度')
+  assert.equal(await input.inputValue(), reflow)
+  report.draftHeight = { wide, narrow }
   assert.deepEqual(errors, [])
   console.log(
     engine +

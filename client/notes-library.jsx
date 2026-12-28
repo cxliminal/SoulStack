@@ -45,7 +45,7 @@ import { buildNoteTree } from './note-tree.mjs'
 import { readNoteSetting, storeNoteSetting } from './note-workbench.mjs'
 import { FilterPicker } from './note-filters'
 import { api } from './common'
-import { folderOf, inFilter, titleOf } from '../shared/note-links.mjs'
+import { folderOf, inFilter, titleOf } from '../shared/note-catalog.mjs'
 
 export function Tool({ label, icon: Icon, size = 16, children, active = false, ...other }) {
   return (
@@ -319,6 +319,7 @@ export function LibrarySidebar({
   }
   const show = (group) => browse((prev) => (prev === group ? null : group))
   const kind = filter.kind
+  const scopeName = showingTree ? '笔记库' : activeFilter?.[1] || (kind === 'tag' ? '#' : '') + filter.name
   const move = (folder) => ({
     onDragOver: (e) => {
       if (drag.current.length) {
@@ -473,13 +474,11 @@ export function LibrarySidebar({
         <div className="nt-row nt-filters">
           <button
             className="nt-scope"
-            aria-label="筛选笔记"
+            aria-label={'筛选笔记，' + scopeName}
             aria-expanded={browsing === 'scope'}
             onClick={() => show('scope')}
           >
-            <span>
-              {showingTree ? '笔记库' : activeFilter?.[1] || (kind === 'tag' ? '#' : '') + filter.name}
-            </span>
+            <span>{scopeName}</span>
             <ChevronDown size={14} />
           </button>
           <span className="nt-total">

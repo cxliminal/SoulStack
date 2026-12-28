@@ -1,9 +1,10 @@
-import { approvalSettings, saveApprovalSettings } from './approval-settings.mjs'
+import { workspaceState } from './workspace-state.mjs'
+import { saveApprovalSettings } from './approval-settings.mjs'
 import { mountVideoEncoder } from './video-encoder.mjs'
 import { mountMedia } from './media/queue.mjs'
 import { findRecordRequest, writeRecordRequest } from './record-requests.mjs'
-import { navigationState, saveNavigation } from './navigation-settings.mjs'
-import { homeLayoutState, saveHomeLayout } from './home-layout.mjs'
+import { saveNavigation } from './navigation-settings.mjs'
+import { saveHomeLayout } from './home-layout.mjs'
 import { mountNoteAssist } from './note-assist.mjs'
 import { mountNoteRelationships } from './note-relationships.mjs'
 import {mountNoteMedia} from './note-media.mjs'
@@ -12,13 +13,15 @@ import { searchDetails } from './search.mjs'
 import express from 'express'
 import { z } from 'zod'
 import { fileURLToPath } from 'node:url'
-import { check, tx, local, zone, one } from './db.mjs'
+import { clientAssets } from './client-assets.mjs'
+import { foliaModel } from './music/folia-models.mjs'
+import { check, tx, local, one } from './db.mjs'
 import { mutate, records, list, normalizeTags } from './store.mjs'
-import { fieldDirectory, manageField } from './person-fields.mjs'
-import { birthdayState, setBirthdayDefaults } from './birthdays.mjs'
-import { relationTypes, createRelations, manageRelationType } from './relation-types.mjs'
-import { projectCategories, manageProjectCategory } from './project-categories.mjs'
-import { projectOrder, saveProjectOrder } from './project-order.mjs'
+import { manageField } from './person-fields.mjs'
+import { setBirthdayDefaults } from './birthdays.mjs'
+import { createRelations, manageRelationType } from './relation-types.mjs'
+import { manageProjectCategory } from './project-categories.mjs'
+import { saveProjectOrder } from './project-order.mjs'
 import { chat, decide, decideBatch } from './chat.mjs'
 import { localLookup } from './workspace-search.mjs'
 import { mountNativeChat } from './native-agent.mjs'
@@ -50,22 +53,18 @@ import {
   readChat,
   readRecord,
   multipart,
-  conversationList,
   download,
-  withRecordAttachments,
 } from './attachments.mjs'
 import { preview, previewDraft } from './preview.mjs'
-import { observationState, decideObservation } from './observations.mjs'
+import { decideObservation } from './observations.mjs'
 import {
-  detectAllMemoryConflicts,
   detectConflictsForCandidate,
   parseConflictDraft,
   dismissMemoryConflict,
-  listConflictDismissals,
 } from './memory-conflicts.mjs'
 import { hybridRetrieveMemories, selectCoreMemories } from './memory-retrieval.mjs'
-import { threadList, archivedThreadList, createThread, manageThread } from './threads.mjs'
-import { threadSidebar, manageThreadSidebar } from './thread-sidebar.mjs'
+import { createThread, manageThread } from './threads.mjs'
+import { manageThreadSidebar } from './thread-sidebar.mjs'
 import {
   ensureDefaultWorkspaceDirs,
   workspaceDirList,
@@ -74,10 +73,10 @@ import {
 } from './workspaces.mjs'
 import { taskDetails, manageSubtask, manageNote, manageLink, manageTaskPerson } from './task-details.mjs'
 import { reorderStages, createPlanWithTemplate } from './learning.mjs'
-import { reviewState, reviewCard, updateReviewConfig, convertBlockerToCard } from './learning-review.mjs'
-import { focusState, startFocus, controlFocus } from './focus.mjs'
+import { reviewCard, updateReviewConfig, convertBlockerToCard } from './learning-review.mjs'
+import { startFocus, controlFocus } from './focus.mjs'
 import { getFocusReview, saveFocusReview } from './focus-review.mjs'
-import { automationsState, manageAutomation, manageAutomationRun, executeAutomation } from './automations.mjs'
+import { manageAutomation, manageAutomationRun, executeAutomation } from './automations.mjs'
 import {
   mcpState,
   updateMcpConfig,
@@ -122,7 +121,7 @@ import {
   exportReadable,
 } from './backup.mjs'
 import { quickSummary, menubarStatus } from './quick.mjs'
-import { mountPlanning, timeBlocks, planningPreferences } from './planning.mjs'
+import { mountPlanning, timeBlocks } from './planning.mjs'
 import { buildIcsFeed } from '../shared/calendar.mjs'
 import {
   voiceConfig,
@@ -175,7 +174,7 @@ import {
   aiClassifyGithubRepos,
   exportGithubStars,
 } from './github-stars.mjs'
-import { MOBILE_HEADER, mobilePathAllowed, mobileRequestAllowed, mobileStateView } from './mobile-access.mjs'
+import { MOBILE_HEADER, mobilePathAllowed, mobileRequestAllowed } from './mobile-access.mjs'
 import {
   searchMusic,
   connectNavidrome,
@@ -186,8 +185,14 @@ import {
   connectGateway,
   startGatewayQrLogin,
   pollGatewayQrLogin,
+  cancelQrLogin,
+  musicDevices,
+  closeMusicSessions,
+  musicLibrary,
   searchGateway,
   streamSource,
+  sourcePlaybackInfo,
+  sourceCover,
   getGatewayLyrics,
   sessionInfo,
   fallbackTheme,
@@ -225,9 +230,12 @@ export function appFor(
     voiceList = listMacVoices,
     sqlAssistModel = assistSql,
     mediaOptions,
+    musicProviders,
+    musicStreamFetch,
     encoderOptions,
     githubFetch = fetch,
     githubClassifyModel = classifyGithubStars,
+    clientRoot = fileURLToPath(new URL('../dist', import.meta.url)),
     mobileToken = process.env.SOULSTACK_MOBILE_TOKEN || '',
   } = {},
 ) {
@@ -386,84 +394,7 @@ export function appFor(
     }
     return res.status(503).json({ error: '网络定位暂时不可用' })
   })
-  app.get('/api/state', async (req, res) => {
-    const now = clock?.() || local()
-    await ensureDefaultWorkspaceDirs(pool)
-    const result = await tx(
-      pool,
-      async (db) => {
-        const localClock = req.get('X-SoulStack-Clock') === 'local'
-        res.vary('X-SoulStack-Clock')
-        const { token, running, ends } = await one(
-          db,
-          `SELECT token, f.id IS NOT NULL AS running, f."phaseEndsAt" AS ends
-           FROM workspace_revision LEFT JOIN focus_sessions f ON f.status='running' WHERE singleton`,
-        )
-        // The browser computes elapsed time locally. A phase ending changes
-        // status even if the worker hasn't committed the transition yet.
-        const expired = Boolean(ends && Date.parse(ends) <= +now)
-        const stamp = Math.floor(+now / (running && !localClock && !expired ? 1000 : 60_000))
-        const tag = `W/"ss-${token}-${localClock ? 'local' : 'live'}-${stamp}-${Number(expired)}"`
-        res.set('ETag', tag)
-        if (req.get('If-None-Match') === tag) return null
-        const allRecords = await withRecordAttachments(db, await records(db, { includeHidden: true }))
-        const modules = await listInstalledModules(db)
-        const customExtensions = await listCustomExtensions(db)
-        const mcp = modules.find((m) => m.moduleId === 'mcp')
-        return {
-          today: now.toISODate(),
-          revision: token,
-          zone,
-          modules,
-          customExtensions,
-          approvalSettings: await approvalSettings(db),
-          navigation: await navigationState(db,modules,customExtensions),
-          homeLayout: await homeLayoutState(db),
-          holidays: await holidayConfig(db),
-          timeBlocks: await timeBlocks(db),
-          planning: await planningPreferences(db),
-          observations: await observationState(db, now),
-          memoryConflicts: detectAllMemoryConflicts(
-            allRecords,
-            await listConflictDismissals(db),
-            now.toISODate(),
-          ),
-          defaults: await defaults(db),
-          personFields: await fieldDirectory(db),
-          records: allRecords,
-          relationTypes: await relationTypes(db),
-          projectCategories: await projectCategories(db),
-          projectOrder: await projectOrder(db, allRecords),
-          ...(await birthdayState(db, allRecords, now)),
-          focus: await focusState(db, now, { localClock }),
-          learningReview: await reviewState(db, now),
-          automations: await automationsState(db),
-          notifications: await notificationHubState(db),
-          meetings: await meetingsList(db, transcripts.sessionId),
-          mcp: mcp ? { revision: mcp.revision } : null,
-          workspaceDirs: await workspaceDirList(db),
-          threads: await threadList(db),
-          threadSidebar: { ...(await threadSidebar(db)), archived: await archivedThreadList(db) },
-          conversations: await conversationList(db),
-          proposals: (await db.query(`SELECT p.id,p."conversationId",p.kind,p.op,p."targetId",p.before,
-              CASE WHEN p.status='pending' AND p.kind='note' AND p.guards->'noteSource'->>'directory'='true'
-                THEN jsonb_build_object('path',p.changes->'path','markdown',left(p.changes->>'markdown',280),
-                  'truncated',length(p.changes->>'markdown')>280)
-                ELSE p.changes END AS changes,
-              p.evidence,p."dependsOn",p.guards,p.status,p.error,p.receipt,p.ordinal,p."createdAt",
-              COALESCE(a.automatic,false) AS automatic
-            FROM proposals p LEFT JOIN approvals a ON a."proposalId"=p.id ORDER BY p."createdAt",p.ordinal`)).rows,
-          receipts: (
-            await db.query(`SELECT r.id,r.actor,r.kind,r.op,r."targetId",r.title,r."proposalId",r."revertedBy",r."revertedReceiptId",r."createdAt",a.id AS "approvalId",a.automatic
-      FROM receipts r LEFT JOIN approvals a ON a."proposalId"=r."proposalId" ORDER BY r."createdAt" DESC`)
-          ).rows,
-        }
-      },
-      false,
-    )
-    if (result === null) return res.status(304).end()
-    res.json(req.soulstackMobile ? mobileStateView(result) : result)
-  })
+  app.get('/api/state', workspaceState(pool, { clock, transcripts }))
   app.post('/api/search/details', async (req, res) => {
     res.json(await tx(pool, (db) => searchDetails(db, req.body), false))
   })
@@ -726,6 +657,7 @@ export function appFor(
     res.json(await createBackup(pool, { trigger: 'manual', now: clock?.() || local() }))
   })
   app.post('/api/backups/:id/restore', async (req, res) => {
+    const devicesBeforeRestore = await pool.query('SELECT device_key FROM music_source_logins')
     res.json(
       await restoreBackup(pool, req.params.id, {
         confirmFilename: req.body?.confirmFilename,
@@ -738,6 +670,7 @@ export function appFor(
         resumeWorker: workerControl?.resume || null,
       }),
     )
+    await closeMusicSessions(devicesBeforeRestore.rows.map((row) => row.device_key))
   })
   app.post('/api/backups/:id/delete', async (req, res) => {
     res.json(await deleteBackupRun(pool, req.params.id))
@@ -906,7 +839,22 @@ export function appFor(
   const encoder = mountVideoEncoder(app, pool, encoderOptions)
 
   // ===== Music Player Extension (/api/music/*) =====
-  app.use('/api/music', requireInstalledModule(pool, 'music-player'))
+  const devices = musicDevices(pool, musicProviders)
+  app.use('/api/music', requireInstalledModule(pool, 'music-player'), (req, _res, next) => {
+    devices.authorize(req, req.body?.sessionId)
+    next()
+  })
+  app.param('sessionId', (req, _res, next, id) => {
+    devices.authorize(req, id)
+    next()
+  })
+  app.post('/api/music/folia-model/:name', async (req, res) => {
+    const path = await foliaModel(req.params.name)
+    if (!res.destroyed) res.type('application/octet-stream').sendFile(path)
+  })
+  app.post('/api/music/source/restore', async (req, res) => {
+    res.json(await devices.restore(req))
+  })
   app.get('/api/music/search', async (req, res) => {
     res.json(await searchMusic(req.query.term))
   })
@@ -920,6 +868,7 @@ export function appFor(
     res.json(sessionInfo(req.params.sessionId))
   })
   app.get('/api/music/navidrome/stream/:sessionId/:songId', async (req, res) => {
+    res.set('Cache-Control', 'private, no-store')
     await navidromeStream(req.params.sessionId, req.params.songId, req, res)
   })
   app.get('/api/music/navidrome/cover/:sessionId/:coverId', async (req, res) => {
@@ -929,19 +878,58 @@ export function appFor(
     res.json(await navidromeLyrics(req.body?.sessionId, req.body?.songId))
   })
   app.post('/api/music/source/session', async (req, res) => {
-    res.json(await connectGateway(req.body || {}))
+    res.json(await devices.finish(req, res, await connectGateway(req.body || {})))
   })
   app.post('/api/music/source/qr/start', async (req, res) => {
-    res.json(await startGatewayQrLogin(req.body || {}))
+    const controller = new AbortController()
+    res.once('close', () => {
+      if (!res.writableFinished) controller.abort()
+    })
+    const result = await startGatewayQrLogin(req.body || {}, { musicProviders, signal: controller.signal })
+    if (controller.signal.aborted) return cancelQrLogin(result.loginSessionId)
+    res.set('Cache-Control', 'no-store').json(result)
   })
   app.post('/api/music/source/qr/poll', async (req, res) => {
-    res.json(await pollGatewayQrLogin(req.body?.loginSessionId))
+    const result = await pollGatewayQrLogin(req.body?.loginSessionId)
+    res.json(result.status === 'success' ? await devices.finish(req, res, result) : result)
+  })
+  app.post('/api/music/source/qr/cancel', (req, res) => {
+    cancelQrLogin(req.body?.loginSessionId)
+    res.sendStatus(204)
+  })
+  app.post('/api/music/source/disconnect', async (req, res) => {
+    await devices.disconnect(req, res)
+    res.sendStatus(204)
+  })
+  app.post('/api/music/source/status', (req, res) => {
+    res.set('Cache-Control', 'no-store').json(sessionInfo(req.body?.sessionId))
+  })
+  for (const action of ['playlists', 'playlist', 'playlist/import', 'playlist/remove', 'library']) {
+    app.post('/api/music/source/' + action, async (req, res) => {
+      const controller = new AbortController()
+      res.once('close', () => {
+        if (!res.writableFinished) controller.abort()
+      })
+      const result = await musicLibrary(pool, action, req.body || {}, controller.signal)
+      if (!controller.signal.aborted) res.set('Cache-Control', 'no-store').json(result)
+    })
+  }
+  app.get('/api/music/source/playlist-cover/:sessionId/:playlistId', async (req, res) => {
+    await sourceCover(req.params.sessionId, req.params.playlistId, res, { playlist: true })
   })
   app.post('/api/music/source/search', async (req, res) => {
     res.json(await searchGateway(req.body?.sessionId, req.body?.query))
   })
   app.get('/api/music/source/stream/:sessionId/:trackId', async (req, res) => {
-    await streamSource(req.params.sessionId, req.params.trackId, req, res)
+    res.set('Cache-Control', 'private, no-store')
+    await streamSource(req.params.sessionId, req.params.trackId, req, res, { fetchImpl: musicStreamFetch })
+  })
+  app.post('/api/music/source/playback', (req, res) => {
+    const { sessionId, trackId, play } = req.body || {}
+    res.set('Cache-Control', 'private, no-store').json(sourcePlaybackInfo(sessionId, trackId, play))
+  })
+  app.get('/api/music/source/cover/:sessionId/:trackId', async (req, res) => {
+    await sourceCover(req.params.sessionId, req.params.trackId, res)
   })
   app.post('/api/music/source/lyrics', async (req, res) => {
     res.json(await getGatewayLyrics(req.body?.sessionId, req.body?.trackId))
@@ -1178,10 +1166,12 @@ export function appFor(
   // use the structured routes mounted below.
   const nativeTTY = nativeSessions(pool, settings)
   app.locals.closeAgents = () => {
+    const musicClosed = closeMusicSessions()
     workAgent.close()
     voiceWorker.close()
     precision.close()
     return Promise.all([
+      musicClosed,
       native.close(),
       nativeTTY.close(),
       mediaQueue.close(),
@@ -1305,8 +1295,9 @@ export function appFor(
   app.post('/api/notifications/deliveries/clear', async (req, res) => {
     res.json(await tx(pool, (db) => clearNotificationDeliveries(db)))
   })
-  app.use(express.static(fileURLToPath(new URL('../dist', import.meta.url))))
+  app.use(clientAssets(clientRoot))
   app.use((err, req, res, next) => {
+    if (res.headersSent) return next(err)
     if (!err.status && !(err instanceof CodexError)) console.error(err.code || err.name)
     res.status(err.status || 500).json({
       error: err.status || err instanceof CodexError ? err.message : '本机服务暂时不可用，请稍后重试。',

@@ -1,17 +1,29 @@
+import './agent-modes.css'
 import React, { useId, useRef, useLayoutEffect, useState } from 'react'
-import { ArrowUp, Command, FileSearch, PhoneCall, Search, Terminal, Wrench, Zap } from 'lucide-react'
-import { useStack, go, Busy } from './common'
+import { ArrowUp, FileSearch, PhoneCall, Search } from 'lucide-react'
+import { useDraft, useStack, go, Busy } from './common'
 import { useAnchoredPopover } from './anchored-popover'
 import { useNoteMention } from './note-mention'
 import { SaveDraftNote } from './note-diary'
+import { MessageRecovery } from './message-recovery'
 import { ChatStarters } from './chat-start'
 import { ChatNotePicker } from './chat-note-picker'
-import { ModelButton } from './models'
-import { WorkspaceButton } from './workspaces'
+import { ModelButton } from './model-button'
+import { WorkspaceButton } from './workspace-button'
 import { AttachmentPicker, DraftAttachments, useFileDrop } from './attachments'
 import { providerInfo } from '../shared/providers.mjs'
+import { isLocalDayRequest } from '../shared/day-agenda.mjs'
 
 const ModePicker = React.lazy(() => import('./agent-modes'))
+
+const fitsContent = globalThis.CSS?.supports?.('field-sizing', 'content')
+
+// Older WebViews need an explicit height. Let rows="1" size the empty
+// field so a rounded placeholder measurement can't add an extra pixel.
+function fitDraft(field) {
+  field.style.height = ''
+  if (field.value) field.style.height = Math.min(180, field.scrollHeight) + 'px'
+}
 
 const sharedCommands = [
   { key: '/搜索', label: '/搜索', description: '搜索挂载资料中的文件名和正文', insert: '/搜索 ' , icon: Search },
@@ -22,31 +34,14 @@ const sharedCommands = [
   { key: '/read', label: '/read', description: '读取挂载资料中的指定文件', insert: '/read ', icon: FileSearch },
 ]
 
-const nativeCommands = [
-  { key: '/review', label: '/review', description: '审查当前工作区的未提交改动', action: 'review', icon: Wrench },
-  { key: '/compact', label: '/compact', description: '压缩当前 Codex 上下文', action: 'compact', icon: Zap },
-  { key: '/plan', label: '/plan', description: '切换计划模式', action: 'plan', icon: Command },
-  { key: '/fast', label: '/fast', description: '切换快速响应模式', action: 'fast', icon: Zap },
-  { key: '/history', label: '/history', description: '打开当前目录的 Codex 历史', action: 'history', icon: Search },
-  { key: '/clear', label: '/clear', description: '重置上下文并开启新的会话', action: 'reset', icon: Command },
-]
-
-const shellCommand = {
-  key: '$',
-  label: '$ command',
-  description: '执行明确输入的本机 shell 命令',
-  insert: '$ ',
-  icon: Terminal,
-}
-
-function commandOptions(value, nativeMode) {
+function commandOptions(value, native) {
   // Commands operate on the entire prompt. Never discard prose which happens
   // to end in "/clear", or complete a second time after inserting a space.
   const match = value.match(/^\s*(\/[^\s/]*|\$)$/u)
   if (!match) return []
-  if (match[1] === '$') return nativeMode ? [shellCommand] : []
+  if (match[1] === '$') return native ? [native.shellCommand] : []
   const query = match[1].toLowerCase()
-  const source = nativeMode ? [...nativeCommands, ...sharedCommands] : sharedCommands
+  const source = native ? [...native.commands, ...sharedCommands] : sharedCommands
   return source.filter((item) => item.key.toLowerCase().startsWith(query))
 }
 
@@ -64,16 +59,19 @@ export function AgentModePicker(props) {
   )
 }
 
-export function Composer({ home = false, threadId = null, recordsOnly = false, starting = false, working = false, nativeMode = false, nativeDirId = null, nativeOptions = null, nativeCommandActions = null, hideStarters = false }) {
-  const { data, override, draft, setDraft, send, sendNative, sending, attachments, outgoingTurn } = useStack()
+export function Composer({ home = false, threadId = null, recordsOnly = false, starting = false, working = false, native = null, hideStarters = false }) {
+  const nativeMode = !!native
+  const { data, override, drafts, draftKey, setDraft, send, sending, attachments, outgoingTurn } = useStack()
+  const { text: draft, saving: savingNote, unconfirmed } = useDraft(drafts, draftKey)
+  const localPlan = !nativeMode && !working && isLocalDayRequest({ text: draft, attachments: attachments.items })
   const activeProvider = providerInfo((override || data.defaults)?.provider)
   const { drag, paste } = useFileDrop(undefined, undefined, undefined, false, nativeMode)
   const filesInTranscript = !home && outgoingTurn?.attachments === attachments.items
-  const [savingNote, setSavingNote] = useState(false)
   const ready = !!(draft.trim() || attachments.items.length) && (!sending || nativeMode) &&
     !attachments.reading && !savingNote && !(nativeMode && draft.trim() === '$')
   const input = useRef(null)
-  const mention = useNoteMention(input, draft, setDraft, !!attachments.items.length || sending)
+  const caret = useRef(null)
+  const mention = useNoteMention(input, draft, insertAt, !!attachments.items.length || sending)
   const [preview, setPreview] = useState('')
   const lastStarter = useRef(null)
   const origin = useRef(null)
@@ -83,7 +81,7 @@ export function Composer({ home = false, threadId = null, recordsOnly = false, s
   const withFiles = attachments.items.length > 0 && !filesInTranscript
   const menu = useRef(null)
   const menuId = useId()
-  const commands = commandOptions(draft, nativeMode)
+  const commands = commandOptions(draft, native)
   const showCommands = commandOpen && commands.length > 0
   useAnchoredPopover({
     open: showCommands,
@@ -102,6 +100,25 @@ export function Composer({ home = false, threadId = null, recordsOnly = false, s
     selected?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [showCommands, commandIndex, commands.length])
 
+  // Apply the caret in the same commit as the controlled value. A queued
+  // animation frame could otherwise undo a selection or paste made meanwhile.
+  function placeCaret(offset) {
+    const field = input.current
+    field.focus({ preventScroll: true })
+    field.setSelectionRange(offset, offset)
+    if (offset === field.value.length) field.scrollTop = field.scrollHeight
+  }
+  function insertAt(text, offset) {
+    if (text === draft) return placeCaret(offset)
+    caret.current = { key: draftKey, text, offset }
+    setDraft(text)
+  }
+  useLayoutEffect(() => {
+    const target = caret.current
+    caret.current = null
+    if (target && target.key === draftKey && target.text === draft) placeCaret(target.offset)
+  }, [draftKey, draft])
+
   function insert(text, starter = false) {
     const field = input.current
     const replace = starter && (!draft.trim() || lastStarter.current === draft)
@@ -112,33 +129,21 @@ export function Composer({ home = false, threadId = null, recordsOnly = false, s
     const next = before + draft.slice(end)
     lastStarter.current = replace ? text : null
     setPreview('')
-    setDraft(next)
-    field.focus({ preventScroll: true })
-    requestAnimationFrame(() => {
-      if (input.current === field && field.value === next) {
-        field.setSelectionRange(before.length, before.length)
-        if (before === next) field.scrollTop = field.scrollHeight
-      }
-    })
+    insertAt(next, before.length)
   }
 
   function chooseCommand(command) {
     const field = input.current
     if (!field || !command) return
-    if (command.action && nativeCommandActions?.[command.action]) {
+    if (command.action && native?.actions[command.action]) {
       setCommandOpen(false)
       setDraft('')
-      nativeCommandActions[command.action]()
+      native.actions[command.action]()
       field.focus({ preventScroll: true })
       return
     }
-    setDraft(command.insert)
     setCommandOpen(false)
-    field.focus({ preventScroll: true })
-    requestAnimationFrame(() => {
-      if (input.current === field && field.value === command.insert)
-        field.setSelectionRange(command.insert.length, command.insert.length)
-    })
+    insertAt(command.insert, command.insert.length)
   }
   function submit(e) {
     e.preventDefault()
@@ -146,22 +151,24 @@ export function Composer({ home = false, threadId = null, recordsOnly = false, s
     const action = commands.find((command) => command.action && command.key === draft.trim().toLowerCase())
     if (showCommands && action) return chooseCommand(action)
     if (starting) origin.current = form.current.getBoundingClientRect()
-    const shell = nativeMode && /^\s*\$\s+\S/u.test(draft) ? { operation: 'shell', plan: false } : {}
-    if (nativeMode) sendNative(draft, threadId, { dirId: nativeDirId, ...(nativeOptions || {}), ...shell })
+    if (native) native.submit(draft)
     else send(draft, null, null, home ? null : threadId, recordsOnly)
   }
   useLayoutEffect(() => {
-    const field = input.current
-    function size() {
-      field.style.height = 'auto'
-      field.style.height = Math.max(24, Math.min(180, field.scrollHeight)) + 'px'
-    }
-    size()
-    if (!starting) return
-    const observer = new ResizeObserver(size)
-    observer.observe(form.current)
-    return () => observer.disconnect()
+    if (!fitsContent) fitDraft(input.current)
   }, [draft, starting])
+  useLayoutEffect(() => {
+    if (fitsContent) return
+    const field = input.current
+    let width
+    const observer = new ResizeObserver(([entry]) => {
+      if (width === entry.contentRect.width) return
+      width = entry.contentRect.width
+      fitDraft(field)
+    })
+    observer.observe(field)
+    return () => observer.disconnect()
+  }, [])
   useLayoutEffect(() => {
     const rect = origin.current
     origin.current = null
@@ -214,6 +221,14 @@ export function Composer({ home = false, threadId = null, recordsOnly = false, s
             )
           })}
         </div>
+      )}
+      {unconfirmed && (
+        <MessageRecovery
+          key={draftKey}
+          messages={unconfirmed}
+          canRestore={!draft && !savingNote && !outgoingTurn}
+          input={input}
+        />
       )}
       {mention.picker}
       {!filesInTranscript && <DraftAttachments />}
@@ -289,12 +304,18 @@ export function Composer({ home = false, threadId = null, recordsOnly = false, s
         )}
         {home && (
           <>
-            <SaveDraftNote ready={ready} busy={savingNote} onBusy={setSavingNote} />
+            <SaveDraftNote ready={ready} busy={savingNote} />
             <WorkspaceButton thread={null} />
             <AgentModePicker home />
           </>
         )}
-        <ModelButton />
+        {localPlan ? (
+          <span className="model-trigger local-plan" role="status" title="仅根据本机待办和日历计算，不调用模型或修改日程">
+            <span className="truncate">本机计算</span>
+          </span>
+        ) : (
+          <ModelButton />
+        )}
         <button
           type="button"
           className="composer-voice-btn"
@@ -307,7 +328,7 @@ export function Composer({ home = false, threadId = null, recordsOnly = false, s
         <button
           className="send"
           disabled={!ready}
-          title={'发送给 ' + activeProvider.shortLabel}
+          title={localPlan ? '在本机核对日程和空档' : '发送给 ' + activeProvider.shortLabel}
           aria-label="发送"
         >
           {sending ? <Busy /> : <ArrowUp size={20} />}

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { FilePlus, Pin, ArrowRight, FileWarning } from 'lucide-react'
-import { titleOf, linkCandidates } from '../shared/note-links.mjs'
+import { titleOf, linkCandidates } from '../shared/note-catalog.mjs'
 import { api } from './common'
 import { propertiesOf } from '../shared/note-document.mjs'
 import { transferLinks } from '../shared/note-links.mjs'

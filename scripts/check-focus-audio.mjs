@@ -2,28 +2,25 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { mkdir } from 'node:fs/promises'
-import { chromium, webkit } from 'playwright-core'
+import { engine, launchUiBrowser } from './ui-browser.mjs'
 import { tx } from '../server/db.mjs'
 import { manageMeeting } from '../server/meetings.mjs'
 import { fixture } from '../tests/fixture.mjs'
 import { appFor } from '../server/app.mjs'
 
 const { pool, close } = await fixture()
-const server = appFor(pool, {
+const app = appFor(pool, {
   permissions: async () => ({ status: 'granted' }),
   listModels: async () => [],
-}).listen(0, '127.0.0.1')
+})
+const server = app.listen(0, '127.0.0.1')
 let browser, page
-const engine = process.env.UI_ENGINE || 'chrome'
 const errors = []
 try {
   await once(server, 'listening')
   await mkdir('.local', { recursive: true })
   const url = 'http://127.0.0.1:' + server.address().port
-  browser =
-    engine === 'webkit'
-      ? await webkit.launch({ executablePath: process.env.UI_EXECUTABLE })
-      : await chromium.launch({ channel: 'chrome' })
+  browser = await launchUiBrowser()
   const context = await browser.newContext({
     locale: 'zh-CN',
     viewport: { width: 1366, height: 900 },
@@ -87,7 +84,7 @@ try {
   }
   await page.goto(url + '/#focus')
   const launch = page.locator('main.page-focus')
-  await click('选择专注音乐', launch)
+  await click(/^选择专注音乐[， ].+/, launch)
   await shot('library')
   assert.equal(await page.evaluate(() => !!window.engine), false)
   await click('书页里的银杏', pop)
@@ -129,7 +126,7 @@ try {
   await page.setViewportSize({ width: 1366, height: 900 })
   await shot('launcher')
   await page.reload()
-  await click('选择专注音乐', launch)
+  await click(/^选择专注音乐[， ].+/, launch)
   assert.equal(await pop.getByLabel('音乐音量').inputValue(), '36')
   assert.equal(await pop.getByLabel('环境声音量').inputValue(), '16')
   assert.equal(await pop.getByLabel('音乐播放顺序').inputValue(), 'repeat')
@@ -172,7 +169,7 @@ try {
   await silent()
   await click('继续', overlay)
   await audible()
-  await click('选择专注音乐', overlay)
+  await click(/^选择专注音乐[， ].+/, overlay)
   await pop.getByLabel('音乐播放顺序').selectOption('sequence')
   await page.waitForFunction(() => !window.song.loop && window.song.readyState >= 2)
   await page.evaluate(() => {
@@ -189,7 +186,7 @@ try {
   await click('进入休息', overlay)
   await overlay.getByText(/短休息/).waitFor()
   await silent()
-  await click('选择专注音乐', overlay)
+  await click(/^选择专注音乐[， ].+/, overlay)
   await pop.getByLabel('休息时继续').check()
   await audible()
   await click('完成', pop)
@@ -231,6 +228,7 @@ try {
   throw error
 } finally {
   await browser?.close()
-  server.close()
+  await server[Symbol.asyncDispose]()
+  await app.locals.closeAgents()
   await close()
 }

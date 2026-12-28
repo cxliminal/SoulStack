@@ -1,3 +1,4 @@
+import './material/library.css'
 import { LiquidTabs } from './liquid'
 import { TemporalField } from './temporal-field'
 import React, { useEffect, useMemo, useState } from 'react'
@@ -12,9 +13,9 @@ import {
   PlayCircle,
   Sparkles,
   Bell,
-  RotateCcw,
 } from 'lucide-react'
-import { Modal, EditorForm, Badge, Busy, Empty, api, useStack, labels, go } from './common'
+import { Badge, Busy, Empty, api, useStack, labels } from './common'
+import { Modal, EditorForm } from './page-shell'
 import { RecordAttachments, SentAttachments, useRecordAttachmentDraft } from './attachments'
 import {
   cardMastery,
@@ -39,7 +40,7 @@ const ratingMeta = [
 ]
 
 export function ReviewQueueModal({ planId = null, onClose, embedded = false }) {
-  const { data, live, lookup, refresh, toast } = useStack()
+  const { data, live, lookup, refresh } = useStack()
   const initialQueue = useMemo(() => {
     return live
       .filter(

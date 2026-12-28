@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { mkdir } from 'node:fs/promises'
-import { chromium, webkit } from 'playwright-core'
+import { engine, launchUiBrowser } from './ui-browser.mjs'
 import { appFor } from '../server/app.mjs'
 import { local, tx } from '../server/db.mjs'
 import { startFocus, controlFocus } from '../server/focus.mjs'
@@ -9,7 +9,6 @@ import { get, mutate } from '../server/store.mjs'
 import { fixture } from '../tests/fixture.mjs'
 
 const { pool, close } = await fixture()
-const engine = process.env.UI_ENGINE || 'chrome'
 let server, browser, app
 try {
   let now = local().startOf('day').minus({ minutes: 1 })
@@ -35,10 +34,7 @@ try {
   server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')
   const url = 'http://127.0.0.1:' + server.address().port
-  browser =
-    engine === 'webkit'
-      ? await webkit.launch({ executablePath: process.env.UI_EXECUTABLE })
-      : await chromium.launch({ channel: 'chrome' })
+  browser = await launchUiBrowser()
   const page = await browser.newPage({
     viewport: { width: 1440, height: 930 },
     reducedMotion: 'reduce',

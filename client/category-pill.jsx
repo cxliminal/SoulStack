@@ -1,4 +1,5 @@
 import React from 'react'
+import './category-pill.css'
 
 export const CATEGORY_COLORS = [
   '#6e60ea',

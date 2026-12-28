@@ -1,6 +1,7 @@
 import React from 'react'
 import { AlertTriangle, ShieldAlert, Trash2 } from 'lucide-react'
-import { PageShell, labels, useStack } from './common'
+import { labels, useStack } from './common'
+import { PageShell } from './page-shell'
 
 const IMPACT_NOTES = {
   project: [

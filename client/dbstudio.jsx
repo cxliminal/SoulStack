@@ -1,3 +1,4 @@
+import './material/library.css'
 import React, { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
@@ -7,8 +8,6 @@ import {
   Code2,
   Copy,
   Database,
-  Download,
-  Edit3,
   Eye,
   FileCode2,
   GitBranch,
@@ -30,18 +29,20 @@ import {
   Table2,
   Trash2,
   Unlock,
-  Upload,
   Wand2,
   X,
   Zap,
 } from 'lucide-react'
 import { DB_ENGINES, DB_ENVIRONMENTS } from '../shared/dbstudio.mjs'
 import { qualifyTable } from '../shared/dbstudio-sql.mjs'
-import { api, Busy, Modal, useStack } from './common'
+import { api, Busy, useStack } from './common'
+import { Modal } from './page-shell'
 import { SqlCodeEditor } from './dbstudio-editor'
+import { consoleTabsFor } from './dbstudio-tabs.mjs'
 import { DataGridView } from './dbstudio-grid'
 import { ConnectionModal, ErDiagramView, ExplainPlanView, ImportModal, RiskConfirmModal } from './dbstudio-visuals'
 import './dbstudio.css'
+import './material/studio.css'
 
 async function downloadExport(payload) {
   const res = await fetch('/api/db/export', {
@@ -219,16 +220,28 @@ const compactStudio = '(max-width: 900px)'
 
 // ===== MAIN WORKBENCH PAGE =====
 export function DbStudioPage() {
-  const { projects, toast, edit: openSoulDialog } = useStack()
+  const { drafts, projects, toast, edit: openSoulDialog } = useStack()
   const [loading, setLoading] = useState(true)
   const [connections, setConnections] = useState([])
-  const [consoleTabs, setConsoleTabs] = useState([])
+  const consoles = consoleTabsFor(drafts, (body) => api('db/tabs', body))
+  const consoleTabs = React.useSyncExternalStore(consoles.subscribe, consoles.snapshot)
   const [savedQueries, setSavedQueries] = useState([])
   const [history, setHistory] = useState([])
 
   // Active workspace tabs (persisted console tabs + ephemeral table/structure/er tabs)
   const [extraTabs, setExtraTabs] = useState([]) // [{ id, kind: 'table'|'structure'|'er', title, connectionId, database, schema, table, ... }]
   const [activeTabId, setActiveTabId] = useState(null)
+  const tabBar = useRef(null)
+
+  useEffect(() => {
+    const bar = tabBar.current
+    const active = bar?.querySelector('[aria-selected="true"]')
+    if (!active) return
+    const bounds = bar.getBoundingClientRect()
+    const tab = active.getBoundingClientRect()
+    if (tab.left < bounds.left) bar.scrollLeft += tab.left - bounds.left - 8
+    else if (tab.right > bounds.right) bar.scrollLeft += tab.right - bounds.right + 8
+  }, [activeTabId])
 
   // Explorer state
   const [sidebarOpen, setSidebarOpen] = useState(() => !matchMedia(compactStudio).matches)
@@ -243,7 +256,6 @@ export function DbStudioPage() {
   // Console execution state per consoleTabId
   const [runState, setRunState] = useState({}) // tabId -> { running, queryId, results, activeResultIdx, explain, error, bottomTab }
   const editorRef = useRef(null)
-  const saveTimersRef = useRef({})
 
   // Right Drawer: AI SQL Copilot or Cell Value Inspector
   const [rightDrawer, setRightDrawer] = useState(null) // null | { kind: 'ai' } | { kind: 'cell', column, dataType, value }
@@ -305,10 +317,13 @@ export function DbStudioPage() {
 
   // Initialize the tabs only when opening the studio. A toast or menu update
   // in the shell must not replay an old snapshot over an unsaved selection.
-  const loadState = useEffectEvent(async () => {
+  const loadState = useEffectEvent(async (signal) => {
     setLoading(true)
     try {
-      const data = await api('db/state')
+      await consoles.flush()
+      if (signal.aborted) return
+      const data = await api('db/state', null, { signal })
+      if (signal.aborted) return
       setConnections(data.connections || [])
       setSavedQueries(data.savedQueries || [])
       setHistory(data.history || [])
@@ -324,18 +339,24 @@ export function DbStudioPage() {
         })
         tabs = [created.tab]
       }
-      setConsoleTabs(tabs)
-      setActiveTabId((prev) => prev || tabs[0]?.id || null)
+      if (signal.aborted) return
+      consoles.load(tabs)
+      setActiveTabId(consoles.snapshot()[0]?.id || null)
     } catch (err) {
-      toast(err.message || '加载数据库工作台失败。')
+      if (!signal.aborted) toast(err.message || '加载数据库工作台失败。')
     } finally {
       setLoading(false)
     }
   })
 
   useEffect(() => {
-    loadState()
-  }, [])
+    const controller = new AbortController()
+    loadState(controller.signal)
+    return () => {
+      controller.abort()
+      consoles.leave()
+    }
+  }, [consoles])
 
   // On narrow screens the editor stays mounted, preserving cursor and undo state.
   useEffect(() => {
@@ -422,7 +443,7 @@ export function DbStudioPage() {
       setExpandedConns((prev) => ({ ...prev, [conn.id]: true }))
       await loadSchema(conn, { refresh: true })
       if (activeTab?.kind === 'console') {
-        await updateConsoleTab(activeTab.id, {
+        await consoles.update(activeTab.id, {
           connectionId: conn.id,
           activeDatabase: conn.databaseName,
           activeSchema: conn.schemaName || 'public',
@@ -434,18 +455,35 @@ export function DbStudioPage() {
     }
   }
 
-  const updateConsoleTab = async (tabId, patch, debounce = false) => {
-    setConsoleTabs((prev) => prev.map((t) => (t.id === tabId ? { ...t, ...patch } : t)))
-    const persist = async () => {
-      try {
-        await api('db/tabs', { op: 'update', id: tabId, ...patch })
-      } catch {}
+  function clearResults(id) {
+    setRunState((prev) => {
+      const updated = { ...prev }
+      delete updated[id]
+      return updated
+    })
+  }
+
+  async function restoreConsole(tab) {
+    if (!window.confirm('用最新保存的版本替换「' + tab.title + '」？本窗口未保存的修改将丢失。')) return
+    try {
+      const restored = await consoles.restore(tab.id, async () => {
+        const state = await api('db/state')
+        return state.tabs.find((saved) => saved.id === tab.id)
+      })
+      if (restored) clearResults(tab.id)
+      toast(restored ? '已恢复保存的版本。' : '读取期间有新修改，已保留当前草稿。')
+    } catch (error) {
+      toast(error.message || '未能读取已保存的版本，草稿仍在。')
     }
-    if (debounce) {
-      clearTimeout(saveTimersRef.current[tabId])
-      saveTimersRef.current[tabId] = setTimeout(persist, 600)
-    } else {
-      await persist()
+  }
+
+  async function saveConsoleCopy(tab) {
+    try {
+      const id = await consoles.copy(tab.id)
+      if (id) setActiveTabId((current) => (current === tab.id ? id : current))
+      toast(id ? '已另存副本，原标签未改动。' : '已保留副本，后续输入仍在原标签中。')
+    } catch (error) {
+      toast(error.message || '未能保存副本。')
     }
   }
 
@@ -461,7 +499,7 @@ export function DbStudioPage() {
         activeSchema: conn?.schemaName || '',
         content: initialSql,
       })
-      setConsoleTabs((prev) => [...prev, res.tab])
+      consoles.append(res.tab)
       setActiveTabId(res.tab.id)
     } catch (err) {
       toast(err.message || '新建控制台失败。')
@@ -474,10 +512,16 @@ export function DbStudioPage() {
         toast('至少保留一个 SQL 控制台标签。')
         return
       }
-      await api('db/tabs', { op: 'delete', id: tab.id })
-      const next = consoleTabs.filter((t) => t.id !== tab.id)
-      setConsoleTabs(next)
-      if (activeTabId === tab.id) setActiveTabId(next[0]?.id || extraTabs[0]?.id || null)
+      try {
+        const closed = await consoles.close(tab.id)
+        if (!closed) {
+          setActiveTabId(tab.id)
+          return
+        }
+        setActiveTabId((current) => (current === tab.id ? consoles.snapshot()[0]?.id || null : current))
+      } catch (error) {
+        toast(error.message || '未能关闭控制台。')
+      }
     } else {
       const next = extraTabs.filter((t) => t.id !== tab.id)
       setExtraTabs(next)
@@ -607,12 +651,12 @@ export function DbStudioPage() {
 
   // ===== EXECUTE CONSOLE SQL (WITH GUARDRAIL & CANCELLATION) =====
   const runConsoleSql = async (runAll = false, confirmPayload = null, sqlOverride = null) => {
-    if (!activeTab || activeTab.kind !== 'console') return
+    if (!activeTab || activeTab.kind !== 'console' || activeTab.busy) return
     if (!activeConn) {
       toast('请先选择或新建一个数据库连接。')
       return
     }
-    const targetSql = sqlOverride ?? editorRef.current?.getTargetSql(runAll) ?? activeTab.content
+    const targetSql = sqlOverride ?? editorRef.current?.getTargetSql(runAll) ?? consoles.content(activeTab.id)
     if (!targetSql || !targetSql.trim()) {
       toast('请先输入 SQL 语句。')
       return
@@ -701,8 +745,8 @@ export function DbStudioPage() {
   }
 
   const handleExplain = async (analyze = false) => {
-    if (!activeTab || activeTab.kind !== 'console' || !activeConn) return
-    const targetSql = editorRef.current?.getTargetSql(false) ?? activeTab.content
+    if (!activeTab || activeTab.kind !== 'console' || activeTab.busy || !activeConn) return
+    const targetSql = editorRef.current?.getTargetSql(false) ?? consoles.content(activeTab.id)
     if (!targetSql?.trim()) return toast('请先输入需要分析的 SELECT 语句。')
     const tabId = activeTab.id
     setRunState((prev) => ({ ...prev, [tabId]: { ...(prev[tabId] || {}), running: true, error: '' } }))
@@ -748,7 +792,7 @@ export function DbStudioPage() {
         connectionId: activeConn.id,
         mode,
         prompt: extra.prompt ?? aiPrompt,
-        currentSql: extra.currentSql ?? (activeTab?.kind === 'console' ? activeTab.content : ''),
+        currentSql: extra.currentSql ?? (activeTab?.kind === 'console' ? consoles.content(activeTab.id) : ''),
         errorMessage: extra.errorMessage ?? curState?.error ?? '',
         explainPlan: extra.explainPlan ?? curState?.explain?.rawPlan ?? '',
         database: activeTab?.activeDatabase || activeConn.databaseName,
@@ -852,6 +896,7 @@ export function DbStudioPage() {
               <span className="dbs-dot" style={{ background: activeEnv?.color }} />
               <select
                 aria-label="切换当前数据源"
+                title={activeConn?.name}
                 value={activeConn?.id || ''}
                 disabled={activeTab?.kind !== 'console' || curConsoleRun.running}
                 onChange={async (e) => {
@@ -859,12 +904,8 @@ export function DbStudioPage() {
                   if (!next) return
                   if (activeTab?.kind === 'console') {
                     // Previous results and their export action belong to the old source.
-                    setRunState((prev) => {
-                      const updated = { ...prev }
-                      delete updated[activeTab.id]
-                      return updated
-                    })
-                    await updateConsoleTab(activeTab.id, {
+                    clearResults(activeTab.id)
+                    await consoles.update(activeTab.id, {
                       connectionId: next.id,
                       activeDatabase: next.databaseName,
                       activeSchema: next.schemaName,
@@ -902,7 +943,7 @@ export function DbStudioPage() {
                   value={activeTab.activeSchema || activeSchemaMeta.activeSchema || ''}
                   onChange={async (e) => {
                     const sch = e.target.value
-                    await updateConsoleTab(activeTab.id, { activeSchema: sch })
+                    await consoles.update(activeTab.id, { activeSchema: sch })
                     await loadSchema(activeConn, { database: activeTab.activeDatabase, schema: sch })
                   }}
                 >
@@ -919,10 +960,18 @@ export function DbStudioPage() {
           )}
         </div>
 
-        <div className="dbs-top-right">
+        <div className="dbs-top-right" role="group" aria-label="数据库操作">
           {!connections.some((c) => c.isBuiltin) && (
-            <button type="button" className="outline small" onClick={handleEnsureBuiltin}>
-              <ShieldCheck size={14} /> 接入 SoulStack 本机库
+            <button
+              type="button"
+              className="outline small"
+              aria-label="接入 SoulStack 本机库"
+              onClick={handleEnsureBuiltin}
+            >
+              <ShieldCheck size={14} />
+              <span>
+                <span className="dbs-action-prefix">接入 SoulStack </span>本机库
+              </span>
             </button>
           )}
           <button type="button" className="outline small" onClick={() => setConnModal({ initial: null })}>
@@ -942,9 +991,13 @@ export function DbStudioPage() {
           <button
             type="button"
             className={'small ' + (rightDrawer?.kind === 'ai' ? 'primary' : 'outline')}
+            aria-label="AI 副驾驶"
             onClick={() => setRightDrawer((prev) => (prev?.kind === 'ai' ? null : { kind: 'ai' }))}
           >
-            <Sparkles size={14} /> AI 副驾驶
+            <Sparkles size={14} />
+            <span>
+              <span className="dbs-action-prefix">AI </span>副驾驶
+            </span>
           </button>
         </div>
       </header>
@@ -1238,7 +1291,7 @@ export function DbStudioPage() {
         {/* Center Multi-Tab Workspace */}
         <section className="dbs-main">
           {/* Tabs Bar */}
-          <div className="dbs-tabbar">
+          <div ref={tabBar} className="dbs-tabbar">
             <div className="dbs-open-tabs" role="tablist" aria-label="打开的标签">
               {allTabs.map((tab) => {
                 const isAct = tab.id === activeTab?.id
@@ -1268,15 +1321,24 @@ export function DbStudioPage() {
                     onClick={() => setActiveTabId(tab.id)}
                   >
                     {tabEnv && <span className="dbs-dot" style={{ background: tabEnv.color }} />}
-                    {tab.kind === 'console' && <FileCode2 size={13} />}
                     {tab.kind === 'table' && <Table2 size={13} />}
                     {tab.kind === 'structure' && <Layers size={13} />}
                     {tab.kind === 'er' && <GitBranch size={13} />}
+                    {tab.kind === 'console' && (
+                      tab.issue ? (
+                        <AlertTriangle size={13} role="img" aria-label="保存失败" />
+                      ) : tab.unsaved ? (
+                        <span className="dbs-draft-mark" role="img" aria-label="待保存" />
+                      ) : (
+                        <FileCode2 size={13} />
+                      )
+                    )}
                     <span className="truncate">{tab.title}</span>
                     {(tab.kind !== 'console' || consoleTabs.length > 1) && (
                       <button
                         type="button"
                         className="dbs-tab-close"
+                        disabled={tab.busy}
                         aria-label={`关闭 ${tab.title}`}
                         onClick={(e) => {
                           e.stopPropagation()
@@ -1300,6 +1362,32 @@ export function DbStudioPage() {
             </button>
           </div>
 
+          {activeTab?.issue && (
+            <div className="dbs-save-issue">
+              <span role="alert">{activeTab.issue.message}</span>
+              <button
+                type="button"
+                className="outline small"
+                title="恢复已保存版本"
+                aria-label="恢复已保存版本"
+                disabled={activeTab.busy || curConsoleRun.running}
+                onClick={() => restoreConsole(activeTab)}
+              >
+                恢复
+              </button>
+              <button
+                type="button"
+                className="outline small"
+                disabled={activeTab.busy || curConsoleRun.running}
+                onClick={() =>
+                  activeTab.issue.conflict ? saveConsoleCopy(activeTab) : consoles.retry(activeTab.id)
+                }
+              >
+                {activeTab.issue.conflict ? '另存副本' : '重试保存'}
+              </button>
+            </div>
+          )}
+
           {/* Active Tab Content */}
           {activeTab?.kind === 'console' && (
             <div className="dbs-console-split">
@@ -1316,7 +1404,7 @@ export function DbStudioPage() {
                         <button
                           type="button"
                           className="primary small"
-                          disabled={!activeConn}
+                          disabled={!activeConn || activeTab.busy}
                           onClick={() => runConsoleSql(false)}
                         >
                           <Play size={13} /> 运行 <kbd>⌘↵</kbd>
@@ -1324,7 +1412,7 @@ export function DbStudioPage() {
                         <button
                           type="button"
                           className="outline small"
-                          disabled={!activeConn}
+                          disabled={!activeConn || activeTab.busy}
                           onClick={() => runConsoleSql(true)}
                         >
                           <PlayCircle size={13} /> 全部运行
@@ -1334,7 +1422,7 @@ export function DbStudioPage() {
                     <button
                       type="button"
                       className="outline small"
-                      disabled={!activeConn || curConsoleRun.running}
+                      disabled={!activeConn || activeTab.busy || curConsoleRun.running}
                       onClick={() => handleExplain(false)}
                     >
                       <Zap size={13} /> 执行计划
@@ -1343,7 +1431,7 @@ export function DbStudioPage() {
                       <button
                         type="button"
                         className="outline small"
-                        disabled={curConsoleRun.running}
+                        disabled={activeTab.busy || curConsoleRun.running}
                         onClick={() => handleExplain(true)}
                         title="EXPLAIN ANALYZE（只读回滚执行，显示真实耗时与行数）"
                       >
@@ -1353,6 +1441,7 @@ export function DbStudioPage() {
                     <button
                       type="button"
                       className="outline small"
+                      disabled={!activeTab.hasContent}
                       onClick={() => editorRef.current?.format()}
                     >
                       <Wand2 size={13} /> 格式化
@@ -1364,7 +1453,7 @@ export function DbStudioPage() {
                       className="outline small"
                       onClick={() =>
                         setSaveSnippetModal({
-                          sql: activeTab.content,
+                          sql: consoles.content(activeTab.id),
                           connectionId: activeConn?.id || null,
                           engine: activeConn?.engine || null,
                         })
@@ -1375,8 +1464,8 @@ export function DbStudioPage() {
                     <button
                       type="button"
                       className="outline small"
-                      disabled={!activeTab.content?.trim()}
-                      onClick={() => createSoulStackTask(`SQL 待办：${activeTab.title}`, activeTab.content)}
+                      disabled={!activeTab.hasContent}
+                      onClick={() => createSoulStackTask(`SQL 待办：${activeTab.title}`, consoles.content(activeTab.id))}
                     >
                       <ListTodo size={13} /> 转为待办
                     </button>
@@ -1386,16 +1475,18 @@ export function DbStudioPage() {
                 <div className="dbs-editor-body">
                   <SqlCodeEditor
                     ref={editorRef}
-                    key={activeTab.id}
-                    initialValue={activeTab.content}
-                    onChange={(nextVal) => updateConsoleTab(activeTab.id, { content: nextVal }, true)}
+                    key={activeTab.editorKey}
+                    initialValue={consoles.content(activeTab.id)}
+                    connectionId={activeConn?.id}
+                    onNotice={toast}
+                    onChange={(nextVal) => consoles.update(activeTab.id, { content: nextVal }, true)}
                     engine={activeConn?.engine || 'postgres'}
                     schemaMeta={activeSchemaMeta}
                     onRunCurrent={() => runConsoleSql(false)}
                     onRunAll={() => runConsoleSql(true)}
                     onSaveSnippet={() =>
                       setSaveSnippetModal({
-                        sql: activeTab.content,
+                        sql: consoles.content(activeTab.id),
                         connectionId: activeConn?.id || null,
                         engine: activeConn?.engine || null,
                       })
@@ -1550,7 +1641,7 @@ export function DbStudioPage() {
                       plan={curConsoleRun.explain}
                       onAskAiOptimize={(plan) =>
                         runAiCopilot('optimize', {
-                          currentSql: curConsoleRun.lastSql || activeTab.content,
+                          currentSql: curConsoleRun.lastSql || consoles.content(activeTab.id),
                           explainPlan: plan.rawPlan,
                         })
                       }
@@ -1571,7 +1662,7 @@ export function DbStudioPage() {
                                 className="primary small"
                                 onClick={() =>
                                   runAiCopilot('fix', {
-                                    currentSql: curConsoleRun.lastSql || activeTab.content,
+                                    currentSql: curConsoleRun.lastSql || consoles.content(activeTab.id),
                                     errorMessage: curConsoleRun.error,
                                   })
                                 }

@@ -5,7 +5,7 @@ import { once } from 'node:events'
 import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { chromium } from 'playwright-core'
+import { launchChrome } from './ui-browser.mjs'
 import { appFor } from '../server/app.mjs'
 import { one, tx } from '../server/db.mjs'
 import { manageMeeting } from '../server/meetings.mjs'
@@ -31,7 +31,7 @@ try {
   await once(server, 'listening')
   const base = `http://127.0.0.1:${server.address().port}`
   const studio = base + '/#meetings/' + meeting.id
-  browser = await chromium.launch({ channel: 'chrome', args: ['--autoplay-policy=no-user-gesture-required'] })
+  browser = await launchChrome({ args: ['--autoplay-policy=no-user-gesture-required'] })
   const context = await browser.newContext({ locale: 'zh-CN', timezoneId: 'Asia/Shanghai' })
   await context.addInitScript(() => {
     window.connectionAttempts = 0

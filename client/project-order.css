@@ -23,6 +23,11 @@
   border: 1px solid var(--lens-line);
   color: var(--lens-ink);
 }
+.shell .project-workspace .collection-stage .project-sort-trigger {
+  color: var(--ink);
+  background: var(--surface-2);
+  border-color: var(--line);
+}
 .shell .project-workspace .project-sort-trigger:is(:hover, [data-sorted], [aria-expanded='true']) {
   color: var(--deep);
   background: var(--lit);

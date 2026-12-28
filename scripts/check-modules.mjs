@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { mkdir } from 'node:fs/promises'
-import { chromium } from 'playwright-core'
+import { launchChrome } from './ui-browser.mjs'
 import { appFor } from '../server/app.mjs'
 import { useCachedWeather } from './browser-weather.mjs'
 import { fixture } from '../tests/fixture.mjs'
@@ -58,7 +58,7 @@ try {
   await once(server, 'listening')
   const url = `http://127.0.0.1:${server.address().port}`
 
-  browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--no-first-run'] })
+  browser = await launchChrome({ headless: true, args: ['--no-first-run'] })
   const context = await browser.newContext({ viewport: { width: 1380, height: 900 } })
   const page = await context.newPage()
   await useCachedWeather(page)

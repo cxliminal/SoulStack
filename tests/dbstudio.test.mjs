@@ -605,3 +605,43 @@ test('MySQL / MariaDB 与 MSSQL 驱动适配与 prod 连接名二次确认门禁
   assert.equal(msExp.data.engine, 'mssql')
   await resetDbStudioRuntime()
 })
+
+test('控制台拒绝过期标签的覆盖或删除，超长 SQL 不会静默截断', async (t) => {
+  const { req } = await withServer(t)
+  const mutate = (body) => req('/api/db/tabs', body)
+  const first = await mutate({ op: 'create', title: '两扇窗口', content: 'SELECT 1;' })
+  assert.equal(first.status, 200)
+  const { id, revision } = first.data.tab
+  const fetchTab = async () => (await req('/api/db/state')).data.tabs.find((tab) => tab.id === id)
+  const old = { op: 'update', id, expectedRevision: revision }
+  const updated = await mutate({ ...old, content: 'SELECT 2;' })
+  assert.equal(updated.status, 200)
+  assert.equal((await mutate({ ...old, content: 'SELECT 3;' })).status, 409)
+  assert.equal((await mutate({ ...old, op: 'delete' })).status, 409)
+  assert.equal(typeof revision, 'string')
+  assert.ok(revision && updated.data.tab.revision !== revision)
+  const tab = await fetchTab()
+  assert.equal(tab.content, 'SELECT 2;')
+  assert.equal(tab.revision, updated.data.tab.revision)
+  const concurrent = await Promise.all(
+    ['SELECT 4;', 'SELECT 5;'].map((content) => mutate({ ...old, content, expectedRevision: tab.revision })),
+  )
+  assert.deepEqual(concurrent.map(({ status }) => status).sort(), [200, 409])
+  const winner = concurrent.find((result) => result.status === 200).data.tab
+  const excessive = 'A'.repeat(500001)
+  assert.equal((await mutate({ op: 'update', id, content: excessive })).status, 400)
+  assert.equal((await mutate({ op: 'create', content: excessive })).status, 400)
+  assert.equal((await fetchTab()).content, winner.content)
+  // Older callers can still patch just one field, without reverting unrelated edits.
+  const edits = await Promise.all([
+    mutate({ op: 'update', id, activeSchema: 'public' }),
+    mutate({ op: 'update', id, title: '已核对' }),
+  ])
+  assert.ok(edits.every((result) => result.status === 200))
+  const current = await fetchTab()
+  assert.equal(current.activeSchema, 'public')
+  assert.equal(current.title, '已核对')
+  assert.equal(current.content, winner.content)
+  assert.equal((await mutate({ op: 'delete', id, expectedRevision: current.revision })).status, 200)
+  assert.equal(await fetchTab(), undefined)
+})

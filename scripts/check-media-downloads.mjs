@@ -4,7 +4,7 @@ import { once } from 'node:events'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { chromium } from 'playwright-core'
+import { launchChrome } from './ui-browser.mjs'
 import { appFor } from '../server/app.mjs'
 import { fixture } from '../tests/fixture.mjs'
 
@@ -86,7 +86,7 @@ try {
   server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')
   const url = 'http://127.0.0.1:' + server.address().port
-  browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--no-first-run'] })
+  browser = await launchChrome({ headless: true, args: ['--no-first-run'] })
   page = await browser.newPage({ viewport: { width: 1380, height: 900 }, reducedMotion: 'reduce' })
   page.setDefaultTimeout(7000)
   page.on('pageerror', (e) => errors.push(e.message))

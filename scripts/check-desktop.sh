@@ -6,7 +6,7 @@ umask 077
 cd "$(dirname "$0")/.."
 repo="$PWD"
 sourceApp="$repo/.local/desktop/SoulStack.app"
-if [[ ! -d "$sourceApp" ]] || [[ -n "$(find client public server shared native/desktop native/*.swift native/*.plist native/build*.sh native/build-sounds.mjs scripts/{db,desktop-start}.sh scripts/package-desktop.mjs -type f ! -path 'native/desktop/Tests/*' -newer "$sourceApp/Contents/_CodeSignature/CodeResources" -print -quit)" ]]; then
+if [[ ! -d "$sourceApp" ]] || [[ -n "$(find client public server shared native/desktop native/*.swift native/*.plist native/build*.sh native/build-sounds.mjs scripts/{db,desktop-start}.sh scripts/package-desktop.mjs scripts/folia-stage/release.zip -type f ! -path 'native/desktop/Tests/*' -newer "$sourceApp/Contents/_CodeSignature/CodeResources" -print -quit)" ]]; then
   bash native/build-desktop.sh
 fi
 codesign --verify --deep --strict "$sourceApp"

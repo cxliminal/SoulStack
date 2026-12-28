@@ -1,5 +1,6 @@
 import { taskStatus } from './task-status.mjs'
 import { nextReminder } from './reminder-views.mjs'
+import { collectionSearch, createCollectionSearch } from './search-query.mjs'
 
 export const taskPeriods = {
   all: '全部',
@@ -40,7 +41,6 @@ export function periodDates(today) {
 
 const any = (value) => !value || value === 'all'
 const projectMatches = (id, project) => any(project) || (project === 'none' ? !id : id === project)
-const searchable = (values) => values.filter(Boolean).join(' ').toLowerCase()
 function inPeriod(date, tab, range) {
   switch (tab) {
     case 'today':
@@ -69,9 +69,40 @@ function fromSource(task, source) {
   return source === 'tasks' ? !Object.values(associations).some(Boolean) : !!associations[source]
 }
 
-export function filterTasks(tasks, filters, today) {
+const taskTags = (task) => task.tags || []
+const taskFields = (task) => [task.title, task.description, ...taskTags(task)]
+export const createTaskSearch = () => createCollectionSearch(taskFields, taskTags)
+
+function taskMatcher(filters) {
+  const match = filters.matchText ?? collectionSearch(filters.q)
+  return match && ((task) => match(taskFields(task), taskTags(task)))
+}
+
+// A task can have three dates in the same period. Count it once and retain
+// the earliest matching date for ordering, independent of field order.
+function periodsFor(task, range) {
+  const periods = {
+    all: true,
+    today: false,
+    tomorrow: false,
+    week: null,
+    upcoming: null,
+    unplanned: !task.planDate,
+    reminders: !!(task.reminder || task.remindAt || task.autoReminders?.length),
+  }
+  for (const date of [task.planDate, task.dueDate, task.remindAt?.slice(0, 10)]) {
+    if (!date || date < range.today) continue
+    if (date === range.today) periods.today = true
+    if (date === range.tomorrow) periods.tomorrow = true
+    if (date <= range.last && (!periods.week || date < periods.week)) periods.week = date
+    if (date > range.today && (!periods.upcoming || date < periods.upcoming)) periods.upcoming = date
+  }
+  return periods
+}
+
+export function filterTasks(tasks, filters, today, search) {
   const { tab = 'all', project, priority, source, state } = filters
-  const query = filters.q?.trim().toLowerCase()
+  const match = search ? search(filters.q) : taskMatcher(filters)
   const range = periodDates(today)
   const counts = Object.fromEntries(Object.keys(taskPeriods).map((key) => [key, 0]))
   const items = []
@@ -80,20 +111,12 @@ export function filterTasks(tasks, filters, today) {
     if (!projectMatches(task.projectId, project) || !fromSource(task, source)) continue
     if (!any(state) && taskStatus(task, today) !== state) continue
     if (!any(priority) && (task.priority || 'none') !== priority) continue
-    if (query && !searchable([task.title, task.description, ...(task.tags || [])]).includes(query)) continue
-    const dates = [task.planDate, task.dueDate, task.remindAt?.slice(0, 10)].filter(Boolean)
-    const matches = {
-      all: true,
-      unplanned: !task.planDate,
-      reminders: !!(task.reminder || task.remindAt || task.autoReminders?.length),
-    }
-    for (const period of ['today', 'tomorrow', 'week', 'upcoming'])
-      matches[period] = dates.some((date) => inPeriod(date, period, range))
+    if (match && !match(task)) continue
+    const matches = periodsFor(task, range)
     for (const key in counts) if (matches[key]) counts[key]++
     if (!matches[tab]) continue
     if (tab === 'reminders') order.set(task, nextReminder(task)?.time || 'z')
-    if (tab === 'upcoming' || tab === 'week')
-      order.set(task, dates.filter((date) => inPeriod(date, tab, range)).sort()[0])
+    if (tab === 'upcoming' || tab === 'week') order.set(task, matches[tab])
     items.push(task)
   }
   if (order.size) items.sort((a, b) => order.get(a).localeCompare(order.get(b)))
@@ -118,6 +141,6 @@ export function matchesCalendarEvent(event, filters, today, isoDate) {
   const projectId = event.kind === 'project' ? event.recordId : record?.projectId
   if (!projectMatches(projectId, project)) return false
   if (!any(tab) && !inPeriod(isoDate, tab, periodDates(today))) return false
-  const query = q?.trim().toLowerCase()
-  return !query || searchable([event.title, record?.description, record?.goal]).includes(query)
+  const match = filters.matchText ?? collectionSearch(q)
+  return !match || match([event.title, record?.description, record?.goal])
 }

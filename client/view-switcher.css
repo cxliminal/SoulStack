@@ -1,0 +1,202 @@
+/* View switcher toolbar */
+.view-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.view-switcher {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 11px;
+  background: var(--pale);
+  border: 1px solid var(--line);
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  max-width: 100%;
+}
+.view-switcher button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.view-switcher button:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.7);
+}
+.view-switcher button.active {
+  background: #fff;
+  color: var(--purple);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(31, 27, 56, 0.08);
+}
+.view-subbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+/* Unified task status legend */
+.status-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--muted);
+}
+.status-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.status-legend-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+
+/* Shared state custom-property mapping across multi-views */
+.entity-card.state-inProgress,
+.kanban-card.state-inProgress,
+.data-table tr.state-inProgress,
+.gantt-bar.state-inProgress,
+.mini-cal-pill.state-inProgress,
+.matrix-item.state-inProgress {
+  --st-accent: var(--st-active-accent);
+  --st-bg: var(--st-active-bg);
+  --st-border: var(--st-active-border);
+  --st-badge: var(--st-active-badge);
+  --st-ink: var(--st-active-ink);
+}
+.entity-card.state-notStarted,
+.kanban-card.state-notStarted,
+.data-table tr.state-notStarted,
+.gantt-bar.state-notStarted,
+.mini-cal-pill.state-notStarted,
+.matrix-item.state-notStarted {
+  --st-accent: var(--st-not-started-accent);
+  --st-bg: var(--st-not-started-bg);
+  --st-border: var(--st-not-started-border);
+  --st-badge: var(--st-not-started-badge);
+  --st-ink: var(--st-not-started-ink);
+}
+.entity-card.state-delayed,
+.kanban-card.state-delayed,
+.data-table tr.state-delayed,
+.gantt-bar.state-delayed,
+.mini-cal-pill.state-delayed,
+.matrix-item.state-delayed {
+  --st-accent: var(--st-overdue-accent);
+  --st-bg: var(--st-overdue-bg);
+  --st-border: var(--st-overdue-border);
+  --st-badge: var(--st-overdue-badge);
+  --st-ink: var(--st-overdue-ink);
+}
+.entity-card.state-completed,
+.kanban-card.state-completed,
+.data-table tr.state-completed,
+.gantt-bar.state-completed,
+.mini-cal-pill.state-completed,
+.matrix-item.state-completed {
+  --st-accent: var(--st-completed-accent);
+  --st-bg: var(--st-completed-bg);
+  --st-border: var(--st-completed-border);
+  --st-badge: var(--st-completed-badge);
+  --st-ink: var(--st-completed-ink);
+}
+.entity-card.state-cancelled,
+.kanban-card.state-cancelled,
+.data-table tr.state-cancelled,
+.gantt-bar.state-cancelled,
+.mini-cal-pill.state-cancelled,
+.matrix-item.state-cancelled {
+  --st-accent: var(--st-cancelled-accent);
+  --st-bg: var(--st-cancelled-bg);
+  --st-border: var(--st-cancelled-border);
+  --st-badge: var(--st-cancelled-badge);
+  --st-ink: var(--st-cancelled-ink);
+}
+
+/* The view rail stays in place. Each document underneath is its own pane. */
+.shell main .collection-panel.collection-stage {
+  --view-gap: clamp(13px, 1.34vw, 19px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--view-gap);
+  min-width: 0;
+  min-height: 0;
+  align-items: start;
+  padding: 0;
+  background: none;
+  color: var(--ink);
+  border: 0;
+}
+.shell
+  main
+  .collection-stage
+  :is(
+    .view-toolbar,
+    .entity-card,
+    .view-subbar,
+    .kanban-col,
+    .matrix-quad,
+    .gantt-shell,
+    .mini-cal-shell,
+    .data-table-wrap,
+    .project-inspector,
+    .project-blank
+  ),
+.shell main .collection-panel.collection-stage > :is(.quick, .empty) {
+  background: var(--frost), var(--diffusion);
+  border: 1px solid #ffffffa1;
+  box-shadow: var(--wet-edge);
+  -webkit-backdrop-filter: var(--glass);
+  backdrop-filter: var(--glass);
+  border-radius: var(--pane);
+  min-width: 0;
+}
+.shell main .collection-stage > .view-toolbar {
+  margin: 0;
+  padding: 17px clamp(16px, 1.6vw, 24px);
+  gap: 12px;
+}
+.shell main .collection-stage > .view-toolbar .searchbox {
+  background: #ffffff6c;
+  border: 1px solid #fff9;
+}
+.shell main .collection-panel.collection-stage > .quick {
+  margin: 0;
+  padding-inline: 14px;
+  min-height: 53px;
+  border-radius: 25px;
+}
+.shell main .collection-stage :is(.project-inspector, .project-blank) {
+  padding: clamp(15px, 1.5vw, 23px);
+}
+.shell main .collection-stage .project-blank {
+  padding-block: clamp(32px, 10dvh, 130px);
+}
+@media (max-width: 680px) {
+  .shell main .collection-stage > .view-toolbar {
+    padding: 12px;
+    gap: 9px;
+  }
+}

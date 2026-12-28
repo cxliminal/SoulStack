@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { Cake, ChevronRight, Search, Settings2, Bell, RotateCcw } from 'lucide-react'
-import { api, Busy, Modal, useStack, reminderNames } from './common'
+import { api, Busy, useStack, reminderNames } from './common'
+import { Modal } from './page-shell'
 import { BirthdayAlerts, alertError } from './typed-fields'
 import { alertLabel, defaultAlerts, fieldKey } from '../shared/person-fields.mjs'
 import './birthdays.css'

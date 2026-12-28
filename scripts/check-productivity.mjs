@@ -3,7 +3,7 @@ import { once } from 'node:events'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { chromium } from 'playwright-core'
+import { launchChrome } from './ui-browser.mjs'
 import { appFor } from '../server/app.mjs'
 import { tx } from '../server/db.mjs'
 import { mutate } from '../server/store.mjs'
@@ -46,8 +46,7 @@ try {
   await once(server, 'listening')
   const url = `http://127.0.0.1:${server.address().port}`
 
-  browser = await chromium.launch({
-    channel: 'chrome',
+  browser = await launchChrome({
     headless: true,
     args: ['--no-first-run'],
   })

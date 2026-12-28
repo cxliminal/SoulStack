@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { DateTime } from 'luxon'
-import { animate, motion, useMotionValue, useReducedMotion } from 'motion/react'
+import { useReducedMotion } from './transitions'
 
-const settle = { type: 'spring', stiffness: 326, damping: 33, mass: 0.93 }
+const settle = { duration: 340, easing: 'cubic-bezier(.19, .8, .25, 1)' }
 const gutter = 14
 
 // Only the current grid participates in layout and keyboard navigation.
@@ -10,36 +10,49 @@ const gutter = 14
 export function DatePager({ value, unit, onChange, className = '', children }) {
   const track = useRef(null)
   const gesture = useRef(null)
+  const keyboardTarget = useRef(null)
   const suppressClick = useRef(false)
   const [neighbor, setNeighbor] = useState(null)
   const still = useReducedMotion()
-  const x = useMotionValue(0)
-  const height = useMotionValue('auto')
+  const settling = useRef(null)
   const date = DateTime.fromISO(value, { zone: 'Asia/Shanghai' })
   const period = date.startOf(unit).toISODate()
   const last = useRef({ value, unit, period })
+
+  function focusDay(iso) {
+    track.current.querySelector('[data-date="' + iso + '"]')?.focus({ preventScroll: true })
+  }
 
   // On a phone a four-row February should ease into a six-row March.
   // Desktop's compact week instead uses the height reserved by its parent.
   useLayoutEffect(() => {
     const node = track.current
+    const frame = node.parentElement
     const measure = () => {
       const h = node.offsetHeight
-      if (!h || h === height.get()) return
-      if (still || height.get() === 'auto') height.jump(h)
-      else animate(height, h, settle)
+      if (h) frame.style.setProperty('--date-height', h)
     }
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(node)
     return () => {
       observer.disconnect()
-      height.stop()
+      settling.current?.cancel()
     }
-  }, [height, still])
+  }, [])
 
-  function rest() {
-    animate(x, 0, { ...settle, onComplete: () => setNeighbor(null) })
+  function rest(offset) {
+    const node = track.current
+    settling.current?.cancel()
+    node.style.transform = ''
+    const next = node.animate(
+      [{ transform: 'translateX(' + offset + 'px)' }, { transform: 'none' }],
+      settle,
+    )
+    settling.current = next
+    next.onfinish = () => {
+      if (settling.current === next) setNeighbor(null)
+    }
   }
 
   // Rebase the rail on the new live grid before paint. Swiping, pressing
@@ -47,20 +60,24 @@ export function DatePager({ value, unit, onChange, className = '', children }) {
   useLayoutEffect(() => {
     const old = last.current
     last.current = { value, unit, period }
+    // Adjacent months may share a DOM button for the old date. Transfer
+    // focus in this commit so a second arrow key starts on the new day.
+    if (keyboardTarget.current === value) focusDay(value)
+    keyboardTarget.current = null
     if (still || unit !== old.unit) {
       gesture.current = null
-      x.jump(0)
+      settling.current?.cancel()
+      track.current.style.transform = ''
       setNeighbor(null)
     } else if (old.period !== period) {
       const side = old.period < period ? 1 : -1
       const distance = track.current.offsetWidth + gutter
-      const carried = gesture.current?.commit ? x.get() : 0
+      const carried = gesture.current?.commit ? -side * gesture.current.distance : 0
       gesture.current = null
       setNeighbor({ value: old.value, side: -side })
-      x.jump(side * distance + carried)
-      rest()
+      rest(side * distance + carried)
     }
-  }, [value, unit, period, still, x])
+  }, [value, unit, period, still])
 
   function start(e) {
     if (!e.isPrimary || e.button !== 0 || e.target.closest('[draggable="true"]')) return
@@ -82,7 +99,7 @@ export function DatePager({ value, unit, onChange, className = '', children }) {
       e.currentTarget.setPointerCapture(e.pointerId)
       g.width = track.current.offsetWidth + gutter
       suppressClick.current = true
-      x.stop()
+      settling.current?.cancel()
     }
     const side = dx > 0 ? -1 : 1
     if (side !== g.side) {
@@ -91,7 +108,7 @@ export function DatePager({ value, unit, onChange, className = '', children }) {
       if (!still) setNeighbor({ value: g.next, side })
     }
     g.distance = Math.min(Math.abs(dx), g.width)
-    if (!still) x.set(-side * g.distance)
+    if (!still) track.current.style.transform = 'translateX(' + -side * g.distance + 'px)'
   }
 
   function end(e) {
@@ -106,17 +123,12 @@ export function DatePager({ value, unit, onChange, className = '', children }) {
       }
     }
     gesture.current = null
-    if (g.width && !still) rest()
+    if (g.width && !still) rest(-g.side * g.distance)
   }
 
   function keys(event) {
     const cell = event.target
     if (!cell.dataset.date || event.altKey || event.metaKey || event.ctrlKey) return
-    if ((event.key === 'Enter' || event.key === ' ') && cell.getAttribute('role') === 'button') {
-      event.preventDefault()
-      cell.click()
-      return
-    }
     const day = DateTime.fromISO(cell.dataset.date, { zone: 'Asia/Shanghai' })
     const delta = {
       ArrowLeft: { days: -1 },
@@ -131,15 +143,16 @@ export function DatePager({ value, unit, onChange, className = '', children }) {
     if (!delta) return
     event.preventDefault()
     const next = day.plus(delta).toISODate()
+    if (next === value) return focusDay(next)
+    keyboardTarget.current = next
     onChange(next)
-    requestAnimationFrame(() => track.current?.querySelector('[data-date="' + next + '"]')?.focus())
   }
 
   return (
-    <motion.div
+    <div
       className={'date-window ' + className}
       data-turning={neighbor ? '' : undefined}
-      style={{ '--date-height': height, '--date-gap': gutter + 'px' }}
+      style={{ '--date-gap': gutter + 'px' }}
       onPointerDown={start}
       onKeyDown={keys}
       onPointerMove={move}
@@ -158,14 +171,14 @@ export function DatePager({ value, unit, onChange, className = '', children }) {
         }
       }}
     >
-      <motion.div ref={track} className="date-track" style={{ x }}>
+      <div ref={track} className="date-track">
         {children(value, false)}
         {neighbor && (
           <div className="date-preview" inert aria-hidden="true" data-side={neighbor.side}>
             {children(neighbor.value, true)}
           </div>
         )}
-      </motion.div>
-    </motion.div>
+      </div>
+    </div>
   )
 }

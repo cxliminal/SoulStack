@@ -1,5 +1,4 @@
-import { decodedPoster, sceneBounds } from './scenes/catalog'
-import { useEffect, useRef } from 'react'
+import { decodedPoster, sceneBounds } from './scenes/posters'
 
 // Only the curved edge of each pane needs refraction. Its centre is a
 // real backdrop-filter, with text and controls rendered by the browser.
@@ -213,7 +212,7 @@ const targets = [
 const scrollPanes =
   '.soul-subpage > .soul-page-shell, .chat-page > .transcript, .kanban-board, .page-today .overview'
 
-function optics(canvas) {
+export function optics(canvas) {
   let renderer = createRenderer(canvas)
   if (!renderer) return
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
@@ -415,6 +414,7 @@ function optics(canvas) {
   collect()
   changeScene()
   return () => {
+    delete canvas.dataset.ready
     events.abort()
     sceneChange.disconnect()
     mounted.disconnect()
@@ -422,23 +422,4 @@ function optics(canvas) {
     cancelAnimationFrame(frame)
     renderer?.dispose()
   }
-}
-
-export function useOptics() {
-  const canvas = useRef(null)
-  useEffect(() => {
-    const reduce = matchMedia('(prefers-reduced-transparency: reduce), (forced-colors: active)')
-    let dispose
-    function sync() {
-      dispose?.()
-      dispose = reduce.matches ? undefined : optics(canvas.current)
-    }
-    sync()
-    reduce.addEventListener('change', sync)
-    return () => {
-      reduce.removeEventListener('change', sync)
-      dispose?.()
-    }
-  }, [])
-  return canvas
 }

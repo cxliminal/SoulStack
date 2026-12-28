@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { chatTarget, mergeChatResponse } from '../client/chat-state.mjs'
+import { indexProposals } from '../client/proposal-index.mjs'
+import { targetChanged } from '../client/proposal-guards.mjs'
 import { deriveTitle } from '../shared/thread-title.mjs'
 
 const previous = { id: 'a', title: '旧会话' }
@@ -57,4 +59,43 @@ test('今天与对话页使用相同的首句标题规则，保留纯附件标�
   assert.equal(deriveTitle('  今天\n  去散步  '), '今天 去散步')
   assert.equal(deriveTitle('', true), '附件对话')
   assert.equal(deriveTitle('长'.repeat(29)), '长'.repeat(28) + '…')
+})
+
+test('对话索引保持原顺序和跨轮依赖，待审批只含等待或待决项，刷新不残留旧卡片', () => {
+  const rows = [
+    { id: 'project', conversationId: 'a', status: 'pending' },
+    { id: 'old', conversationId: 'b', status: 'executed', dependsOn: 'project' },
+    { id: 'task', conversationId: 'b', status: 'waiting', dependsOn: 'project' },
+    { id: 'late', conversationId: 'a', status: 'failed', dependsOn: 'project' },
+    { id: 'other', conversationId: 'a', status: 'waiting', dependsOn: 'project' },
+    { id: 'end', conversationId: 'closed', status: 'rejected' },
+  ]
+  const first = indexProposals(rows)
+  assert.equal(first.byId.get('task'), rows[2])
+  assert.deepEqual(first.byTurn.get('a'), [rows[0], rows[3], rows[4]])
+  assert.deepEqual(first.pendingByTurn.get('a'), [rows[0], rows[4]])
+  assert.equal(first.pendingByTurn.has('closed'), false)
+  assert.deepEqual(first.waitingByParent.get('project'), [rows[2], rows[4]])
+  const next = indexProposals(rows.map((item) => ({ ...item, status: 'executed' })))
+  assert.equal(next.pendingByTurn.size, 0)
+  assert.equal(next.waitingByParent.size, 0)
+  assert.equal(first.byId.get('task').status, 'waiting')
+})
+
+test('关系预览按上游回执核对联系人版本，未执行、已改名和已删除的联系人分别处理', () => {
+  const person = { id: 'person', version: 1 }
+  const lookup = (id) => (id === person.id ? person : null)
+  const link = {
+    kind: 'relation',
+    changes: { title: '合作伙伴' },
+    guards: { people: [{ proposalId: 'create-person' }] },
+  }
+  const proposal = { id: 'create-person', conversationId: 'a', status: 'pending' }
+  const pending = indexProposals([proposal])
+  const saved = indexProposals([{ ...proposal, status: 'executed', receipt: { targetId: person.id } }])
+  assert.ok(!targetChanged(link, lookup, {}, pending))
+  assert.ok(!targetChanged(link, lookup, {}, saved))
+  assert.ok(targetChanged(link, () => ({ ...person, version: 2 }), {}, saved))
+  assert.ok(targetChanged(link, () => ({ ...person, deletedAt: '2026-01-05' }), {}, saved))
+  assert.ok(targetChanged(link, () => null, {}, saved))
 })

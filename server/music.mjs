@@ -1,9 +1,15 @@
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
+import { playbackCache, sendCachedTrack } from './music/playback-cache.mjs'
+import { createQQProvider } from './music/qq.mjs'
+import { qqLibrary } from './music/qq-library.mjs'
+import { rememberedSources } from './music/remember.mjs'
+import { createKugouProvider } from './music/kugou.mjs'
 
 const SEARCH_URL = 'https://itunes.apple.com/search'
 const SESSION_TTL = 30 * 60 * 1000
 const sessions = new Map()
+const builtinProviders = { qq: createQQProvider(), kugou: createKugouProvider() }
 const LRCLIB_URL = 'https://lrclib.net/api/get'
 
 function cleanTerm(value) {
@@ -34,20 +40,51 @@ function authHeaders(token, cookie = '') {
   return headers
 }
 
+function removeSession(id) {
+  const entry = sessions.get(id)
+  if (!entry) return
+  sessions.delete(id)
+  if (!entry.deviceKey && !entry.qrExpiresAt) void playbackCache.clear(id)
+  clearTimeout(entry.timer)
+  entry.challenge?.close?.()
+}
+
+export function cancelQrLogin(loginSessionId) {
+  if (sessions.get(loginSessionId)?.qrExpiresAt) removeSession(loginSessionId)
+}
+
+export function disconnectSource(sessionId) {
+  if (!sessions.get(sessionId)?.qrExpiresAt) removeSession(sessionId)
+}
+
+export function closeMusicSessions(revokedDevices = []) {
+  for (const id of sessions.keys()) removeSession(id)
+  // The desktop and tests can run separate databases on the same machine.
+  // Only clear files belonging to the grants removed from this workspace.
+  for (const key of revokedDevices) void playbackCache.clear(key, true)
+  return playbackCache.clear()
+}
+
+export function musicDevices(pool, providers = builtinProviders) {
+  return rememberedSources(pool, providers, { sessions, getSession, newSession, removeSession })
+}
+
 function newSession(value) {
-  const now = Date.now()
-  for (const [key, entry] of sessions) {
-    if (entry.qrExpiresAt <= now || now - entry.touchedAt > SESSION_TTL) sessions.delete(key)
-  }
   const id = randomUUID()
-  sessions.set(id, { ...value, createdAt: Date.now(), touchedAt: Date.now(), tracks: new Map() })
+  const ttl = value.qrExpiresAt ? value.qrExpiresAt - Date.now() : SESSION_TTL
+  const timer = setTimeout(() => removeSession(id), ttl).unref()
+  sessions.set(id, { ...value, timer, touchedAt: Date.now(), tracks: new Map() })
   return id
 }
 
-function getSession(id, kind = 'connected') {
-  const session = sessions.get(String(id || ''))
-  if (!session || Date.now() - session.touchedAt > SESSION_TTL) {
-    sessions.delete(String(id || ''))
+function getSession(id, kind = 'connected', touch = true) {
+  const session = sessions.get(id)
+  if (
+    !session ||
+    Date.now() - session.touchedAt > SESSION_TTL ||
+    (session.deviceKey && Date.now() >= (session.validUntil || session.rememberUntil))
+  ) {
+    removeSession(id)
     throw Object.assign(new Error('音源连接已过期，请重新连接。'), { status: 401 })
   }
   if (
@@ -57,12 +94,50 @@ function getSession(id, kind = 'connected') {
   ) {
     throw responseError('请先连接当前音源。', 401)
   }
-  session.touchedAt = Date.now()
+  if (touch) {
+    session.touchedAt = Date.now()
+    if (!session.qrExpiresAt) session.timer.refresh()
+  }
   return session
 }
 
 function responseError(message, status = 502) {
   return Object.assign(new Error(message), { status })
+}
+
+// SDK errors may include a signed URL or an account token. Only expose
+// messages owned by SoulStack. Bound the wait even for SDKs without abort.
+async function providerCall(run, message, { signal, timeout = 15000 } = {}) {
+  const deadline = AbortSignal.timeout(timeout)
+  const stop = signal ? AbortSignal.any([deadline, signal]) : deadline
+  stop.throwIfAborted()
+  let abort
+  const stopped = new Promise((_, reject) => {
+    abort = () => reject(stop.reason)
+    stop.addEventListener('abort', abort, { once: true })
+  })
+  try {
+    return await Promise.race([run(stop), stopped])
+  } catch (error) {
+    if (error?.status === 401) throw responseError('登录已失效，请重新扫码。', 401)
+    if (error?.status === 429) throw responseError('音源请求过于频繁，请稍后重试。', 429)
+    if (deadline.aborted || error?.status === 504) throw responseError('音源响应超时，请稍后重试。', 504)
+    throw responseError(message)
+  } finally {
+    stop.removeEventListener('abort', abort)
+  }
+}
+
+// Never treat a media CDN's error, a temporary outage or an old credential
+// superseded during rotation as a reason to forget a valid device login.
+async function signedCall(session, run, message, options) {
+  const account = session.account
+  try {
+    return await providerCall(run, message, options)
+  } catch (error) {
+    if (error.status === 401 && session.revoke && session.account === account) await session.revoke()
+    throw error
+  }
 }
 
 async function readJson(response, message = '音源没有返回有效数据。') {
@@ -262,7 +337,7 @@ export async function connectGateway({ provider, baseUrl, token = '' }, { fetchI
     })
     if (!response.ok && response.status !== 404) throw responseError('网关连接失败。', 502)
   } catch (error) {
-    sessions.delete(id)
+    removeSession(id)
     throw error
   }
   return { sessionId: id, server: { type: provider, baseUrl: base } }
@@ -452,11 +527,39 @@ async function gatewayQrRequest(session, paths, { fetchImpl = fetch, method = 'G
 
 export async function startGatewayQrLogin(
   { provider, baseUrl, token = '' } = {},
-  { fetchImpl = fetch } = {},
+  { fetchImpl = fetch, musicProviders = builtinProviders, signal } = {},
 ) {
   if (!['qq', 'kugou'].includes(provider)) throw responseError('扫码登录仅支持 QQ 音乐和酷狗。', 400)
-  const base = cleanUrl(baseUrl)
   const tokenValue = String(token || '').trim()
+  if (!String(baseUrl || '').trim()) {
+    if (tokenValue) throw responseError('使用网关令牌时需填写服务地址。', 400)
+    const direct = musicProviders[provider]
+    const challenge = await providerCall(
+      (stop) => direct.start(stop),
+      direct.name + '二维码获取失败，请检查网络后重试。',
+      { signal, timeout: 30000 },
+    )
+    const qrCode = challenge.qrCode
+    if (
+      signal?.aborted ||
+      typeof qrCode !== 'string' ||
+      qrCode.length > MAX_QR_BYTES * 1.4 ||
+      !/^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+=*$/i.test(qrCode)
+    ) {
+      challenge.close?.()
+      throw responseError('音源未返回有效的二维码，请重试。')
+    }
+    const expiresIn = Math.min(180, Math.max(1, Number(challenge.expiresIn) || 180))
+    const loginSessionId = newSession({
+      type: provider,
+      baseUrl: direct.baseUrl,
+      direct,
+      challenge,
+      qrExpiresAt: Date.now() + expiresIn * 1000,
+    })
+    return { loginSessionId, qrCode, expiresIn }
+  }
+  const base = cleanUrl(baseUrl)
   const draft = { type: provider, baseUrl: base, token: tokenValue }
   const paths = [
     `/login/qrcode/${provider}`,
@@ -484,8 +587,37 @@ export async function startGatewayQrLogin(
 export async function pollGatewayQrLogin(loginSessionId, { fetchImpl = fetch } = {}) {
   const session = getSession(loginSessionId, 'pending')
   if (session.qrExpiresAt <= Date.now()) {
-    sessions.delete(loginSessionId)
+    removeSession(loginSessionId)
     return { status: 'expired' }
+  }
+  if (session.direct) {
+    if (session.polling) return { status: 'pending' }
+    session.polling = true
+    try {
+      const { status, account } = await providerCall(
+        () => session.challenge.poll(),
+        '无法读取扫码状态，请刷新二维码。',
+        { timeout: 30000 },
+      )
+      if (sessions.get(loginSessionId) !== session || session.qrExpiresAt <= Date.now()) {
+        removeSession(loginSessionId)
+        return { status: 'expired' }
+      }
+      if (status === 'pending' || status === 'scanned') return { status }
+      removeSession(loginSessionId)
+      if (status === 'expired') return { status }
+      if (status === 'device-limit') throw responseError('QQ 音乐登录设备已达上限，请在手机上管理登录设备。')
+      if (status !== 'success' || !account) throw responseError('登录未完成，请刷新二维码重试。')
+      const { type, baseUrl, direct } = session
+      const server = { type, baseUrl, authenticated: true }
+      const sessionId = newSession({ type, baseUrl, direct, account, server })
+      return { status, sessionId, server }
+    } catch (error) {
+      removeSession(loginSessionId)
+      throw error
+    } finally {
+      session.polling = false
+    }
   }
   const query = session.qrIdentifier
     ? `?${new URLSearchParams({ identifier: session.qrIdentifier, key: session.qrIdentifier, qrsig: session.qrIdentifier, uuid: session.qrIdentifier })}`
@@ -501,7 +633,7 @@ export async function pollGatewayQrLogin(loginSessionId, { fetchImpl = fetch } =
   const response = await gatewayQrRequest(session, paths, { fetchImpl })
   const payload = await gatewayJson(response, '扫码状态读取失败。')
   if (sessions.get(loginSessionId) !== session || session.qrExpiresAt <= Date.now()) {
-    sessions.delete(loginSessionId)
+    removeSession(loginSessionId)
     return { status: 'expired' }
   }
   const status = qrStatus(payload)
@@ -513,7 +645,7 @@ export async function pollGatewayQrLogin(loginSessionId, { fetchImpl = fetch } =
   )
   if (status === 'success') {
     const server = { type: session.type, baseUrl: session.baseUrl, authenticated: true }
-    sessions.delete(loginSessionId)
+    removeSession(loginSessionId)
     const sessionId = newSession({
       type: session.type,
       baseUrl: session.baseUrl,
@@ -523,15 +655,72 @@ export async function pollGatewayQrLogin(loginSessionId, { fetchImpl = fetch } =
     })
     return { status, sessionId, server }
   }
-  if (status === 'expired') sessions.delete(loginSessionId)
+  if (status === 'expired') removeSession(loginSessionId)
   else session.cookie = cookie
   return { status }
+}
+
+function directTracks(sessionId, session, songs) {
+  const { type, direct } = session
+  const results = []
+  const seen = new Set()
+  for (const song of songs) {
+    const id = String(song.id || '')
+    if (!/^[a-zA-Z0-9_-]{1,128}$/.test(id) || seen.has(id)) continue
+    seen.add(id)
+    session.tracks.set(id, song)
+    results.push({
+      // Favorites persist this id. A session id only belongs in the
+      // tab-scoped stream and cover addresses, never the persistent key.
+      id: type + '-' + id,
+      providerId: id,
+      title: String(song.title || '未命名曲目').slice(0, 160),
+      artist: String(song.artist || '未知艺术家').slice(0, 160),
+      album: String(song.album || direct.name).slice(0, 160),
+      category: direct.name,
+      description: direct.name,
+      source: direct.name,
+      kind: 'music',
+      artworkUrl: song.artworkUrl ? '/api/music/source/cover/' + sessionId + '/' + id : '',
+      src: '/api/music/source/stream/' + sessionId + '/' + id,
+    })
+  }
+  return results
+}
+
+export async function musicLibrary(pool, action, input, signal) {
+  const { sessionId } = input
+  const session = getSession(sessionId, 'gateway')
+  function active() {
+    signal?.throwIfAborted()
+    if (sessions.get(sessionId) !== session) throw responseError('音源已断开，请重新扫码。', 401)
+  }
+  return qqLibrary(pool, action, input, {
+    session,
+    active,
+    call: async (run, message) => {
+      active()
+      const data = await signedCall(session, run, message, { signal, timeout: 30000 })
+      active()
+      return data
+    },
+    presentTracks: (songs) => directTracks(sessionId, session, songs),
+  })
 }
 
 export async function searchGateway(sessionId, term, { fetchImpl = fetch } = {}) {
   const session = getSession(sessionId, 'gateway')
   const q = cleanTerm(term)
   if (q.length < 2) return { results: [] }
+  if (session.direct) {
+    const { direct, account } = session
+    const songs = await signedCall(
+      session,
+      () => direct.search(account, q),
+      direct.name + '搜索失败，请稍后再试。',
+    )
+    return { results: directTracks(sessionId, session, songs.slice(0, 30)) }
+  }
   const params = new URLSearchParams({ keyword: q, key: q, limit: '30' })
   const response = await fetchImpl(`${session.baseUrl}/search?${params}`, {
     headers: authHeaders(session.token, session.cookie),
@@ -543,10 +732,60 @@ export async function searchGateway(sessionId, term, { fetchImpl = fetch } = {})
     normalizeGatewayTrack(item, sessionId, session.type, index),
   )
   results.forEach((item) => session.tracks.set(item.providerId, item))
-  return { results: results.map(({ remoteUrl, ...track }) => track) }
+  return { results: results.map(({ remoteUrl: _remoteUrl, ...track }) => track) }
 }
 
-async function resolveGatewayUrl(session, record, { fetchImpl, signal }) {
+// A single play in WebKit may issue several successive Range requests.
+// Keep the selected file stable for those reads. Never persist its signed
+// URL or return it to the page. A new click uses a fresh attempt identifier.
+function qqPlayback(session, trackId, play, create = false) {
+  if (session.type !== 'qq' || !session.direct || typeof play !== 'string' || !/^[\w-]{1,64}$/.test(play))
+    return
+  const recent = (session.playbacks ??= new Map())
+  const key = trackId + ':' + play
+  const previous = recent.get(key)
+  if (previous && previous.until > Date.now()) return previous
+  if (!create) return
+  if (recent.size >= 8) recent.delete(recent.keys().next().value)
+  const attempt = { until: Date.now() + 120000 }
+  recent.set(key, attempt)
+  return attempt
+}
+
+// The native media element exposes neither HTTP errors nor response headers.
+// Report only the result of an actual stream request, without another lookup.
+export function sourcePlaybackInfo(sessionId, trackId, play) {
+  const session = getSession(sessionId, 'gateway')
+  if (typeof trackId !== 'string' || !session.tracks.has(trackId)) return {}
+  const attempt = qqPlayback(session, trackId, play)
+  if (attempt?.reason) return { reason: attempt.reason }
+  if (attempt?.cached) return { preview: false, cached: true }
+  if (attempt?.url) return { preview: attempt.preview }
+  return {}
+}
+
+async function resolveGatewayUrl(session, record, { fetchImpl, signal }, attempt) {
+  if (session.direct) {
+    if (attempt?.url) return attempt.url
+    const result = await signedCall(
+      session,
+      (stop) => session.direct.resolve(session.account, record, stop),
+      '暂时无法获取播放地址，请稍后重试。',
+      { signal },
+    )
+    signal.throwIfAborted()
+    const source = typeof result === 'string' ? result : result?.url
+    const url = source ? String(source).replace(/^http:/i, 'https:') : ''
+    if (attempt) {
+      attempt.url = url
+      attempt.preview = result?.preview === true
+      if (!url)
+        attempt.reason = ['membership', 'region', 'removed'].includes(result?.reason)
+          ? result.reason
+          : 'unavailable'
+    }
+    return url
+  }
   if (record.remoteUrl) return record.remoteUrl
   const key = record.providerKey || 'id'
   const query = new URLSearchParams({ [key]: record.providerId })
@@ -559,13 +798,22 @@ async function resolveGatewayUrl(session, record, { fetchImpl, signal }) {
   return payload?.url || payload?.data?.url || payload?.data?.playUrl || payload?.result?.url || ''
 }
 
-async function fetchMedia(session, url, headers, { fetchImpl, signal }) {
+function allowedMediaHost(type, host, cover) {
+  if (type === 'qq')
+    return cover
+      ? ['y.gtimg.cn', 'y.qq.com', 'p.qpic.cn', 'qpic.y.qq.com'].includes(host)
+      : host.endsWith('.qq.com')
+  return host.endsWith(cover ? '.kgimg.com' : '.kugou.com')
+}
+
+async function fetchMedia(session, url, headers, { fetchImpl, signal, cover }) {
   let previous = new URL(session.baseUrl + '/')
-  let auth = authHeaders(session.token, session.cookie)
+  let auth = session.direct ? {} : authHeaders(session.token, session.cookie)
   for (let redirects = 0; redirects <= 4; redirects++) {
     signal.throwIfAborted()
     const target = new URL(url, previous)
     if (
+      (session.direct && (target.port || !allowedMediaHost(session.type, target.hostname, cover))) ||
       !['http:', 'https:'].includes(target.protocol) ||
       target.username ||
       target.password ||
@@ -592,7 +840,7 @@ async function fetchMedia(session, url, headers, { fetchImpl, signal }) {
   throw responseError('媒体地址重定向失败。')
 }
 
-async function forwardMedia(session, req, res, { resolveUrl, fetchImpl, cover = false }) {
+async function forwardMedia(session, req, res, { resolveUrl, fetchImpl, cover = false, cache, attempt }) {
   if (req?.aborted || res.destroyed || res.writableEnded) return
   const controller = new AbortController()
   const { signal } = controller
@@ -605,7 +853,20 @@ async function forwardMedia(session, req, res, { resolveUrl, fetchImpl, cover = 
   res.once('close', disconnect)
   res.once('error', disconnect)
   let reader
+  let recording
   try {
+    const lookup = !attempt?.preview && cache?.read()
+    if (lookup) {
+      const saved = await lookup
+      signal.throwIfAborted()
+      if (saved) {
+        // Seeking in a just-downloaded track is still the original play.
+        attempt.cached = !attempt.url
+        attempt.preview = false
+        delete attempt.reason
+        return sendCachedTrack(saved, req, res)
+      }
+    }
     const url = await resolveUrl({ fetchImpl, signal })
     if (!url) throw responseError('在线音源没有返回播放地址。', 404)
     const headers = {
@@ -613,7 +874,7 @@ async function forwardMedia(session, req, res, { resolveUrl, fetchImpl, cover = 
       'Accept-Encoding': 'identity',
     }
     if (!cover && req.headers.range) headers.Range = req.headers.range
-    const response = await fetchMedia(session, url, headers, { fetchImpl, signal })
+    const response = await fetchMedia(session, url, headers, { fetchImpl, signal, cover })
     if (signal.aborted) {
       await response.body?.cancel()
       signal.throwIfAborted()
@@ -640,6 +901,8 @@ async function forwardMedia(session, req, res, { resolveUrl, fetchImpl, cover = 
         const atStart = response.status === 200 || /^bytes 0-/i.test(response.headers.get('content-range'))
         if (atStart && /^\s*(<|\{|\[)/.test(Buffer.from(value.subarray(0, 64)).toString()))
           throw responseError('媒体源返回了错误页面。')
+        if (!attempt?.preview) recording = cache?.capture(response, response.url || url, type)
+        if (req.soulstackMobile && recording?.token) res.setHeader('x-folia-replay', recording.token)
         res.status(response.status)
         res.setHeader('content-type', type)
         const encoding = response.headers.get('content-encoding')
@@ -651,6 +914,7 @@ async function forwardMedia(session, req, res, { resolveUrl, fetchImpl, cover = 
         }
         started = true
       }
+      recording?.append(value)
       if (res.write(value) === false) {
         // A paused player may legitimately stop consuming data for a long time.
         clearTimeout(timer)
@@ -658,16 +922,21 @@ async function forwardMedia(session, req, res, { resolveUrl, fetchImpl, cover = 
       }
     }
     if (!started) throw responseError('媒体源返回了空文件。')
+    recording?.finish()
     res.end()
   } catch (error) {
     if (res.destroyed || (signal.aborted && signal.reason !== timeout)) return
     // Express can only send a JSON error before the first media byte.
     if (res.headersSent) return res.destroy()
     if (signal.reason === timeout) throw timeout
+    if (error?.status === 401) throw responseError('登录已失效，请重新扫码。', 401)
+    if (error?.status === 429) throw responseError('音源请求过于频繁，请稍后重试。', 429)
+    if (error?.status === 504) throw timeout
     if (error?.status === 404) throw responseError('在线音源没有返回播放地址。', 404)
-    throw responseError(cover ? 'Navidrome 封面读取失败。' : '在线音频读取失败。')
+    throw responseError(cover ? '音源封面读取失败。' : '在线音频读取失败。')
   } finally {
     clearTimeout(timer)
+    recording?.cancel()
     req?.off?.('aborted', disconnect)
     res.off('close', disconnect)
     res.off('error', disconnect)
@@ -680,18 +949,48 @@ export async function streamSource(sessionId, trackId, req, res, { fetchImpl = f
   const session = getSession(sessionId)
   const record = session.tracks.get(String(trackId))
   if (!record) throw responseError('播放地址已失效，请重新搜索。', 404)
-  return forwardMedia(session, req, res, {
-    fetchImpl,
-    resolveUrl: (options) => {
-      if (session.type !== 'navidrome') return resolveGatewayUrl(session, record, options)
-      const params = navidromeParams(session.apiKey, { id: record.id })
-      return `${session.baseUrl}/rest/stream.view?${params}`
-    },
-  })
+  const attempt = qqPlayback(session, trackId, req.query?.play, true) ?? {}
+  const active = () =>
+    sessions.get(sessionId) === session &&
+    (!session.deviceKey || Date.now() < (session.validUntil || session.rememberUntil))
+  const slot = playbackCache.track(
+    session.deviceKey || sessionId,
+    [session.type, String(trackId), record.mediaId, record.audioId, record.albumId, record.remoteUrl],
+    session.deviceKey,
+    active,
+  )
+  try {
+    return await forwardMedia(session, req, res, {
+      fetchImpl,
+      cache: slot,
+      attempt,
+      resolveUrl: (options) => {
+        if (!active()) throw responseError('音源已断开，请重新连接。', 401)
+        if (session.type !== 'navidrome') return resolveGatewayUrl(session, record, options, attempt)
+        const params = navidromeParams(session.apiKey, { id: record.id })
+        return `${session.baseUrl}/rest/stream.view?${params}`
+      },
+    })
+  } catch (error) {
+    const reasons = { 401: 'expired', 429: 'busy', 504: 'timeout' }
+    attempt.reason ??= reasons[error.status] || 'network'
+    throw error
+  }
 }
 
 export async function navidromeStream(sessionId, songId, req, res, options = {}) {
   return streamSource(sessionId, songId, req, res, options)
+}
+
+export async function sourceCover(sessionId, trackId, res, { fetchImpl = fetch, playlist = false } = {}) {
+  const session = getSession(sessionId, 'gateway')
+  const record = (playlist ? session.playlists : session.tracks)?.get(String(trackId))
+  if (!session.direct || !record?.artworkUrl) throw responseError('未找到歌曲封面。', 404)
+  return forwardMedia(session, res.req, res, {
+    fetchImpl,
+    cover: true,
+    resolveUrl: () => record.artworkUrl,
+  })
 }
 
 export async function navidromeCover(sessionId, coverId, res, { fetchImpl = fetch } = {}) {
@@ -704,11 +1003,38 @@ export async function navidromeCover(sessionId, coverId, res, { fetchImpl = fetc
   })
 }
 
+// Read only text fields. A gateway may return either a string or a nested
+// { lyric } track, alongside a separate synchronized translation.
+function lyricTracks(payload, source) {
+  const text = (field) => {
+    const value = typeof field === 'object' ? field?.lyric : field
+    return typeof value === 'string' ? value : ''
+  }
+  const data = payload?.data || payload
+  const timed = [data?.yrc, data?.qrc, data?.krc, data?.enhancedLrc]
+    .map(text)
+    .find((value) => /^\[(?:\d+,\d+|\d{1,3}:\d{2}[.:]\d+)\]/m.test(value))
+  const lrc =
+    timed || [payload, payload?.lrc, payload?.lyrics, data?.lyric, data?.lrc].map(text).find(Boolean) || ''
+  const translation = [data?.trans, data?.tlyric, data?.translation, payload?.translation]
+    .map(text)
+    .find(Boolean)
+  return { lrc, source, ...(translation && { translation }) }
+}
+
 export async function getGatewayLyrics(sessionId, trackId, { fetchImpl = fetch } = {}) {
   const session = getSession(sessionId)
   const record = session.tracks.get(String(trackId))
   if (!record) throw responseError('歌词匹配目标已失效，请重新搜索。', 404)
   if (session.type === 'navidrome') return navidromeLyrics(sessionId, record.id, { fetchImpl })
+  if (session.direct) {
+    const payload = await signedCall(
+      session,
+      (signal) => session.direct.lyrics(session.account, record, fetchImpl, signal),
+      '未能获取这首歌的歌词。',
+    )
+    return lyricTracks(payload, session.direct.name)
+  }
   const key = record.providerKey || 'id'
   const query = new URLSearchParams({ [key]: record.providerId })
   const response = await fetchImpl(`${session.baseUrl}/lyric?${query}`, {
@@ -717,12 +1043,7 @@ export async function getGatewayLyrics(sessionId, trackId, { fetchImpl = fetch }
     signal: AbortSignal.timeout(15000),
   })
   const payload = await readJson(response, '在线歌词读取失败。')
-  return {
-    lrc: String(
-      payload?.lrc || payload?.lyrics || payload?.lyric || payload?.data?.lyric || payload?.data?.lrc || '',
-    ),
-    source: session.type === 'qq' ? 'QQ 音乐网关' : '酷狗网关',
-  }
+  return lyricTracks(payload, session.type === 'qq' ? 'QQ 音乐网关' : '酷狗网关')
 }
 
 export function sessionInfo(sessionId) {

@@ -2,12 +2,32 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, statSync } from 'node:fs'
 import { scenes, poster } from '../client/scenes/catalog.js'
-import { koiPaths } from '../client/scenes/koi-paths.js'
+import { posters, faces, sceneBounds } from '../client/scenes/posters.js'
+import { createShoal, koiPaths, segments } from '../client/scenes/koi-paths.js'
 import { reliefWidth, reliefHeight, reliefStrip } from '../client/scenes/relief.js'
 
 const themes = Object.keys(scenes)
 const carvings = themes.filter((id) => scenes[id].shader === 'zodiac3d')
 const projectAsset = (path) => new URL('../public' + path, import.meta.url)
+
+test('first-frame settings cover the entire gallery without loading effect data', () => {
+  assert.deepEqual(Object.keys(posters).sort(), [...themes].sort())
+  for (const [id, surface] of Object.entries(posters)) {
+    assert.ok(['light', 'dark'].includes(surface.tone), id)
+    assert.match(surface.color, /^#[0-9a-f]{6}$/i)
+    assert.ok(Object.hasOwn(faces, surface.clock), id)
+    for (const key of ['movement', 'sample', 'cinema', 'params', 'paletteA', 'paletteB']) {
+      assert.ok(!Object.hasOwn(surface, key), id + ' eager ' + key)
+    }
+    assert.ok(scenes[id].movement && scenes[id].cinema.length === 4, id)
+    const [x, y, w, h] = sceneBounds(
+      { width: 390, height: 844 },
+      { naturalWidth: 1920, naturalHeight: 1080 },
+      id,
+    )
+    assert.ok(x <= 0 && y <= 0 && x + w >= 390 && y + h >= 844, id + ' leaves a gap')
+  }
+})
 
 test('every wallpaper has its own locally available thumbnail and fallback', () => {
   assert.equal(themes.length, 45)
@@ -70,8 +90,8 @@ test('all three koi follow their actual path tangents without reversing at long-
   const after = new Float64Array(12)
   const current = new Float64Array(12)
   for (const aspect of [0.4, 0.45, 1, 16 / 9, 21 / 9]) {
-    // 20 minutes, sampled at 30 Hz. Compare the exact derivatives sent to
-    // WebGL with positions half a frame either side, including t=600s.
+    // 20 minutes, sampled at 30 Hz. Compare the exact path derivatives used by
+    // the rig with positions half a frame either side, including t=600s.
     for (let frame = 0; frame <= 36000; frame++) {
       const t = frame / 30
       koiPaths(t - interval, aspect, before)
@@ -86,8 +106,8 @@ test('all three koi follow their actual path tangents without reversing at long-
         assert.ok(dx * vx + dy * vy > 0)
         assert.ok(Math.hypot(dx, dy) > 0.005)
         assert.ok(Math.abs(current[i]) < aspect * 0.5 && Math.abs(current[i + 1]) < 0.5)
-        // Avoid stacked silhouettes. Project each fish's body and fins
-        // onto the line between the two centres, in screen-height units.
+        // Retain the previous minimum spacing envelope in addition to
+        // the articulated body checks below.
         for (let j = 0; j < i; j += 4) {
           const x = current[i] - current[j],
             y = current[i + 1] - current[j + 1]
@@ -115,5 +135,171 @@ test('all three koi follow their actual path tangents without reversing at long-
         assert.ok(Math.abs(turn) < Math.PI / 90, 'heading changed by 2° or more in a single frame')
       }
     }
+  }
+})
+
+test('the articulated carp steer nose first and coast without stretching or flipping', () => {
+  for (const aspect of [0.4, 0.7, 1.6, 21 / 9]) {
+    const shoal = createShoal()
+    const previous = new Float64Array(12)
+    const strokes = shoal.poses.map(() => ({ left: 0, right: 0, glide: 0 }))
+    // More than one full circuit, including the turns through ±pi.
+    for (let frame = 0; frame < 80 * 60; frame++) {
+      shoal.update(frame / 60, aspect)
+      for (const [i, pose] of shoal.poses.entries()) {
+        const { bones, length } = pose
+        const j = i * 4
+        const x = shoal.fish[j] + length * bones[0]
+        const y = shoal.fish[j + 1] + length * bones[1]
+        if (frame) {
+          const dx = x - previous[j],
+            dy = y - previous[j + 1]
+          const forward = dx * bones[2] + dy * bones[3]
+          assert.ok(forward > 0.89 * Math.hypot(dx, dy), 'nose slid sideways or backwards')
+          assert.ok(
+            previous[j + 2] * bones[2] + previous[j + 3] * bones[3] > Math.cos(Math.PI / 180),
+            'skull snapped',
+          )
+        }
+        previous.set([x, y, bones[2], bones[3]], j)
+        // Measure the actual angle of the tail tip relative to the stalk.
+        // A rigid fish could still report a convincing range of effort.
+        const tip = segments * 4
+        const stalk = 4 * Math.round(0.69 * segments)
+        const sweep = bones[stalk + 2] * bones[tip + 3] - bones[stalk + 3] * bones[tip + 2]
+        const stroke = strokes[i]
+        if (pose.effort < 0.3) stroke.glide = Math.max(stroke.glide, Math.abs(sweep))
+        if (pose.effort > 0.7) {
+          stroke.left = Math.max(stroke.left, -sweep)
+          stroke.right = Math.max(stroke.right, sweep)
+        }
+        for (let k = 4; k < bones.length; k += 4) {
+          const link = Math.hypot(bones[k] - bones[k - 4], bones[k + 1] - bones[k - 3])
+          assert.ok(Math.abs(link - 1 / segments) < 1e-6)
+          assert.ok(bones[k - 2] * bones[k + 2] + bones[k - 1] * bones[k + 3] > 0.96, 'body folded back')
+          assert.ok(Math.abs(shoal.fish[j] + length * bones[k]) < aspect / 2)
+          assert.ok(Math.abs(shoal.fish[j + 1] + length * bones[k + 1]) < 0.5)
+        }
+      }
+    }
+    for (const { left, right, glide } of strokes) {
+      assert.ok(Math.min(left, right) > 0.6, 'missing a left or right power stroke')
+      assert.ok(glide > 0 && glide < 0.6, 'tail did not relax between strokes')
+    }
+  }
+})
+
+test('each koi loads into a turn, releases the tail later and glides between bouts', () => {
+  const shoal = createShoal()
+  const hz = 60
+  const rad = Math.PI / 180
+  const samples = shoal.poses.map(() => [])
+  const angle = (b, from, to) => {
+    const a = 4 * from + 2,
+      c = 4 * to + 2
+    return Math.atan2(b[a] * b[c + 1] - b[a + 1] * b[c], b[a] * b[c] + b[a + 1] * b[c + 1])
+  }
+  // Observe the actual joint angles and the velocity at the nose. A change
+  // in the controller's effort alone should never make this test pass.
+  for (let f = 0; f < 76 * hz; f++) {
+    shoal.update(f / hz, 1.6)
+    for (const [i, { bones: b, length, stroke, effort }] of shoal.poses.entries()) {
+      const x = shoal.fish[4 * i] + length * b[0],
+        y = shoal.fish[4 * i + 1] + length * b[1]
+      const last = samples[i].at(-1)
+      const speed = last ? (hz * Math.hypot(x - last.x, y - last.y)) / length : 0
+      const yaw = last ? hz * Math.asin(last.tx * b[3] - last.ty * b[2]) : 0
+      samples[i].push({
+        x,
+        y,
+        tx: b[2],
+        ty: b[3],
+        speed,
+        yaw,
+        stroke,
+        effort,
+        bend: angle(b, 22, 0),
+        flex: angle(b, 22, segments),
+        tail: angle(b, 12, segments),
+      })
+    }
+  }
+  for (const frames of samples) {
+    let still = 0,
+      glides = 0,
+      turns = 0,
+      surges = 0
+    for (let f = hz; f < frames.length - hz; f++) {
+      const { speed, yaw, bend, flex, tail, stroke, effort } = frames[f]
+      if (Math.abs(flex) < 8 * rad && Math.abs(tail) < 12 * rad && speed > 0.06 && effort < 0.24) {
+        if (++still === hz / 2) glides++
+      } else still = 0
+
+      // On an intentional turn, the head leads the C-bend. The trunk
+      // opens again while the last rays are still catching up.
+      const side = Math.sign(bend)
+      const peak = Math.abs(bend)
+      if (
+        peak > 36 * rad &&
+        flex * side > 8 * rad &&
+        side * frames[f - 1].bend < peak &&
+        side * frames[f + 1].bend <= peak
+      ) {
+        const entry = frames
+          .slice(f - 48, f - 14)
+          .some((m) => m.yaw * side > 12 * rad && (bend - m.bend) * side > 14 * rad)
+        const release = frames
+          .slice(f + 9, f + 47)
+          .some((m) => m.flex * side < -14 * rad && (bend - m.bend) * side > 13 * rad)
+        if (entry && release) turns++
+      }
+      if (
+        stroke !== frames[f - 1].stroke &&
+        effort > 0.65 &&
+        speed > 1.05 * Math.max(frames[f - 43].speed, frames[f + 28].speed)
+      )
+        surges++
+      assert.ok(Math.abs(yaw) < 60 * rad)
+    }
+    assert.ok(glides >= 6, 'no sustained relaxed coasting')
+    assert.ok(turns >= 5, 'trunk and tail moved as a rigid unit')
+    assert.ok(surges >= 5, 'power strokes missing forward impulse or deceleration')
+  }
+})
+
+test('a stroke leaves a stationary wake and the same pose can be reconstructed after a seek or resize', () => {
+  const shoal = createShoal()
+  const origin = createShoal()
+  for (const t of [4, 599.99, 1006, 3600, 43200, 4]) {
+    shoal.update(t, 0.7)
+    const previous = shoal.wakes.slice()
+    const directions = shoal.directions.slice()
+    shoal.update(t + 1 / 60, 0.7)
+    for (let i = 0; i < previous.length; i += 8) {
+      // Rewind to the push and check that the ripple began at that tail.
+      origin.update(t - previous[i + 2] * 2.15, 0.7)
+      const { length, bones } = origin.poses[i / 8]
+      const tail = (segments - 2) * 4
+      for (const axis of [0, 1]) {
+        const position = origin.fish[i / 2 + axis] + bones[tail + axis] * length
+        assert.ok(Math.abs(previous[i + axis] - position) < 1e-6)
+      }
+      // If a new wave started, the previous one moved to the older slot.
+      const j = shoal.wakes[i + 2] < previous[i + 2] ? i + 4 : i
+      assert.ok(shoal.wakes[j + 2] > previous[i + 2])
+      assert.equal(shoal.wakes[j], previous[i])
+      assert.equal(shoal.wakes[j + 1], previous[i + 1])
+      assert.ok(Math.abs(Math.hypot(directions[i / 2], directions[i / 2 + 1]) - 1) < 1e-6)
+      assert.equal(shoal.directions[j / 2], directions[i / 2])
+      assert.equal(shoal.directions[j / 2 + 1], directions[i / 2 + 1])
+    }
+    shoal.update(t + 12, 1.6)
+    shoal.update(t, 0.7)
+    const fresh = createShoal()
+    fresh.update(t, 0.7)
+    assert.deepEqual(shoal.wakes, previous)
+    assert.deepEqual(shoal.directions, directions)
+    assert.deepEqual(shoal.poses, fresh.poses)
+    assert.deepEqual(shoal.fish, fresh.fish)
   }
 })

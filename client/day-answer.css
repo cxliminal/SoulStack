@@ -1,0 +1,79 @@
+.day-answer {
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+  font-variant-numeric: tabular-nums;
+}
+.day-answer :is(small, time) {
+  display: block;
+  color: color-mix(in srgb, var(--muted) 72%, var(--ink));
+  font-weight: 400;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.day-answer > strong {
+  display: block;
+  margin: 3px 0;
+  font-size: 15px;
+}
+.day-answer ol {
+  max-width: 560px;
+  padding-inline-start: 21px;
+  margin-block: 5px 7px;
+}
+.day-answer li {
+  font-weight: 550;
+}
+.day-answer li::marker {
+  color: var(--accent);
+}
+.day-answer li > :is(span, a) {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  min-height: 42px;
+  padding: 4px 5px;
+  border-radius: 8px;
+  text-align: start;
+}
+.day-answer li a:hover,
+.day-answer li a:focus-visible {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.day-answer a svg {
+  flex: none;
+  color: var(--accent);
+}
+.day-answer p {
+  margin: 4px 0;
+}
+.day-answer ~ :is(.day-review, a.day-calendar-link, button.nr-link-icon) {
+  display: inline-flex;
+  min-height: 40px;
+  width: fit-content;
+  margin: 0 18px 0 0;
+}
+.day-answer ~ .day-review {
+  font-weight: 600;
+}
+.day-answer ~ .plan-undo {
+  margin-block: 8px;
+  color: var(--ink);
+  background: var(--surface-2);
+}
+@media (max-width: 600px) {
+  .day-answer {
+    font-size: 13px;
+  }
+  .day-answer > strong,
+  .day-answer li {
+    font-size: 14px;
+  }
+  .day-answer :is(small, time) {
+    font-size: 12px;
+  }
+}

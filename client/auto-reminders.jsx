@@ -28,6 +28,8 @@ function deliveryNotice(hub, permission, channelIds, times) {
 
 function emptySchedule(record) {
   if (record.status !== 'active') return '此项已结束，不再发送提醒。'
+  if (record.repeatRule?.startsWith('hourly:') && record.remindAt)
+    return '按手动设置的时间提醒，每次只通知一次。'
   if (record.autoRemind === false) {
     if (record.tags?.includes('生日祝福')) return '可在人脉中查看或调整生日提醒。'
     return record.remindAt ? '手动提醒仍然保留。' : ''
@@ -91,7 +93,9 @@ export function AutoReminders({ record, draft, block, scope, disabled, onChange 
             </ul>
           </>
         )}
-        {active && enabled && item.remindAt && <p>手动提醒单独保留，同一时刻只提醒一次。</p>}
+        {active && enabled && item.remindAt && !item.repeatRule?.startsWith('hourly:') && (
+          <p>手动提醒单独保留，同一时刻只提醒一次。</p>
+        )}
         {warning && <p className="warning">{warning}</p>}
       </div>
     </div>

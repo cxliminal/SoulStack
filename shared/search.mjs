@@ -1,27 +1,10 @@
 import { contactNumbers, matchesContactNumber } from './contact-search.mjs'
-import { TASK_STATE_ORDER, taskStatus } from './task-status.mjs'
+import { TASK_STATE_ORDER, taskStatus } from './task-lifecycle.mjs'
+import { normalizeSearch, parseSearch } from './search-query.mjs'
+export { normalizeSearch, parseSearch }
+
 // Keep indexing explicit. Credentials, model selections, raw file contents and
 // the original (pre-correction) meeting transcript are never search sources.
-export function normalizeSearch(value) {
-  return String(value ?? '')
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/\s+/gu, ' ')
-    .trim()
-}
-
-export function parseSearch(query) {
-  const terms = new Set()
-  const tags = new Set()
-  const input = normalizeSearch(query).replace(/[“”]/gu, '"')
-  for (const [, quotedTag, phrase, word] of input.matchAll(/#"([^"]*)"|"([^"]*)"|([^\s"]+)/gu)) {
-    if (quotedTag?.trim()) tags.add(quotedTag.trim())
-    else if (word?.startsWith('#') && word.length > 1) tags.add(word.slice(1))
-    else if (phrase || word) terms.add(phrase || word)
-  }
-  return { terms: [...terms], tags: [...tags] }
-}
-
 function strings(value) {
   if (Array.isArray(value)) return value.map(strings).join(' ')
   if (value && typeof value === 'object') {

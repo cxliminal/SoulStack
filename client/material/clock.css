@@ -75,6 +75,26 @@
   backface-visibility: hidden;
   line-height: 1;
 }
+@media (prefers-reduced-motion: no-preference) {
+  .clock-numeral.entering {
+    animation: digit-in 0.45s var(--spring) var(--roll-delay) both;
+  }
+  .clock-numeral.exiting {
+    animation: digit-out 0.45s var(--curve) var(--roll-delay) both;
+  }
+  @keyframes digit-in {
+    from {
+      transform: translateY(45%) rotateX(-66deg);
+      opacity: 0;
+    }
+  }
+  @keyframes digit-out {
+    to {
+      transform: translateY(-52%) rotateX(64deg);
+      opacity: 0;
+    }
+  }
+}
 .clock-points {
   display: flex;
   flex-direction: column;

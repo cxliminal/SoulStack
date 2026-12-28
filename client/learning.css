@@ -398,3 +398,12 @@
     align-items: stretch;
   }
 }
+
+.learning-card-stage {
+  color: var(--purple);
+  font-size: 13px;
+}
+.stage-card:focus {
+  outline: 2px solid var(--purple);
+  outline-offset: 2px;
+}

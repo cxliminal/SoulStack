@@ -1,6 +1,6 @@
 {
   "name": "soul-stack",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -11,8 +11,10 @@
     "start": "npm run db && node server/index.mjs",
     "mcp": "node server/mcp.mjs",
     "build": "vite build",
+    "build:folia": "node scripts/folia-stage/rebuild.mjs",
     "browser:home-widgets": "npm run build && bash scripts/db.sh && node scripts/check-home-widgets.mjs",
     "browser:chat-parity": "npm run build && bash scripts/db.sh && node scripts/check-chat-parity.mjs",
+    "browser:folia-modes": "npm run build && node scripts/check-folia-modes.mjs",
     "browser:music-player": "npm run build && bash scripts/db.sh && node scripts/check-music-player.mjs",
     "browser:meeting-history": "npm run build && bash scripts/db.sh && node scripts/check-meeting-history.mjs",
     "browser:project-meeting-sync": "npm run build && bash scripts/db.sh && node scripts/check-project-meeting-sync.mjs",
@@ -32,7 +34,7 @@
     "mac:test": "bash scripts/check-desktop.sh",
     "test:isolated": "bash scripts/check-functional-suite.sh",
     "test": "bash scripts/db.sh && bash native/build-extract.sh && node --test --test-concurrency=1 tests/*.test.mjs",
-    "test:native-chat": "npm run build && node --test --test-concurrency=1 tests/native-chat.test.mjs tests/native-chat-ui.test.mjs",
+    "test:native-chat": "node --test --test-concurrency=1 tests/native-chat.test.mjs tests/native-chat-ui.test.mjs",
     "accept": "bash scripts/db.sh && node scripts/accept.mjs",
     "service": "bash scripts/service.sh",
     "menubar": "bash scripts/menubar.sh",
@@ -101,8 +103,8 @@
     "browser:dbstudio": "npm run build && bash scripts/db.sh && node scripts/check-dbstudio.mjs",
     "check:wallpapers:cross": "bash scripts/check-wallpapers-cross-browser.sh",
     "check:wallpapers:continuity": "bash scripts/check-cinema-continuity-cross-browser.sh",
-    "test:core": "node --test tests/calendar-consistency.test.mjs tests/contact-dates.test.mjs tests/focus-library.test.mjs tests/note-document.test.mjs tests/note-session.test.mjs tests/planning.test.mjs tests/reminder-time.test.mjs tests/reminder-views.test.mjs tests/task-filters.test.mjs tests/task-query.test.mjs tests/task-sort.test.mjs tests/task-status.test.mjs tests/thread-list.test.mjs tests/music-player.test.mjs",
-    "test:integration": "node --test --test-concurrency=1 tests/approval.test.mjs tests/auto-reminder-migration.test.mjs tests/auto-reminders.test.mjs tests/birthdays.test.mjs tests/notes.test.mjs tests/planning-api.test.mjs tests/recurrence.test.mjs tests/undo.test.mjs tests/worker.test.mjs tests/workspaces.test.mjs"
+    "test:core": "node --test tests/calendar-consistency.test.mjs tests/chat-state.test.mjs tests/client-assets.test.mjs tests/client-rebuild.test.mjs tests/contact-dates.test.mjs tests/draft-store.test.mjs tests/focus-library.test.mjs tests/folia-analysis.test.mjs tests/frame-clock.test.mjs tests/module-catalog.test.mjs tests/music-cache.test.mjs tests/music-player.test.mjs tests/note-document.test.mjs tests/note-session.test.mjs tests/planning.test.mjs tests/project-progress.test.mjs tests/reminder-time.test.mjs tests/reminder-views.test.mjs tests/task-filters.test.mjs tests/task-query.test.mjs tests/task-sort.test.mjs tests/task-status.test.mjs tests/thread-list.test.mjs tests/wallpapers.test.mjs tests/workspace-agenda.test.mjs tests/workspace-cache.test.mjs",
+    "test:integration": "node --test --test-concurrency=1 tests/approval.test.mjs tests/auto-reminder-migration.test.mjs tests/auto-reminders.test.mjs tests/birthdays.test.mjs tests/day-advice.test.mjs tests/meetings.test.mjs tests/mobile-access.test.mjs tests/notes.test.mjs tests/planning-api.test.mjs tests/recurrence.test.mjs tests/state-refresh.test.mjs tests/undo.test.mjs tests/worker.test.mjs tests/workspaces.test.mjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",
@@ -117,13 +119,14 @@
     "@fontsource-variable/space-grotesk": "^5.3.1",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
+    "@yakult-green-tea/qq-music-api": "3.3.9",
     "busboy": "^1.6.0",
     "express": "^5.3.0",
     "fflate": "^0.8.3",
+    "kugoumusicapi": "https://github.com/MakcRe/KuGouMusicApi/archive/refs/tags/v1.6.0.tar.gz",
     "lucide-react": "^1.94.0",
     "luxon": "^3.7.2",
     "marked": "^18.3.0",
-    "motion": "^15.0.3",
     "mssql": "^12.8.9",
     "mysql2": "^3.27.0",
     "node-pty": "^1.1.0",
@@ -136,6 +139,7 @@
     "solarlunar": "^3.1.0",
     "sql-formatter": "^15.10.1",
     "vite": "^8.4.4",
+    "ws": "8.23.4",
     "yaml": "^2.9.1",
     "yauzl": "^3.4.0",
     "zod": "^4.6.7"
@@ -157,5 +161,10 @@
   "allowScripts": {
     "node-pty@1.1.0": true,
     "fsevents": false
+  },
+  "overrides": {
+    "@yakult-green-tea/qq-music-api": {
+      "koa": "3.3.1"
+    }
   }
 }

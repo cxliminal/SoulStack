@@ -1,19 +1,26 @@
 import React from 'react'
-import { motion, useReducedMotion } from 'motion/react'
+import { slideFrom, reduceMotion } from './transitions'
 
-export const spring = { type: 'spring', stiffness: 440, damping: 31, mass: 0.84 }
+// A tab switch removes the old highlight before React runs layout effects.
+// Keep just its rectangle for that commit, never a reference to detached DOM.
+const origins = new Map()
 
 export function LiquidSelection({ group }) {
-  const still = useReducedMotion()
-  return (
-    <motion.i
-      className="liquid-selection"
-      aria-hidden="true"
-      layoutId={group}
-      initial={false}
-      transition={still ? { duration: 0 } : spring}
-    />
-  )
+  const ref = React.useRef(null)
+  React.useLayoutEffect(() => {
+    const node = ref.current
+    slideFrom(node, origins.get(group))
+    origins.delete(group)
+    return () => {
+      if (reduceMotion()) return
+      const origin = node.getBoundingClientRect()
+      origins.set(group, origin)
+      queueMicrotask(() => {
+        if (origins.get(group) === origin) origins.delete(group)
+      })
+    }
+  }, [group])
+  return <i ref={ref} className="liquid-selection" aria-hidden="true" />
 }
 
 // A shared selection can move between tabs of different widths. Keep the

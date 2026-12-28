@@ -1,5 +1,6 @@
 import { analyzeDays } from '../shared/planning.mjs'
-import { DayCapacity, PlanningPanel, UndoPlan } from './calendar-planning'
+import { DayCapacity, UndoPlan } from './calendar-capacity'
+import { PlanningPanel } from './deferred-panels'
 import { NoteDiaryButton } from './note-diary'
 import { TemporalField } from './temporal-field'
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -29,7 +30,10 @@ import {
 } from 'lucide-react'
 import { CALENDAR_LAYERS, buildCalendarIndex, dayMeta } from '../shared/calendar.mjs'
 import { useStack, go } from './common'
+import './collection-views.css'
+import './calendar-grid.css'
 import './calendar.css'
+import './material/calendar.css'
 
 const WEEK_LABELS = ['一', '二', '三', '四', '五', '六', '日']
 const TemporalPicker = React.lazy(() => import('./temporal-picker'))
@@ -103,6 +107,26 @@ export function TaskCalendar(props) {
   return <CalendarWorkspace {...props} />
 }
 
+// Desktop scrolls the grid, a stacked month scrolls the workspace, and
+// short phones scroll the whole calendar. Never move the outer document.
+function revealMonthDay(grid, date) {
+  const cell = grid?.querySelector('.cal-cell[data-cell-date="' + date + '"]')
+  if (!cell) return
+  const viewport = grid.closest('.task-viewport')
+  const nav = viewport.querySelector('.cal-nav')
+  const weekdays = grid.querySelector('.cal-weekdays')
+  for (const pane of [grid, grid.parentElement, viewport]) {
+    if (pane.scrollHeight <= pane.clientHeight || getComputedStyle(pane).overflowY !== 'auto') continue
+    const row = cell.getBoundingClientRect()
+    const start = pane.getBoundingClientRect().top + pane.clientTop
+    const pinned = pane === viewport && getComputedStyle(nav).position === 'sticky'
+    const top = start + weekdays.offsetHeight + (pinned ? nav.offsetHeight : 0)
+    const bottom = start + pane.clientHeight
+    if (row.top < top) pane.scrollTop += Math.floor(row.top - top)
+    else if (row.bottom > bottom) pane.scrollTop += Math.ceil(Math.min(row.top - top, row.bottom - bottom))
+  }
+}
+
 function CalendarWorkspace({ route, memory, items, projectId, filters = {}, sortSettings }) {
   const { data, open, edit, act, toast } = useStack()
   const today = data.today
@@ -129,19 +153,28 @@ function CalendarWorkspace({ route, memory, items, projectId, filters = {}, sort
   const [quickTitle, setQuickTitle] = useVisitState(memory, 'quickTitle', '')
   const [savingQuick, setSavingQuick] = useState(false)
   const gridRef = useRef(null)
-  // On short screens the last week can be below the fold. Keep the
-  // selected row visible without scrolling the entire tasks page.
   useLayoutEffect(() => {
     const grid = gridRef.current
     if (!grid || view !== 'month') return
-    const cell = grid.querySelector('.cal-cell[data-date="' + selected + '"]')
-    if (!cell) return
-    const row = cell.getBoundingClientRect()
-    const pane = grid.getBoundingClientRect()
-    const top = grid.querySelector('.cal-weekdays').getBoundingClientRect().bottom
-    if (row.top < top) grid.scrollTop += row.top - top
-    else if (row.bottom > pane.bottom) grid.scrollTop += Math.min(row.top - top, row.bottom - pane.bottom)
-  }, [selected, view, showFilters])
+    revealMonthDay(grid, selected)
+    const viewport = grid.closest('.task-viewport')
+    const dimensions = () => [viewport.clientHeight, grid.clientHeight, grid.parentElement.clientHeight].join('/')
+    let size = dimensions()
+    const observer = new ResizeObserver(() => {
+      const next = dimensions()
+      if (next === size) return
+      size = next
+      // Keep the user's reading position in the detail panel, including
+      // while its quick-add field opens the phone keyboard.
+      if (viewport.querySelector('.cal-day-panel:focus-within')) return
+      if (grid.getBoundingClientRect().bottom <= viewport.getBoundingClientRect().top) return
+      revealMonthDay(grid, selected)
+    })
+    observer.observe(viewport)
+    observer.observe(grid.parentElement)
+    observer.observe(grid)
+    return () => observer.disconnect()
+  }, [selected, view])
 
   const selectedDay = useMemo(() => DateTime.fromISO(selected, { zone: 'Asia/Shanghai' }), [selected])
   const year = selectedDay.year
@@ -154,6 +187,7 @@ function CalendarWorkspace({ route, memory, items, projectId, filters = {}, sort
 
   function jumpToDate(iso) {
     if (!validDay(iso)) return
+    if (iso === selected && view === 'month') revealMonthDay(gridRef.current, iso)
     selectDate(iso)
     if (showDatePicker) dismissPicker()
   }
@@ -561,7 +595,6 @@ function CalendarWorkspace({ route, memory, items, projectId, filters = {}, sort
           <div
             ref={gridRef}
             data-scroll-pane={'calendar-grid-' + view}
-            data-lens=""
             className={'cal-grid-wrap frost-sheet view-' + view}
           >
             <div className="cal-weekdays">
@@ -576,7 +609,7 @@ function CalendarWorkspace({ route, memory, items, projectId, filters = {}, sort
             </DatePager>
           </div>
         ) : (
-          <div className="cal-agenda frost-sheet" data-lens="" data-scroll-pane="calendar-agenda-list">
+          <div className="cal-agenda frost-sheet" data-scroll-pane="calendar-agenda-list">
             {agendaDays.map((day) => {
               const dt = DateTime.fromISO(day.iso, { zone: 'Asia/Shanghai' })
               const wk = WEEK_LABELS[dt.weekday - 1]
@@ -643,7 +676,6 @@ function CalendarWorkspace({ route, memory, items, projectId, filters = {}, sort
         {view !== 'agenda' && (
           <aside
             className="cal-day-panel lens"
-            data-lens=""
             aria-label="当日明细"
             data-scroll-pane="calendar-detail"
           >

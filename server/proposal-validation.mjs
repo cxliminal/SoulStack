@@ -52,6 +52,7 @@ const fieldNames = {
   categoryId: '项目分类',
   projectId: '关联项目',
   repeatRule: '重复规则',
+  repeatUntil: '重复结束时间',
   tags: '标签',
   targetDate: '目标日期',
   studiedOn: '学习日期',
@@ -175,7 +176,7 @@ function normalize(action, { text, fields, matches, extensions, batchProject, no
   }
   if (op === 'update') requireValid(action.changes.length, '更新缺少变更内容。')
   if ('inProgress' in changes) requireValid(kind === 'task' && op === 'update', '只有更新待办时能修改进度。')
-  if ('repeatRule' in changes || 'repeatScope' in changes)
+  if ('repeatRule' in changes || 'repeatScope' in changes || 'repeatUntil' in changes)
     requireValid(kind === 'task', '只有待办可设置重复规则。')
   if (op !== 'create' && op !== 'update')
     requireValid(

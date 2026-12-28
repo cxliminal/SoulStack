@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { mkdir } from 'node:fs/promises'
 import { DateTime } from 'luxon'
-import { chromium } from 'playwright-core'
+import { launchChrome } from './ui-browser.mjs'
 import { appFor } from '../server/app.mjs'
 import { chat } from '../server/chat.mjs'
 import { local, zone } from '../server/db.mjs'
@@ -33,7 +33,7 @@ try {
   const pending = async () =>
     (await pool.query(`SELECT id FROM reminders WHERE status='pending' ORDER BY id`)).rows.map((r) => r.id)
 
-  browser = await chromium.launch({ channel: 'chrome' })
+  browser = await launchChrome()
   page = await browser.newPage({
     viewport: { width: 1366, height: 1160 },
     locale: 'zh-CN',
@@ -194,6 +194,63 @@ try {
   assert.equal(upcoming.reminder, null)
   await layout()
 
+  // One upcoming hourly task, including a same-series alarm after midnight.
+  const hourlyTitle = '夜间值班记录'
+  await button('新建待办').click()
+  await field('标题').fill(hourlyTitle)
+  await field('计划日期').fill(first)
+  await field('重复').selectOption('hourly')
+  assert.equal(await field('间隔小时数').inputValue(), '2')
+  await editor.getByText(/请填写首次计划时间/).waitFor()
+  await field('计划时间').fill('23:30')
+  await field('结束日期（选填）').fill(first)
+  assert.equal(await field('结束时间（北京）').inputValue(), '23:59')
+  await field('结束时间（北京）').fill('19:00')
+  await editor.getByText('重复结束时间不能早于计划时间。').waitFor()
+  await field('结束日期（选填）').fill(postponed)
+  await field('结束时间（北京）').fill('03:30')
+  assert.match(await editor.locator('.repeat-preview').innerText(), /01:30/)
+  assert.match(await editor.locator('.repeat-preview').innerText(), /预计共 3 次/)
+  await capture('recurring-hourly-mobile')
+  await page.setViewportSize({ width: 320, height: 740 })
+  await layout()
+  await page.setViewportSize({ width: 1366, height: 960 })
+  await capture('recurring-hourly')
+  await save()
+  await active(hourlyTitle).waitFor()
+  const hourly = (await tasks()).find((r) => r.title === hourlyTitle)
+  assert.equal(hourly.repeatRule, 'hourly:2')
+  assert.equal(hourly.repeatUntil, postponed + 'T03:30')
+  assert.deepEqual(
+    hourly.autoReminders.map((a) => a.time),
+    [first + 'T23:30'],
+  )
+  await button('完成' + hourlyTitle).click()
+  await page.locator('.task-row.completed').filter({ hasText: hourlyTitle }).waitFor()
+  await open(hourlyTitle)
+  assert.equal(await field('计划时间').inputValue(), '01:30')
+  await scope('整个系列').check()
+  assert.equal(await field('结束时间（北京）').inputValue(), '03:30')
+  await field('间隔小时数').fill('3')
+  await scope('仅这次').check()
+  await save()
+  assert.ok((await tasks()).filter((r) => r.title === hourlyTitle).every((r) => r.repeatRule === 'hourly:2'))
+
+  const secondHourly = (await tasks()).find((r) => r.title === hourlyTitle && r.status === 'active')
+  await page.goto(url + '/#task/' + secondHourly.id)
+  const details = page.locator('.recurrence-wrap')
+  await details.getByRole('radio', { name: '整个系列' }).check()
+  await details.getByLabel('间隔小时数').fill('3')
+  await details.getByLabel('结束时间（北京）').fill('04:30')
+  assert.match(await details.locator('.repeat-preview').innerText(), /04:30/)
+  await layout()
+  await button('保存重复设置').click()
+  await button('保存重复设置').waitFor({ state: 'detached' })
+  const changed = (await tasks()).find((r) => r.id === secondHourly.id)
+  assert.equal(changed.repeatRule, 'hourly:3')
+  assert.equal(changed.repeatUntil, postponed + 'T04:30')
+  assert.equal((await tasks()).find((r) => r.id === hourly.id).repeatRule, 'hourly:2')
+
   // Check the real approval UI. Inject only the model response into the isolated app.
   const propose = async (text, op, targetId, changes) => {
     const turn = await chat(pool, { text }, async () => ({
@@ -235,6 +292,21 @@ try {
     (await tasks()).find((r) => r.id === target.id),
     target,
   )
+  const intervalCard = await propose('从今天到明天，每隔两小时提醒我报工记录', 'create', null, {
+    title: '报工记录',
+    repeatRule: 'hourly:2',
+  })
+  assert.match(intervalCard, /每 2 小时/)
+  assert.match(intervalCard, /重复至/)
+  assert.match(intervalCard, /预计共 \d+ 次/)
+  assert.ok(intervalCard.includes(first + ' 23:59'))
+  await button('批准').click()
+  await page.locator('.proposal.pending').waitFor({ state: 'detached' })
+  const reports = (await tasks()).filter((r) => r.title === '报工记录')
+  assert.equal(reports.length, 1)
+  assert.equal(reports[0].repeatUntil, first + 'T23:59')
+  assert.equal(reports[0].reminder.status, 'pending')
+  assert.deepEqual(reports[0].autoReminders, [])
   assert.deepEqual(issues, [])
   console.log('Chrome 重复待办验收通过。仅这次改期至', moved.remindAt, '下次仍为', next.remindAt)
   console.log('取消整个系列保留完成历史。完成后间隔 3 天的下次计划日期为', upcoming.planDate)

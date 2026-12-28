@@ -1,4 +1,4 @@
-import { chromium } from 'playwright-core'
+import { launchChrome } from './ui-browser.mjs'
 import { fixture } from '../tests/fixture.mjs'
 import { useCachedWeather } from './browser-weather.mjs'
 import { appFor } from '../server/app.mjs'
@@ -50,7 +50,7 @@ try {
     await writeFile(join(folder, sub, '安排.txt'), content)
   }
   await writeFile(join(folder, '移除我.md'), '无需上传')
-  browser = await chromium.launch({ channel: 'chrome' })
+  browser = await launchChrome()
   page = await browser.newPage({ viewport: { width: 1366, height: 870 }, locale: 'zh-CN' })
   await useCachedWeather(page)
   const issues = []

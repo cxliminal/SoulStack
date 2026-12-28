@@ -1,3 +1,5 @@
+import { dayAdvice } from './day-advice.mjs'
+import { localDayOffset } from '../shared/day-agenda.mjs'
 import { guardExtensionRemoval, guardTaskDecision, readOnlyQuestion } from './chat-intent.mjs'
 import { duplicates, sameTask } from './task-duplicates.mjs'
 import { randomUUID } from 'node:crypto'
@@ -42,13 +44,13 @@ import { ensureDefaultWorkspaceDirs, resolveThreadWorkspaceDirs } from './worksp
 import { canVoiceConfirmProposals } from '../shared/voice.mjs'
 import { canLinkAttachments } from '../shared/attachments.mjs'
 import { DEFAULT_PROVIDER } from '../shared/providers.mjs'
+import { removesExtensionData } from '../shared/approval-policy.mjs'
 import {
   EXTENSION_ICON_NAMES,
   INDUSTRY_MAP,
   MODULE_MAP,
   isValidCustomSlug,
   normalizeExtensionSchema,
-  removesExtensionData,
 } from '../shared/modules.mjs'
 import {
   extensionContextForChat,
@@ -351,7 +353,14 @@ async function prepare(db, input, rows, result, now, files, holidayCfg, issues) 
       ])
         if (changes[key] === null) changes[key] = ''
       if (['task', 'project', 'milestone'].includes(kind))
-        applyScheduleIntent(text, evidence, before, changes, kind)
+        applyScheduleIntent(
+          text,
+          evidence,
+          before,
+          changes,
+          kind,
+          clockResolved && changes.repeatRule?.startsWith('hourly:'),
+        )
       if (Object.hasOwn(changes, 'remindAt')) {
         checkReminderIntent(text, evidence, before, changes.remindAt)
         if (changes.remindAt && !clockResolved) changes.remindAt = resolveTime(evidence, now, holidayCfg)
@@ -474,6 +483,20 @@ async function prepare(db, input, rows, result, now, files, holidayCfg, issues) 
       )
       await guardRelationType(db, p)
       if (p.changes.customFields) await guardFieldPatch(db, p)
+      if (p.kind === 'task' && p.op === 'create' && p.changes.repeatRule)
+        check(
+          !accepted.some(
+            (q) =>
+              q.kind === 'task' &&
+              q.op === 'create' &&
+              q.changes.repeatRule === p.changes.repeatRule &&
+              q.changes.projectId === p.changes.projectId &&
+              q.dependsOn === p.dependsOn &&
+              q.evidence === p.evidence &&
+              sameTask(q.changes, p.changes),
+          ),
+          '同一条重复待办已生成提案，无需按次数分别创建。',
+        )
       accepted.push(p)
       acceptedIds.add(p.id)
     } catch (error) {
@@ -547,7 +570,8 @@ export async function chat(
     '请在原对话中继续同一个目录的导入。',
   )
   const provider = selection?.provider || DEFAULT_PROVIDER
-  await ensureDefaultWorkspaceDirs(pool)
+  const dayOffset = localDayOffset({ text, channel, agentMode, noteId, focusId, attachments: files, reuseFrom })
+  if (dayOffset === null) await ensureDefaultWorkspaceDirs(pool)
   const { thread, turn, approvalPolicy } = await tx(pool, async (db) => {
     const thread = await ensureThreadForTurn(db, {
       threadId,
@@ -574,14 +598,14 @@ export async function chat(
     thread.cliSessions?.[provider] || (thread.provider === provider ? thread.cliSessionId : null)
   try {
     const lookup = !files.length && !focusId && channel === 'text' && !noteId && localLookup(text)
-    const finishAnswer = (summary, sources = []) =>
+    const finishAnswer = (summary, sources = [], dayPlan = null) =>
       tx(pool, async (db) => {
         await verifyNoteSources(db, sources)
         const saved = await one(
           db,
-          `UPDATE conversations SET summary=$2,status='ready',"noteSources"=$3
+          `UPDATE conversations SET summary=$2,status='ready',"noteSources"=$3,"dayPlan"=$4
           WHERE id=$1 AND status='generating' RETURNING *`,
-          [turn.id, summary, JSON.stringify(sources)],
+          [turn.id, summary, JSON.stringify(sources), dayPlan],
         )
         if (saved)
           await recordThreadTurn(db, thread.id, {
@@ -591,6 +615,10 @@ export async function chat(
           })
         return saved
       })
+    if (dayOffset !== null) {
+      const { summary, dayPlan } = await tx(pool, (db) => dayAdvice(db, now, dayOffset), false)
+      return await finishAnswer(summary, [], dayPlan)
+    }
     if (lookup)
       return await finishAnswer(
         await answerLocalLookup(await resolveThreadWorkspaceDirs(pool, thread), lookup),

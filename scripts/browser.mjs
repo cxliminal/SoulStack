@@ -1,4 +1,4 @@
-import { chromium } from 'playwright-core'
+import { launchChrome } from './ui-browser.mjs'
 import { fixture } from '../tests/fixture.mjs'
 import { appFor } from '../server/app.mjs'
 import { useCachedWeather } from './browser-weather.mjs'
@@ -51,7 +51,7 @@ await once(server, 'listening')
 let browser, page
 try {
   await mkdir('.local', { recursive: true })
-  browser = await chromium.launch({ channel: 'chrome' })
+  browser = await launchChrome()
   page = await browser.newPage({ viewport: { width: 1366, height: 870 } })
   const issues = []
   page.on('pageerror', (e) => issues.push(e.message))

@@ -1,10 +1,10 @@
 import { useEffect, useRef } from 'react'
-import { scenes } from './catalog'
+import { posters } from './posters'
 
 // The background canvas is independent of React's render cycle. Freeze its last
 // frame when paused. Build a new one only on a theme change or resize.
 function start(canvas, initialSettings) {
-  const illustrated = scenes[initialSettings.scene].pet
+  const illustrated = posters[initialSettings.scene].pet
   const root = document.documentElement
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
   const opaque = matchMedia('(prefers-reduced-transparency: reduce), (forced-colors: active)')
@@ -21,6 +21,7 @@ function start(canvas, initialSettings) {
     version = 0,
     prepared,
     pending,
+    playing = false,
     failed = false,
     dirty = true
   let quality = 1,
@@ -30,7 +31,9 @@ function start(canvas, initialSettings) {
   const enabled = () => current.motion !== 'still' && !motion.matches && !opaque.matches
   function refresh() {
     cancelAnimationFrame(frame)
-    const playing = enabled()
+    // Apply media changes to the frame loop and the UI together. Polling
+    // MediaQueryList.matches in draw can stop the loop before change fires.
+    playing = enabled()
     const visible = !document.hidden && !opaque.matches
     root.dataset.background = !playing ? 'still' : failed ? 'drift' : prepared ? 'live' : 'loading'
     then = 0
@@ -40,12 +43,15 @@ function start(canvas, initialSettings) {
   }
   function draw(now) {
     if (!renderer || !prepared || document.hidden) return
-    // Live mode follows the display clock. Gentle mode keeps the same eased
-    // time base at a comfortable 30fps, avoiding uneven jumps between frames.
-    const interval = now < slowUntil ? 67 : current.motion === 'gentle' ? 33.4 : 16.7
-    if (enabled()) frame = requestAnimationFrame(draw)
+    // Keep the swimming cadence through clicks and keystrokes. WebKit can
+    // report a 15 ms tick followed by an 18 ms tick on a 60 Hz display.
+    // Follow every refresh in live mode and allow for jitter in gentle mode.
+    const pond = current.scene === 'lake'
+    const interval = !pond && now < slowUntil ? 67 : current.motion === 'gentle' ? 33.4 : 16.7
+    const everyRefresh = pond && current.motion === 'live'
+    if (playing) frame = requestAnimationFrame(draw)
     const delta = then ? Math.min(90, Math.max(0, now - then)) : 0
-    if (then && delta < interval - 1 && !dirty) return
+    if (then && !everyRefresh && delta < interval - (pond ? 3.4 : 1) && !dirty) return
     if (then) {
       // Scene periods are independent. A shared modulo used to teleport
       // every subject when a window stayed open for ten minutes.
@@ -78,7 +84,7 @@ function start(canvas, initialSettings) {
       renderer.resize(Math.max(2, w * dpr), Math.max(2, h * dpr))
       dirty = false
     }
-    renderer.frame(illustrated && !enabled() ? 0 : seconds, current.preview)
+    renderer.frame(illustrated && !playing ? 0 : seconds, current.preview)
     if (canvas.dataset.scene !== prepared) canvas.dataset.scene = prepared
     if (canvas.dataset.source !== current.source) canvas.dataset.source = current.source
   }
@@ -200,7 +206,7 @@ function start(canvas, initialSettings) {
 }
 
 export function useWallpaper(scene, motion, preview, source) {
-  const illustrated = scenes[scene].pet
+  const illustrated = posters[scene].pet
   const canvas = useRef(null)
   const pipeline = useRef(null)
   useEffect(() => {

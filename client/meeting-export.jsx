@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { strToU8, zipSync } from 'fflate'
-import { Busy, EditorForm, Modal, useStack } from './common'
+import { Busy, useStack } from './common'
+import { EditorForm, Modal } from './page-shell'
 import { meetingDocument, meetingText, subtitles } from '../shared/meeting-reading.mjs'
 
 const formats = {

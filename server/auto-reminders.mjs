@@ -111,6 +111,7 @@ export async function backfillAutoReminders(db) {
   for (const { id, kind } of rows) await syncAutoReminders(db, kind, id)
   const series = await db.query('SELECT * FROM task_series WHERE active AND "nextDate" IS NOT NULL')
   for (const row of series.rows) {
+    if (row.nextTime) continue
     const day = generationDay(row, row.nextDate)
     if (day < row.generateOn)
       await db.query('UPDATE task_series SET "generateOn"=$1 WHERE id=$2', [day, row.id])
@@ -137,6 +138,9 @@ export async function claimAutoReminder(db, now) {
           SELECT 1 FROM reminders r WHERE r."taskId"=a."taskId" AND r.status='pending'
             AND r."scheduledAt"=a."eventAt")))) OR
       (a.minutes=0 AND a."eventAt" < $1::timestamptz-interval '5 minutes') OR
+      (a.minutes=0 AND EXISTS (
+        SELECT 1 FROM tasks t WHERE t.id=a."taskId"
+        AND t."repeatUntil" < to_char($1::timestamptz AT TIME ZONE 'Asia/Shanghai','YYYY-MM-DD"T"HH24:MI'))) OR
       EXISTS (SELECT 1 FROM auto_reminders b WHERE b.visible AND b."eventAt"=a."eventAt"
         AND b."scheduledAt" BETWEEN a."scheduledAt"+interval '1 second' AND $1
         AND coalesce(a."taskId",a."projectId",a."milestoneId",a."blockId")=

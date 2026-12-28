@@ -11,7 +11,7 @@ import {
   Bookmark,
 } from 'lucide-react'
 import { SORT_FIELDS, SORT_PRESETS, moveTask } from '../shared/task-sort.mjs'
-import { TASK_STATE_ORDER, taskStatusLabels } from '../shared/task-status.mjs'
+import { TASK_STATE_ORDER, taskStatusLabels } from '../shared/task-lifecycle.mjs'
 import { useAnchoredPopover } from './anchored-popover'
 import { isManual } from './task-sort'
 import './task-sort.css'

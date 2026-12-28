@@ -3,7 +3,7 @@ import { once } from 'node:events'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { chromium } from 'playwright-core'
+import { engine, launchUiBrowser } from './ui-browser.mjs'
 import { appFor } from '../server/app.mjs'
 import { closeAllDbStudioPools } from '../server/dbstudio-drivers.mjs'
 import { fixture } from '../tests/fixture.mjs'
@@ -30,16 +30,17 @@ try {
   await once(server, 'listening')
   const url = `http://127.0.0.1:${server.address().port}`
 
-  browser = await chromium.launch({
-    channel: 'chrome',
-    headless: true,
-    args: ['--no-first-run'],
-  })
-  const context = await browser.newContext({ viewport: { width: 1400, height: 900 } })
+  browser = await launchUiBrowser()
+  // Test controlled HTTP failures and delayed responses directly. The separate
+  // mobile/offline suite exercises the production cache and Service Worker.
+  const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, serviceWorkers: 'block' })
   const page = await context.newPage()
   let stateReads = 0
+  let formatterReads = 0
+  const formatter = /\/assets\/sql-format-[^/]+\.js$/
   page.on('request', (request) => {
     if (request.url() === url + '/api/db/state') stateReads++
+    if (formatter.test(request.url())) formatterReads++
   })
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message))
   page.on('console', (m) => {
@@ -69,15 +70,89 @@ try {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 2)
   assert.equal(overflow, false, 'Data Studio must not cause horizontal document overflow')
 
+  async function checkCompactStudio() {
+    for (const [width, height] of [[320, 568], [375, 812], [390, 740], [568, 320], [650, 720], [810, 375]]) {
+      await page.setViewportSize({ width, height })
+      await page.locator('.dbs-explorer').waitFor({ state: 'hidden' })
+      await page.getByRole('textbox', { name: 'SQL 编辑器' }).waitFor()
+      const clipped = await page
+        .locator('.dbs-topbar, .dbs-top-left, .dbs-top-right, .dbs-conn-picker, .dbs-editor-bar, .dbs-output-tabs, .cm-scroller')
+        .evaluateAll((rows) =>
+          rows.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.className),
+        )
+      assert.deepEqual(clipped, [], width + 'px 数据库工具栏和空编辑器应能完整显示')
+      // A row can have no overflow of its own while its parent clips the
+      // last action or the read/write indicator. Check the actual hit target.
+      const controls = '.dbs-top-right button, .dbs-lock-badge, .dbs-editor-bar button, .dbs-output-tabs button'
+      await page.waitForFunction((selector) =>
+        Array.from(document.querySelectorAll(selector)).every((el) => {
+          const box = el.getBoundingClientRect()
+          return box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight &&
+            el.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2))
+        }), controls,
+      )
+      if (width === 810) {
+        const [sql, output] = await Promise.all(
+          ['.dbs-cm-host', '.dbs-output-pane'].map((selector) => page.locator(selector).boundingBox()),
+        )
+        assert.ok(sql.x + sql.width <= output.x && output.y + output.height <= height)
+      }
+    }
+    await page.setViewportSize({ width: 1400, height: 900 })
+    await page.locator('.dbs-explorer').waitFor()
+  }
+  await checkCompactStudio()
+  const editor = page.getByRole('textbox', { name: 'SQL 编辑器' })
+  await editor.press('Escape')
+  await page.keyboard.press('Tab')
+  assert.ok(!(await editor.evaluate((el) => el.contains(document.activeElement))), '键盘可以移出 SQL 编辑器')
+
   // 2. One-click connect built-in SoulStack read-only DB
   await page.getByRole('button', { name: /一键接入 SoulStack 本机库/ }).click()
   await page.waitForSelector('.dbs-tree-table-row')
+  await checkCompactStudio()
 
   // Speed search filter in Explorer
   await page.getByLabel('过滤数据库对象').fill('tasks')
   const visibleTables = await page.locator('.dbs-tree-table-row').count()
   assert.ok(visibleTables >= 1)
   await page.getByLabel('过滤数据库对象').fill('')
+
+  // Hold the real optional download. An edit in the meantime must win.
+  const writeText = async (target, text) => {
+    const box = target.getByRole('textbox', { name: 'SQL 编辑器' })
+    await box.press('ControlOrMeta+a')
+    await target.keyboard.insertText(text)
+  }
+  assert.equal(formatterReads, 0, '打开数据库不应下载格式化工具')
+  const download = Promise.withResolvers()
+  const hold = async (route) => {
+    await download.promise
+    await route.continue()
+  }
+  await page.route(formatter, hold)
+  try {
+    await writeText(page, 'select 1')
+    const requested = page.waitForRequest(formatter)
+    await page.getByRole('button', { name: '格式化', exact: true }).click()
+    await requested
+    await page.getByText('正在格式化…').waitFor()
+    await writeText(page, 'select 1 + 2')
+  } finally {
+    download.resolve()
+  }
+  await page.getByText('正在格式化…').waitFor({ state: 'detached' })
+  await page.unroute(formatter, hold)
+  assert.equal(await editor.innerText(), 'select 1 + 2')
+  await editor.press('ControlOrMeta+Alt+l')
+  await editor.getByText('SELECT', { exact: true }).first().waitFor()
+  assert.equal((await editor.innerText()).replace(/\s+/g, ' '), 'SELECT 1 + 2')
+  await editor.press('ControlOrMeta+z')
+  assert.equal(await editor.innerText(), 'select 1 + 2', '格式化可单独撤销')
+  assert.equal(formatterReads, 1)
+  console.log(engine, 'SQL 格式化按需加载、延迟期间继续编辑、快捷键和单步撤销通过')
+  await editor.press('ControlOrMeta+a')
+  await editor.press('Backspace')
 
   // 3. Run SQL in CodeMirror 6 console + EXPLAIN plan
   await page.locator('.cm-content').click()
@@ -200,6 +275,95 @@ try {
   assert.ok(await picker.inputValue())
   assert.ok(await page.getByRole('button', { name: '全部运行' }).isEnabled())
   console.log('Data source switch survived pending save. Confirmation required. Deleted source left the console unbound.')
+  // Two independent windows, one with an interrupted save. The first new
+  // version must remain on disk when the second window saves its copy.
+  const waitWrite = (target, op) =>
+    target.waitForResponse(
+      (r) => r.url() === url + '/api/db/tabs' && r.request().postDataJSON().op === op,
+    )
+  const added = waitWrite(page, 'create')
+  await page.getByTitle('新建 SQL 控制台').click()
+  const { tab } = await (await added).json()
+  await page.getByRole('tab', { name: new RegExp(tab.title), selected: true }).waitFor()
+  // Use a separate HTTP cache. Firefox can reuse the first window's
+  // formatter without sending the request we deliberately fail below.
+  const other = await browser.newPage({ serviceWorkers: 'block' })
+  other.on('pageerror', (error) => errors.push(error.message))
+  await other.goto(url + '/#db')
+  await other.getByRole('tab', { name: new RegExp(tab.title) }).click()
+  const firstSave = waitWrite(page, 'update')
+  await writeText(page, 'select 101;')
+  assert.equal((await firstSave).status(), 200)
+  await other.route('**/api/db/tabs', (route) => route.fulfill({ status: 503, json: { error: 'offline' } }), { times: 1 })
+  const unavailable = waitWrite(other, 'update')
+  await writeText(other, 'select 202;')
+  assert.equal((await unavailable).status(), 503)
+  const retry = other.getByRole('button', { name: '重试保存' })
+  await retry.waitFor()
+  await other.goto(url + '/#today')
+  await other.locator('[data-testid="db-studio"]').waitFor({ state: 'detached' })
+  await other.goto(url + '/#db')
+  await retry.waitFor()
+  assert.equal(await other.locator('.cm-content').innerText(), 'select 202;')
+  // A failed optional tool cannot trigger a reload or clear an unsaved draft.
+  // Firefox rejects a text/plain script as invalid content before it emits
+  // the HTTP response event. Use a valid script type to test the 503 itself.
+  await other.route(
+    formatter,
+    (route) => route.fulfill({ status: 503, contentType: 'application/javascript', body: '// unavailable' }),
+    { times: 1 },
+  )
+  const missingTool = other.waitForResponse(formatter)
+  await other.getByRole('button', { name: '格式化', exact: true }).click()
+  assert.equal((await missingTool).status(), 503)
+  await other.getByText('未能加载格式化工具，SQL 已保留。').first().waitFor()
+  assert.equal(await other.locator('.cm-content').innerText(), 'select 202;')
+  const stale = waitWrite(other, 'update')
+  await retry.click()
+  assert.equal((await stale).status(), 409)
+  const copy = other.getByRole('button', { name: '另存副本', exact: true })
+  await copy.waitFor()
+  await other.setViewportSize({ width: 375, height: 812 })
+  assert.ok(await copy.evaluate((el) => {
+    const box = el.getBoundingClientRect()
+    return box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight && el.offsetHeight >= 36
+  }))
+  await other.locator('.dbs-main').waitFor()
+  await other.waitForFunction(() => {
+    const el = document.querySelector('.dbs-save-issue button')
+    const box = el.getBoundingClientRect()
+    return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+  })
+  await other.getByText('未能加载格式化工具，SQL 已保留。').first().waitFor({ state: 'hidden' })
+  await other.screenshot({ path: 'tmp/dbstudio-conflict.png', animations: 'disabled' })
+  const copied = waitWrite(other, 'create')
+  await copy.click()
+  const { tab: newTab } = await (await copied).json()
+  await copy.waitFor({ state: 'hidden' })
+  assert.notEqual(tab.id, newTab.id)
+  const saved = await (await context.request.get(url + '/api/db/state')).json()
+  assert.equal(saved.tabs.find((row) => row.id === tab.id).content, 'select 101;')
+  assert.equal(saved.tabs.find((row) => row.id === newTab.id).content, 'select 202;')
+  // Restoring must be intentional. Check that CodeMirror also resets its
+  // undo history, and the server still contains the independent copy.
+  await other.route('**/api/db/tabs', (route) => route.fulfill({ status: 503, json: { error: 'offline' } }), { times: 1 })
+  const interrupted = waitWrite(other, 'update')
+  await writeText(other, 'select 303;')
+  assert.equal((await interrupted).status(), 503)
+  const restore = other.getByRole('button', { name: '恢复已保存版本' })
+  other.once('dialog', (dialog) => dialog.dismiss())
+  await restore.click()
+  assert.equal(await other.locator('.cm-content').innerText(), 'select 303;')
+  other.once('dialog', (dialog) => dialog.accept())
+  await restore.click()
+  await restore.waitFor({ state: 'hidden' })
+  await other.locator('.cm-content', { hasText: 'select 202;' }).waitFor()
+  await other.getByRole('textbox', { name: 'SQL 编辑器' }).press('ControlOrMeta+z')
+  assert.equal(await other.locator('.cm-content').innerText(), 'select 202;')
+  const finalState = await (await context.request.get(url + '/api/db/state')).json()
+  assert.equal(finalState.tabs.find((row) => row.id === newTab.id).revision, newTab.revision)
+  await other.close()
+  console.log(engine, '控制台跨页草稿、保存重试、双窗口冲突、独立副本和主动恢复通过')
   assert.deepEqual(errors, [], `Browser errors detected: ${errors.join('\n')}`)
   console.log('Data Studio E2E OK! Screenshots saved under tmp/dbstudio-*.png')
 } finally {

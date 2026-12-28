@@ -23,8 +23,7 @@
   min-height: 0;
   height: 100%;
 }
-.shell .task-panel,
-.shell .page-today {
+.shell .task-panel {
   --scroll-thumb: color-mix(in srgb, var(--lens-ink) 29%, transparent);
 }
 /* The project sheet is always light. Short related lists fit their content,
@@ -47,6 +46,9 @@
 }
 .shell .task-panel > :is(.view-toolbar, .quick) {
   flex: none;
+}
+.shell .task-panel .searchbox input:placeholder-shown {
+  text-overflow: ellipsis;
 }
 .shell .task-panel:is(.lens, .project-actions) > [data-task-view] {
   flex: 1 1 0;
@@ -74,685 +76,6 @@
   height: 100%;
   min-height: 0;
 }
-.shell
-  .task-viewport
-  :is(
-    .matrix-items,
-    .kanban-board,
-    .kanban-cards,
-    .gantt-scroll,
-    .gantt-unscheduled-chips,
-    .mini-cal-grid,
-    .time-track,
-    .data-table-wrap
-  ) {
-  min-width: 0;
-  min-height: 0;
-  overflow: auto;
-  scrollbar-width: thin;
-  scrollbar-color: rgb(var(--tint) / 0.25) transparent;
-  overscroll-behavior: contain;
-  outline-offset: -2px;
-}
-.shell .task-viewport :focus-visible {
-  outline-color: var(--deep);
-}
-.shell .task-viewport > .empty {
-  color: var(--lens-muted);
-}
-.shell main .task-viewport :is(.entity-card, .matrix-quad, .kanban-col, .mini-cal-shell, .gantt-shell) {
-  color: var(--ink);
-  border-radius: var(--inner-radius);
-  background: var(--milk), rgb(var(--opal) / 0.39);
-  box-shadow:
-    var(--light-edge),
-    0 5px 10px -7px rgb(var(--tint) / 0.19);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-html[data-tone='dark']
-  .shell
-  .task-viewport
-  :is(.entity-card, .matrix-quad, .kanban-col, .mini-cal-shell, .gantt-shell) {
-  background: var(--milk), rgb(var(--opal) / 0.79);
-}
-
-/* One completion control across the cards, matrix and table. */
-.shell .task-panel .mini-check {
-  flex: none;
-  display: inline-grid;
-  place-items: center;
-  position: relative;
-  padding: 0;
-  width: 21px;
-  height: 21px;
-  border: 1.6px solid color-mix(in srgb, var(--st-accent) 80%, var(--ink));
-  border-radius: 50%;
-  color: white;
-  background: #ffffff36;
-  box-shadow: inset 0 1px 3px #071b3e10;
-  transition:
-    box-shadow 0.18s,
-    background-color 0.18s;
-}
-.shell .task-panel .mini-check::after {
-  content: '';
-  position: absolute;
-  inset: -7px;
-}
-.shell .task-panel .mini-check.done {
-  background: #138568;
-}
-.shell .task-panel .mini-check.cancelled {
-  background: #667994;
-}
-.shell .task-panel .mini-check:hover {
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--st-accent) 18%, transparent);
-}
-.shell .task-viewport .badge {
-  white-space: nowrap;
-  flex: none;
-  border-radius: 18px;
-  line-height: 1.35;
-  font-size: 12px;
-  padding: 5px 10px;
-}
-.shell .task-viewport .cards-grid {
-  padding: 4px 5px 10px;
-}
-.shell .task-viewport .task-card-head .entity-card-title {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.shell .task-viewport .tag-mini {
-  max-width: 100%;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-/* A horizontal board with independently scrolling columns. */
-.shell .task-viewport :is([data-view='task-board'], .gantt-shell, .mini-cal-shell) {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.shell main .task-viewport .view-subbar {
-  flex: none;
-  padding: 0;
-  background: none;
-  border: 0;
-  box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  align-items: center;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
-  margin-bottom: 10px;
-}
-.shell .task-viewport .view-subbar .meta {
-  color: var(--lens-muted);
-}
-.shell .task-viewport .view-subbar .cat-chip-btn {
-  flex: none;
-  white-space: nowrap;
-  color: var(--lens-muted);
-  background: transparent;
-}
-.shell .task-viewport .view-subbar .cat-chip-btn.active {
-  background: #ffffffdc;
-  color: var(--deep);
-}
-.shell main .task-viewport .kanban-board {
-  flex: 1 1 0;
-  align-items: stretch;
-  margin: 0;
-  padding: 1px 0 5px;
-  overflow-y: hidden;
-}
-.shell main .task-viewport .kanban-col {
-  min-height: 0;
-  gap: 5px;
-  padding: 12px 10px 8px;
-}
-.shell .task-viewport .kanban-col-head {
-  padding-inline: 5px;
-  flex: none;
-}
-.shell .task-viewport .kanban-cards {
-  flex: 1 1 0;
-  padding: 6px 3px;
-  gap: 10px;
-  scroll-padding-top: 7px;
-  /* Let horizontal input reach the board, keeping vertical scroll in this column. */
-  overscroll-behavior-x: auto;
-}
-.shell .task-viewport .kanban-card {
-  flex: none;
-  min-width: 0;
-  padding: 13px;
-  border-radius: 16px;
-}
-.shell .task-viewport .kanban-col.is-over {
-  background-color: var(--light);
-  outline-offset: -2px;
-}
-
-/* Keep all four headings in view on a desktop. On narrow or short
-   screens the quadrants share one scroll area instead of nesting lists. */
-.shell .task-viewport .matrix-grid {
-  grid-template-rows: repeat(2, minmax(0, 1fr));
-}
-.shell main .task-viewport .matrix-quad {
-  min-width: 0;
-  min-height: 0;
-  padding: clamp(11px, 1.15vw, 17px);
-  padding-bottom: 8px;
-  gap: 8px;
-  border-top: 3px solid var(--quad);
-}
-.matrix-quad.q1 {
-  --quad: var(--st-overdue-accent);
-}
-.matrix-quad.q2 {
-  --quad: var(--st-active-accent);
-}
-.matrix-quad.q3 {
-  --quad: var(--st-today-accent);
-}
-.matrix-quad.q4 {
-  --quad: var(--st-completed-accent);
-}
-.shell .task-viewport .matrix-quad-head {
-  flex: none;
-}
-.shell .task-viewport .matrix-items {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  padding: 3px;
-  margin-inline: -3px;
-}
-.shell main .task-viewport .matrix-item {
-  flex: none;
-  min-width: 0;
-  border-left: 3px solid var(--st-accent);
-  border-radius: 14px;
-  min-height: 43px;
-}
-.shell .task-viewport .matrix-item .mini-check {
-  width: 18px;
-  height: 18px;
-}
-.shell .task-viewport .matrix-item .entity-card-title {
-  min-width: 0;
-  text-align: left;
-  display: block;
-}
-@container tasks (width <= 670px) or (height < 395px) {
-  .shell .task-panel .task-viewport > .matrix-grid[data-view] {
-    height: auto;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto;
-  }
-  .shell .task-viewport .matrix-items {
-    flex: none;
-    overflow: visible;
-  }
-}
-
-/* Scroll both axes on the chart itself, with a frozen date scale and task names. */
-.shell main .task-viewport :is(.gantt-toolbar, .mini-cal-head) {
-  flex: none;
-  gap: 9px;
-  padding: 11px 16px;
-}
-.shell .task-viewport .gantt-scroll {
-  flex: 1 1 0;
-  scroll-padding: 42px 0 0 var(--gantt-label);
-}
-.shell .task-viewport .gantt-header {
-  background: var(--light);
-  z-index: 6;
-  box-shadow: 0 2px 8px rgb(var(--tint) / 0.06);
-}
-.shell .task-viewport .gantt-group-row .gantt-sticky-col {
-  gap: 0;
-  white-space: nowrap;
-}
-.shell .task-viewport .gantt-unscheduled {
-  flex: none;
-  flex-direction: row;
-  max-height: 25%;
-  padding: 8px 12px;
-  align-items: flex-start;
-}
-.shell .task-viewport .gantt-unscheduled .meta {
-  margin: 5px 0 0;
-  white-space: nowrap;
-}
-.shell .task-viewport .gantt-unscheduled-chips {
-  flex: 1;
-  align-self: stretch;
-}
-.shell .task-viewport .gantt-unscheduled-chips button {
-  max-width: 100%;
-  text-overflow: ellipsis;
-  display: block;
-  overflow: hidden;
-  white-space: nowrap;
-}
-.shell .task-viewport .gantt-shell[data-scheduled='false']:has(.gantt-unscheduled) .gantt-scroll {
-  display: none;
-}
-.shell .task-viewport .gantt-shell[data-scheduled='false'] .gantt-unscheduled {
-  flex: 1;
-  min-height: 0;
-  max-height: none;
-  padding-block: 14px;
-}
-.shell .task-viewport .gantt-shell[data-scheduled='false'] .gantt-unscheduled-chips {
-  align-content: flex-start;
-}
-
-/* Month and week grids share a pinned weekday line. The day pager keeps
-   its own time scroller so arrow-key navigation and swipe gestures survive. */
-.shell .task-viewport .mini-cal-weekdays {
-  flex: none;
-}
-.shell .task-viewport .mini-cal-grid {
-  flex: 1 1 0;
-  align-content: start;
-}
-.shell .task-viewport .mini-cal-shell[data-period='week'] .mini-cal-grid {
-  align-content: stretch;
-}
-.shell .task-viewport :is(.inline-day, .day-hours, .hours-content) {
-  min-height: 0;
-  flex: 1 1 0;
-  display: flex;
-  flex-direction: column;
-}
-.shell .task-viewport .day-hours :is(.date-track, .date-preview) {
-  height: 100%;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-.shell .task-viewport .day-weeks {
-  flex: none;
-}
-.shell .task-viewport .mini-cal-shell[data-period='day'] {
-  overflow: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-}
-.shell .task-viewport .calendar-day.inline-day {
-  min-height: 255px;
-  overflow: clip;
-}
-.shell .task-viewport .day-week {
-  padding-block: 7px;
-}
-.shell .task-viewport .time-track {
-  height: auto;
-  flex: 1 1 0;
-}
-.shell .task-viewport .time-unscheduled {
-  min-height: 58px;
-  max-height: clamp(58px, 32%, 118px);
-  align-items: start;
-  padding-block: 7px;
-  grid-template-rows: minmax(0, 1fr);
-}
-.shell .task-viewport .time-unscheduled[data-expanded='true'] {
-  max-height: max(102px, 53%);
-}
-.shell .task-viewport .time-unscheduled > div {
-  min-height: 0;
-  align-self: stretch;
-}
-.shell .task-viewport .time-unscheduled > span {
-  grid-template-columns: auto auto;
-  justify-content: center;
-  align-items: center;
-}
-.shell .task-viewport .time-unscheduled > span button {
-  grid-column: 1 / -1;
-}
-
-/* Tasks share the list's glass, including its dark themes. Keep the sort
-   controls above the rows and freeze the entire title cell on small screens. */
-.shell main .task-viewport .data-table-wrap {
-  color: var(--lens-ink);
-  border: 1px solid var(--lens-line);
-  border-radius: var(--inner-radius);
-  background: #ffffff09;
-  box-shadow: inset 0 1px 1px #ffffff40;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  isolation: isolate;
-  scroll-padding: 50px 5px 5px 0;
-  scrollbar-color: var(--scroll-thumb) transparent;
-  --frozen: color-mix(in srgb, var(--light) 95%, white);
-  --highlight: #ffffff3b;
-}
-html[data-tone='dark'] .task-layout .task-viewport .data-table-wrap {
-  --frozen: color-mix(in srgb, var(--ink) 77%, #08162e);
-  --highlight: #ffffff18;
-}
-.shell .task-panel .data-table {
-  min-width: 835px;
-  border-collapse: separate;
-  border-spacing: 0;
-  table-layout: fixed;
-  color: var(--lens-ink);
-  font-variant-numeric: tabular-nums;
-}
-.task-panel .data-table .col-projectId {
-  width: 20%;
-}
-.task-panel .data-table .col-priority {
-  width: 100px;
-}
-.task-panel .data-table .col-status {
-  width: 92px;
-}
-.task-panel .data-table :is(.col-planDate, .col-dueDate) {
-  width: 106px;
-}
-.shell main .task-panel .data-table :is(th, td) {
-  padding: 0 9px;
-  text-align: left;
-  border: 0;
-  vertical-align: middle;
-  color: inherit;
-}
-.shell main .task-panel .data-table th {
-  position: sticky;
-  top: 0;
-  height: 45px;
-  z-index: 3;
-  color: var(--lens-muted);
-  background: linear-gradient(to bottom, #ffffff12, transparent), var(--frozen);
-  box-shadow: inset 0 1px 0 #ffffff26;
-  border-bottom: 1px solid var(--lens-line);
-}
-.shell .task-panel .data-table th button {
-  min-height: 36px;
-  font-size: 12.5px;
-  font-weight: 570;
-  color: inherit;
-  gap: 6px;
-}
-.shell .task-panel .data-table th svg {
-  opacity: 0.52;
-}
-.shell .task-panel .data-table th[aria-sort] button,
-.shell .task-panel .data-table th button:hover {
-  color: var(--lens-blue);
-}
-.shell .task-panel .data-table th[aria-sort] svg,
-.shell .task-panel .data-table th button:hover svg {
-  opacity: 1;
-}
-.shell main .task-panel .data-table th:first-child {
-  padding-left: 49px;
-}
-.shell main .task-panel .data-table tbody tr,
-.shell main .task-panel .data-table tbody tr[class*='state-'] td {
-  background: transparent;
-  box-shadow: none;
-  filter: none;
-}
-.shell main .task-panel .data-table tbody tr[class*='state-'] td {
-  height: 64px;
-  padding-block: 10px;
-  transition: background-color 0.2s var(--curve);
-}
-.shell main .task-panel .data-table tbody tr + tr td {
-  border-top: 1px solid var(--lens-line);
-}
-.shell main .task-panel .data-table tbody tr:is(:hover, :focus-within) td {
-  background-color: var(--highlight);
-}
-.shell .task-panel .table-task {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 12px;
-  padding-left: 7px;
-}
-.shell .task-panel .table-task-link {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  justify-items: start;
-  gap: 4px;
-  flex: 1;
-  min-width: 0;
-  padding: 0;
-  background: none;
-  border: none;
-  color: var(--lens-ink);
-  text-align: left;
-}
-.task-panel .table-task-link .task-title {
-  font-size: 14.5px;
-  font-weight: 570;
-  letter-spacing: 0.005em;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.task-panel .table-task-link:hover .task-title {
-  color: var(--lens-blue);
-}
-.task-panel :is(.state-completed, .state-cancelled) .table-task-link .task-title {
-  text-decoration: line-through;
-  text-decoration-color: color-mix(in srgb, currentColor 54%, transparent);
-  color: var(--lens-muted);
-  font-weight: 460;
-}
-.table-task-meta,
-.table-task-meta > span:not(.truncate) {
-  display: flex;
-  gap: 9px;
-  align-items: center;
-  max-width: 100%;
-  overflow: hidden;
-  font-size: 12px;
-  font-weight: 430;
-  color: var(--lens-muted);
-  line-height: 1.45;
-}
-.table-task-meta > span:not(.truncate) {
-  gap: 3px;
-  flex: none;
-}
-.shell .task-panel .table-field {
-  display: block;
-  position: relative;
-}
-.shell .task-panel .table-field > :is(.dot, svg) {
-  position: absolute;
-  top: 50%;
-  left: 10px;
-  translate: 0 -50%;
-  z-index: 1;
-  pointer-events: none;
-}
-.table-project .dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  box-shadow: 0 0 0 2px #ffffff38;
-}
-.table-project .dot.unset {
-  background: transparent;
-  border: 1px dashed var(--lens-muted);
-}
-.shell main .task-panel .table-field select.table-inline-select {
-  width: 100%;
-  min-width: 0;
-  height: 34px;
-  border: 1px solid transparent;
-  border-radius: 13px;
-  background: transparent;
-  color: var(--lens-ink);
-  padding: 4px 25px 4px 25px;
-  font-size: 13px;
-  font-weight: 480;
-  text-overflow: ellipsis;
-  cursor: pointer;
-}
-.shell main .task-panel .table-field select::picker-icon {
-  opacity: 0.47;
-}
-.shell main .task-panel .table-field select:is(:hover, :focus-visible) {
-  background-color: var(--highlight);
-  border-color: var(--lens-line);
-}
-/* Leave room for the native menu arrow even with long project titles. */
-.table-project-name {
-  position: absolute;
-  inset-inline: 25px;
-  top: 50%;
-  translate: 0 -50%;
-  pointer-events: none;
-  z-index: 1;
-  font-size: 13px;
-}
-.shell main .task-panel .table-project select.table-inline-select {
-  color: transparent;
-}
-.shell main .task-panel .table-status select.table-inline-select {
-  height: 100%;
-  padding: 0;
-}
-.shell main .task-panel .table-project select::picker-icon {
-  color: var(--lens-ink);
-}
-.shell main .task-panel .table-field select option {
-  color: var(--ink);
-}
-.shell .task-panel .table-priority {
-  color: var(--lens-muted);
-}
-.table-priority.high svg {
-  color: var(--st-overdue-ink);
-}
-.table-priority.medium svg {
-  color: var(--st-today-ink);
-}
-.table-priority.low svg {
-  color: var(--st-completed-ink);
-}
-html[data-tone='dark'] .task-layout .table-priority.high svg {
-  color: #ffa698;
-}
-html[data-tone='dark'] .task-layout .table-priority.medium svg {
-  color: #ffd284;
-}
-html[data-tone='dark'] .task-layout .table-priority.low svg {
-  color: #7ee4c1;
-}
-.shell main .task-panel .table-priority select.table-inline-select {
-  padding-left: 30px;
-  max-width: 76px;
-}
-.shell .task-panel .data-table :is(.table-unset, time) {
-  color: var(--lens-muted);
-  font-size: 13px;
-  white-space: nowrap;
-}
-.shell .task-panel .data-table .table-unset {
-  opacity: 0.7;
-}
-.shell .task-panel .data-table time.is-today {
-  color: var(--lens-blue);
-  font-weight: 620;
-}
-.shell .task-panel .data-table time.is-late {
-  color: #a03738;
-  font-weight: 570;
-}
-html[data-tone='dark'] .task-layout .task-panel .data-table time.is-late {
-  color: #ffbdb0;
-}
-@container tasks (width < 835px) {
-  .shell main .task-panel .data-table-wrap {
-    --title-width: clamp(119px, 44cqw, 258px);
-    --project-width: clamp(125px, 51cqw, 166px);
-    --date-width: clamp(78px, calc((100cqw - var(--title-width) - 12px) / 2), 106px);
-    scroll-padding-inline-start: var(--title-width);
-  }
-  .shell main .task-panel .data-table {
-    width: calc(var(--title-width) + var(--project-width) + 192px + 2 * var(--date-width));
-    min-width: 100%;
-  }
-  .task-panel .data-table .col-title {
-    width: var(--title-width);
-  }
-  .task-panel .data-table .col-projectId {
-    width: var(--project-width);
-  }
-  .task-panel .data-table :is(.col-planDate, .col-dueDate) {
-    width: var(--date-width);
-  }
-  .shell main .task-panel .data-table :is(th, td):first-child {
-    position: sticky;
-    left: 0;
-    min-width: 0;
-    max-width: none;
-    border-right: 1px solid var(--lens-line);
-    background: var(--frozen);
-    box-shadow: 5px 0 12px -7px rgb(var(--tint) / 0.25);
-    z-index: 2;
-  }
-  .shell main .task-panel .data-table thead th:first-child {
-    z-index: 4;
-  }
-  .shell main .task-panel .data-table tbody tr[class*='state-'] td:first-child {
-    background: linear-gradient(to right, #ffffff09, transparent), var(--frozen);
-    box-shadow:
-      inset -1px 0 var(--lens-line),
-      6px 0 12px -8px rgb(var(--tint) / 0.24);
-  }
-  .shell main .task-panel .table-task {
-    padding-left: 2px;
-    gap: 9px;
-  }
-  .shell .task-panel .table-task .task-title {
-    font-size: 14px;
-  }
-}
-
-@container tasks (width < 420px) {
-  .shell main .task-panel .data-table :is(th, td):nth-last-child(-n + 2) {
-    padding-inline: 4px;
-  }
-  .shell main .task-panel .data-table th button {
-    font-size: 12px;
-    gap: 4px;
-  }
-  .shell .task-panel .data-table time {
-    font-size: 12px;
-  }
-  .shell main .task-panel .data-table th:first-child {
-    padding-left: 38px;
-  }
-  .shell .task-panel .table-task .mini-check {
-    width: 18px;
-    height: 18px;
-  }
-}
-
 /* A compact header leaves the scroll area usable above the phone dock. */
 @media (max-width: 1000px) {
   .shell .task-layout {
@@ -762,6 +85,9 @@ html[data-tone='dark'] .task-layout .task-panel .data-table time.is-late {
   .shell .task-layout .collection-nav {
     max-height: min(38dvh, 245px);
     padding: 11px 15px;
+  }
+  .shell main .task-layout .collection-nav .segmented {
+    flex-wrap: wrap;
   }
   .shell .task-layout .page-heading {
     gap: 10px;
@@ -834,39 +160,6 @@ html[data-tone='dark'] .task-layout .task-panel .data-table time.is-late {
   .shell .task-panel .view-toolbar .searchbox {
     min-height: 36px;
     padding-block: 5px;
-  }
-  .shell main .task-viewport :is(.mini-cal-head, .gantt-toolbar) {
-    padding: 7px;
-    gap: 6px;
-  }
-  .shell main .task-viewport .gantt-toolbar .meta {
-    display: none;
-  }
-  .shell main .task-viewport :is(.mini-cal-head, .gantt-toolbar) .outline {
-    padding: 5px 7px;
-    min-height: 30px;
-  }
-  .shell main .task-viewport .view-subbar {
-    gap: 2px;
-    margin-bottom: 6px;
-  }
-  .shell .task-viewport .view-subbar .cat-chip-btn {
-    padding: 4px 8px;
-  }
-  .shell .task-panel .task-viewport .cards-grid {
-    padding-inline: 1px;
-  }
-  .shell main .task-viewport .matrix-item {
-    gap: 6px;
-    padding-inline: 7px;
-  }
-  .shell .task-viewport .matrix-item :is(.tag-mini, .badge) {
-    font-size: 11px;
-    padding: 3px 6px;
-  }
-  .shell .task-viewport .mini-cal-head strong {
-    font-size: 13px;
-    white-space: nowrap;
   }
 }
 @media (max-height: 650px) {
@@ -949,24 +242,34 @@ html[data-tone='dark'] .task-layout .task-panel .data-table time.is-late {
   }
 }
 
+@media (min-width: 681px) and (max-width: 860px) and (min-height: 521px) {
+  .shell main .task-layout .collection-nav .segmented svg {
+    display: none;
+  }
+  .shell main .task-layout .collection-nav .segmented button {
+    padding-inline: 6px;
+  }
+}
 @media (max-width: 680px) {
   .shell main .task-layout .collection-nav .segmented button {
     padding-inline: clamp(3px, 1.6vw, 9px);
     font-size: 12.5px;
   }
-  .shell .task-viewport .view-subbar .cat-chip-btn {
-    min-height: 32px;
-    font-size: 12px;
+}
+/* Four periods on the first line. The other three share the second line
+   without hiding the active filter behind a horizontal scroll. */
+@media (max-width: 432px) {
+  .shell main .task-layout .collection-nav .segmented {
+    gap: 3px;
+    border-radius: 19px;
+  }
+  .shell main .task-layout .collection-nav .segmented button {
+    flex: 1 0 calc(25% - 3px);
+    padding-inline: 2px;
+    font-size: 13px;
   }
 }
 @media (max-width: 360px) {
-  .shell main .task-layout .collection-nav .segmented {
-    gap: 1px;
-  }
-  .shell main .task-layout .collection-nav .segmented button {
-    padding-inline: 3px;
-    font-size: 12px;
-  }
   .shell .task-layout :is(.collection-nav, .task-panel.lens) {
     padding-inline: 9px;
   }
@@ -974,6 +277,29 @@ html[data-tone='dark'] .task-layout .task-panel .data-table time.is-late {
     min-width: 29px;
     width: auto;
     padding-inline: 4px;
+  }
+}
+/* Keep period filters behind the labelled toggle on a narrow calendar.
+   The landscape sidebar below has no toggle and always shows its periods. */
+@media (max-width: 539px), (max-width: 680px) and (min-height: 521px) {
+  .shell .task-layout[data-layout='calendar'] {
+    gap: 7px;
+  }
+  .shell .task-layout[data-layout='calendar'] .task-panel.lens {
+    padding-block: 9px;
+  }
+  .shell .task-layout[data-layout='calendar'] .view-toolbar {
+    gap: 6px;
+    margin-bottom: 6px;
+  }
+  .shell .task-layout[data-layout='calendar'] .collection-nav:has(.task-filter-toggle[aria-expanded='false']) {
+    padding-block: 7px;
+    & .segmented {
+      display: none;
+    }
+    & .page-heading {
+      margin-bottom: 0;
+    }
   }
 }
 @media (max-width: 539px) and (max-height: 675px) {
@@ -988,8 +314,10 @@ html[data-tone='dark'] .task-layout .task-panel .data-table time.is-late {
   }
 }
 @media (min-width: 540px) and (max-width: 1000px) and (max-height: 520px) {
-  .shell .task-layout {
-    grid-template-columns: clamp(150px, 24vw, 198px) minmax(0, 1fr);
+  /* Take precedence over the shared single-column layout regardless of
+     the order in which the two stylesheets arrived. */
+  .shell main .task-layout {
+    grid-template-columns: clamp(132px, 24vw, 198px) minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
     gap: 9px;
   }
@@ -1021,8 +349,9 @@ html[data-tone='dark'] .task-layout .task-panel .data-table time.is-late {
     padding: 5px 1px;
     min-height: 29px;
   }
-  .shell .task-layout .collection-nav .filters {
+  .shell main .task-layout .collection-nav .filters {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 5px;
   }
   .shell .task-layout .collection-nav .filters select {
@@ -1034,10 +363,18 @@ html[data-tone='dark'] .task-layout .task-panel .data-table time.is-late {
   }
   .shell .task-layout .task-panel .view-toolbar {
     flex-direction: row;
+    flex-wrap: nowrap;
     align-items: center;
+    gap: 6px;
+    margin-bottom: 6px;
+  }
+  .shell main .task-layout .task-sort-tools {
+    min-width: min(42%, 185px);
+    flex: 1 1 0;
   }
   .shell main .task-layout .task-panel .view-switcher {
     flex: 0 1 auto;
+    width: max-content;
     max-width: 75%;
     align-self: center;
   }
@@ -1051,131 +388,51 @@ html[data-tone='dark'] .task-layout .task-panel .data-table time.is-late {
     display: none;
   }
   .shell main .task-layout .task-panel .searchbox {
+    min-width: 0;
     min-height: 34px;
     padding: 4px 8px;
     height: 34px;
   }
 }
-@container tasks (height < 410px) {
-  .shell main .task-viewport :is(.gantt-toolbar, .mini-cal-head) {
-    padding: 6px 9px;
-    gap: 5px;
+/* Keep all seven destinations visible alongside the search field.
+   The switcher's tabs and sort button retain their names and titles. */
+@media (min-width: 540px) and (max-width: 780px) and (max-height: 520px) {
+  .shell main .task-layout .task-sort-tools {
+    gap: 4px;
+    min-width: 0;
   }
-  .shell .task-viewport .gantt-toolbar .meta {
+  .shell main .task-layout .task-panel .view-switcher {
+    gap: 1px;
+  }
+  .shell main .task-layout .task-panel .view-switcher button {
+    min-width: clamp(26px, 4.6vw, 34px);
+    padding-inline: 4px;
+  }
+  .shell main .task-layout .task-panel .view-switcher button.active svg + span,
+  .shell .task-layout .task-sort-trigger > span,
+  .shell .task-layout .searchbox:has(.clear-query) > svg {
     display: none;
   }
-  .shell main .task-viewport .kanban-col {
-    padding-block: 6px 2px;
-    gap: 0;
+  .shell .task-layout .task-sort-trigger {
+    position: relative;
+    min-width: 34px;
+    min-height: 34px;
+    padding: 5px;
   }
-  .shell .task-viewport .kanban-col-head {
-    padding-block: 0 4px;
+  .shell .task-layout .task-sort-trigger small {
+    position: absolute;
+    top: -4px;
+    right: -5px;
   }
-  .shell .task-viewport .day-week {
-    padding: 4px 6px;
-  }
-  .shell .task-viewport .calendar-day .day-of-week {
-    padding-block: 3px 8px;
-    gap: 2px;
-    min-height: 47px;
-    font-size: 11px;
-    line-height: 1.25;
-    border-radius: 13px;
-  }
-  .shell .task-viewport .day-of-week b {
-    font-size: 16px;
-  }
-  .shell .task-viewport .day-of-week i:not(.liquid-selection) {
-    bottom: 3px;
-  }
-  .shell .task-viewport .time-locations {
-    padding-block: 3px;
-    min-height: 33px;
-  }
-  .shell .task-viewport .time-track {
-    padding-block: 6px 12px;
-    overscroll-behavior-y: auto;
-    mask-image: linear-gradient(transparent, #000 6px calc(100% - 8px), transparent);
-  }
-  .shell .task-viewport .time-unscheduled > div {
-    max-height: 57px;
-  }
-  .shell .task-viewport .time-unscheduled[data-expanded='true'] > div {
-    max-height: none;
-  }
-}
-
-@container tasks (height < 325px) {
-  .shell main .task-viewport :is(.gantt-toolbar, .mini-cal-head) {
-    padding: 4px 6px;
-  }
-  .shell main .task-viewport :is(.mini-cal-head, .gantt-toolbar) .period-choice {
-    padding: 2px;
-    min-height: 0;
-  }
-  .shell main .task-viewport .row.period-choice button.cat-chip-btn {
-    min-height: 28px;
-    padding: 4px 10px;
-    font-size: 12px;
-  }
-  .shell .task-viewport .mini-cal-weekdays span {
-    padding-block: 3px;
-  }
-  .shell .task-viewport .gantt-unscheduled {
-    padding-block: 4px;
-  }
-  .shell .task-viewport .gantt-unscheduled-chips button {
-    padding-block: 3px;
-    min-height: 28px;
-  }
-  /* Leave a full task visible below the fixed date ruler. */
-  .shell main .task-viewport :is(.gantt-toolbar, .mini-cal-head) {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
-  .shell main .task-viewport :is(.gantt-toolbar, .mini-cal-head) > .row {
+  .shell main .task-layout .task-panel .searchbox {
     gap: 3px;
-    flex-wrap: nowrap;
+    padding-inline: 6px;
   }
-  .shell main .task-viewport .gantt-toolbar .outline:has(svg) {
-    width: 30px;
+  .shell .task-panel .searchbox .clear-query {
+    min-width: 30px;
     min-height: 30px;
-    padding: 0;
-  }
-  .shell .task-viewport .gantt-toolbar .outline span,
-  .shell .task-viewport .period-suffix {
-    display: none;
-  }
-  .shell main .task-viewport .gantt-unscheduled {
-    max-height: 38px;
-    padding-inline: 8px;
-  }
-  .shell main .task-viewport .gantt-sticky-col {
-    padding: 3px 8px;
-  }
-  .shell main .task-viewport .gantt-timeline-head {
-    height: 26px;
-  }
-  .shell .task-viewport .gantt-tick {
-    padding-top: 4px;
-  }
-  .shell main .task-viewport .gantt-row {
-    min-height: 37px;
-  }
-  .shell .task-viewport .gantt-track {
-    height: 36px;
-  }
-  .shell .task-viewport .gantt-row .gantt-track .gantt-bar {
-    top: 4px;
   }
 }
-@container tasks (height < 325px) and (width < 380px) {
-  .shell main .task-viewport .mini-cal-head {
-    justify-content: center;
-  }
-}
-
 /* If the software keyboard consumes the lower half of the display, keep
    the focused input and the first search result in the visual viewport. */
 @media (max-width: 860px) {

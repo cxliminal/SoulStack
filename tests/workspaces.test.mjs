@@ -45,6 +45,22 @@ async function setupApp(t, { defaultDir = '' } = {}) {
   return { pool, request, calls }
 }
 
+test('未指定默认资料目录时，即使主目录下有同名文件夹也不自动挂载', async (t) => {
+  const home = await realpath(await mkdtemp(join(tmpdir(), 'soulstack-ws-home-')))
+  const previousHome = process.env.HOME
+  t.after(async () => {
+    if (previousHome === undefined) delete process.env.HOME
+    else process.env.HOME = previousHome
+    await rm(home, { recursive: true, force: true })
+  })
+  await mkdir(join(home, 'XiLin'))
+  const { request } = await setupApp(t)
+  process.env.HOME = home
+  delete process.env.SOULSTACK_DEFAULT_WORKSPACE_DIR
+  const state = await request('state')
+  assert.deepEqual(state.workspaceDirs, [])
+})
+
 test('本地资料目录默认初始化、自定义增删与安全路径校验', async (t) => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'soulstack-ws-test-')))
   const dirA = join(root, 'XiLinDemo')

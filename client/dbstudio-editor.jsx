@@ -1,12 +1,11 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
 import { EditorState, Compartment } from '@codemirror/state'
 import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, placeholder as cmPlaceholder } from '@codemirror/view'
-import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
+import { defaultKeymap, history, historyKeymap, indentWithTab, isolateHistory } from '@codemirror/commands'
 import { sql, PostgreSQL, MySQL, MSSQL, SQLite } from '@codemirror/lang-sql'
 import { autocompletion, completionKeymap, closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete'
 import { bracketMatching, defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import { searchKeymap, highlightSelectionMatches } from '@codemirror/search'
-import { format as formatSql } from 'sql-formatter'
 import { DB_ENGINES } from '../shared/dbstudio.mjs'
 import { statementAtOffset } from '../shared/dbstudio-sql.mjs'
 
@@ -31,6 +30,16 @@ function buildCmSchema(schemaMeta) {
     }
   }
   return map
+}
+
+function queryHint() {
+  const hint = document.createElement('span')
+  hint.textContent = '输入 SQL 查询…'
+  const keys = document.createElement('span')
+  keys.className = 'dbs-query-keys'
+  keys.textContent = '  ⌘↵ 运行光标处语句 · ⌘⇧↵ 运行全部 · ⌘⌥L 格式化'
+  hint.append(keys)
+  return hint
 }
 
 const studioEditorTheme = EditorView.theme({
@@ -82,26 +91,60 @@ const studioEditorTheme = EditorView.theme({
 })
 
 export const SqlCodeEditor = forwardRef(function SqlCodeEditor(
-  { initialValue, onChange, engine = 'postgres', schemaMeta = null, onRunCurrent, onRunAll, onSaveSnippet, placeholder },
+  {
+    initialValue, onChange, engine = 'postgres', connectionId, schemaMeta = null,
+    onRunCurrent, onRunAll, onSaveSnippet, onNotice, placeholder,
+  },
   ref,
 ) {
   const hostRef = useRef(null)
   const viewRef = useRef(null)
   const langCompartment = useRef(new Compartment())
-  const callbacksRef = useRef({ onChange, onRunCurrent, onRunAll, onSaveSnippet, engine })
-  callbacksRef.current = { onChange, onRunCurrent, onRunAll, onSaveSnippet, engine }
+  const callbacksRef = useRef(null)
+  callbacksRef.current = { onChange, onRunCurrent, onRunAll, onSaveSnippet, onNotice, engine, connectionId }
+  const pending = useRef(false)
+  const [formatting, setFormatting] = React.useState(false)
 
-  const doFormat = () => {
+  const doFormat = async () => {
     const view = viewRef.current
-    if (!view) return
-    const text = view.state.doc.toString()
+    if (!view || pending.current) return
+    const { doc, selection } = view.state
+    const text = doc.toString()
     if (!text.trim()) return
+    const { engine, connectionId } = callbacksRef.current
+    pending.current = true
+    setFormatting(true)
+    let formatter
     try {
-      const lang = DB_ENGINES[callbacksRef.current.engine]?.formatterLanguage || 'postgresql'
-      const formatted = formatSql(text, { language: lang, tabWidth: 2, keywordCase: 'upper' })
-      view.dispatch({ changes: { from: 0, to: text.length, insert: formatted } })
+      formatter = await import('./sql-format.mjs')
+      if (view !== viewRef.current) return
+      const current = callbacksRef.current
+      if (
+        view.state.doc !== doc ||
+        !view.state.selection.eq(selection) ||
+        current.engine !== engine ||
+        current.connectionId !== connectionId
+      ) {
+        current.onNotice?.('编辑内容或连接已变化，已跳过本次格式化。')
+        return
+      }
+      const language = DB_ENGINES[engine]?.formatterLanguage || 'postgresql'
+      const formatted = formatter.formatSql(text, language)
+      if (formatted !== text) {
+        view.dispatch({
+          changes: { from: 0, to: doc.length, insert: formatted },
+          annotations: isolateHistory.of('full'),
+        })
+      }
     } catch {
-      // Fallback gracefully if partial/incomplete SQL cannot be formatted
+      if (view === viewRef.current) {
+        callbacksRef.current.onNotice?.(
+          formatter ? '未能格式化，请检查 SQL 是否完整。' : '未能加载格式化工具，SQL 已保留。',
+        )
+      }
+    } finally {
+      pending.current = false
+      if (view === viewRef.current) setFormatting(false)
     }
   }
 
@@ -177,7 +220,11 @@ export const SqlCodeEditor = forwardRef(function SqlCodeEditor(
       doc: String(initialValue || ''),
       extensions: [
         customKeys,
-        EditorView.contentAttributes.of({ 'aria-label': 'SQL 编辑器' }),
+        EditorView.contentAttributes.of({
+          'aria-label': 'SQL 编辑器',
+          'aria-description': '按 Esc 后按 Tab 可移出编辑器。',
+          tabindex: '0',
+        }),
         lineNumbers(),
         highlightActiveLineGutter(),
         highlightActiveLine(),
@@ -196,7 +243,7 @@ export const SqlCodeEditor = forwardRef(function SqlCodeEditor(
           }),
         ),
         keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...completionKeymap, indentWithTab]),
-        cmPlaceholder(placeholder || '输入 SQL 查询…  ⌘↵ 运行光标处语句 · ⌘⇧↵ 运行全部 · ⌘⌥L 格式化'),
+        cmPlaceholder(placeholder || queryHint),
         studioEditorTheme,
         EditorView.updateListener.of((update) => {
           if (update.docChanged) {
@@ -230,5 +277,10 @@ export const SqlCodeEditor = forwardRef(function SqlCodeEditor(
     })
   }, [engine, schemaMeta])
 
-  return <div className="dbs-cm-host" ref={hostRef} data-testid="sql-editor" />
+  return (
+    <>
+      <div className="dbs-cm-host" ref={hostRef} data-testid="sql-editor" />
+      {formatting && <span className="dbs-formatting" role="status">正在格式化…</span>}
+    </>
+  )
 })

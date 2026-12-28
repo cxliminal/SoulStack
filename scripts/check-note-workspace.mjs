@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
+import { createServer } from 'node:http'
 import { mkdir } from 'node:fs/promises'
-import { chromium } from 'playwright-core'
+import { launchChrome } from './ui-browser.mjs'
 import { appFor } from '../server/app.mjs'
 import { fixture } from '../tests/fixture.mjs'
 const { pool, close } = await fixture()
@@ -12,13 +13,20 @@ const app = appFor(pool, {
     errors.push('unexpected model')
   },
 })
-const server = app.listen(0, '127.0.0.1')
+const editorRequest = /\/assets\/editor-core-[\w-]+\.js$/
+let editorGate
+const server = createServer(async (req, res) => {
+  // Intercept before Express so this also works with an active service worker.
+  if (editorGate && editorRequest.test(req.url)) await editorGate
+  app(req, res)
+})
+server.listen(0, '127.0.0.1')
 await once(server, 'listening')
 const url = 'http://127.0.0.1:' + server.address().port
 let browser, page
 try {
   await mkdir('.local', { recursive: true })
-  browser = await chromium.launch({ channel: 'chrome', args: ['--disable-gpu'] })
+  browser = await launchChrome({ args: ['--disable-gpu'] })
   page = await browser.newPage({ viewport: { width: 1370, height: 850 }, locale: 'zh-CN' })
   page.setDefaultTimeout(12000)
   page.on('pageerror', (e) => errors.push(e.message))
@@ -48,7 +56,27 @@ try {
   }
   await page.goto(url + '/#notes')
   await page.getByText('写下第一篇笔记').waitFor()
-  await click('新建笔记', library)
+  assert.equal(
+    await page.evaluate(
+      (pattern) =>
+        performance.getEntriesByType('resource').some((entry) => new RegExp(pattern).test(entry.name)),
+      editorRequest.source,
+    ),
+    false,
+    '空笔记库无需下载编辑器',
+  )
+  let resumeEditor
+  editorGate = new Promise((resolve) => {
+    resumeEditor = resolve
+  })
+  try {
+    await click('新建笔记', library)
+    await page.getByText('正在加载编辑器…').waitFor()
+    assert.ok(await library.isVisible(), '编辑器加载时笔记目录仍可用')
+  } finally {
+    resumeEditor()
+    editorGate = null
+  }
   await pending()
   await page.goBack()
   await page.getByText('写下第一篇笔记').waitFor()
@@ -56,6 +84,24 @@ try {
   await fresh('项目周报\n\n第一段\n\n第二段')
   await fresh('实验记录\n\n- [ ] 回顾这次实验 #实验')
   assert.equal(await count(), 2)
+  const phone = await browser.newPage({ viewport: { width: 375, height: 812 }, locale: 'zh-CN' })
+  const requests = []
+  phone.on('request', (request) => {
+    const path = new URL(request.url()).pathname
+    if (editorRequest.test(path) || /^\/api\/notes\/[a-f0-9-]{36}$/.test(path)) requests.push(path)
+  })
+  phone.on('pageerror', (e) => errors.push(e.message))
+  await phone.goto(url + '/#notes')
+  const item = phone.locator('.nt-library [role="treeitem"][title="实验记录"]')
+  await item.waitFor()
+  assert.deepEqual(requests, [], '手机只浏览目录时不应取回正文或下载编辑器')
+  await item.click()
+  await phone.locator('.nt-document .cm-content').waitFor()
+  assert.ok(
+    requests.some((path) => editorRequest.test(path)),
+    '选择笔记后按需加载编辑器',
+  )
+  await phone.close()
   await page.keyboard.press('Meta+o')
   await page.getByLabel('快速查找笔记').fill('xmzb')
   await page.keyboard.press('Enter')

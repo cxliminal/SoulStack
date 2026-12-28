@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { mkdir } from 'node:fs/promises'
-import { chromium } from 'playwright-core'
+import { launchChrome } from './ui-browser.mjs'
 import { appFor } from '../server/app.mjs'
 import { local, tx } from '../server/db.mjs'
 import { mutate } from '../server/store.mjs'
@@ -91,7 +91,7 @@ try {
   await once(server, 'listening')
   const url = 'http://127.0.0.1:' + server.address().port
   await mkdir('.local', { recursive: true })
-  browser = await chromium.launch({ channel: 'chrome' })
+  browser = await launchChrome()
   page = await browser.newPage({
     viewport: { width: 1366, height: 900 },
     locale: 'zh-CN',
@@ -153,8 +153,13 @@ try {
   await runCard.getByText(/本次任务生成了 1 项待审批提案/).waitFor()
   await shot('automations-desktop')
 
-  // Verify sidebar unread/needs_review badge shows "1"
-  await page.locator('.app-library a[href="#automations"] .launch-count', { hasText: '1' }).waitFor({state:'attached'})
+  // Verify unread items in the actual menu, including a fresh open.
+  await btn('更多功能').click()
+  const badge = page.locator('.app-library:popover-open a[href="#automations"] .launch-count')
+  await badge.waitFor()
+  assert.equal(await badge.innerText(), '1')
+  await btn('关闭菜单').click()
+  await badge.waitFor({ state: 'detached' })
 
   // 3. Click 前往批量审批 -> approve the automation proposal!
   await btn('前往批量审批', runCard).click()

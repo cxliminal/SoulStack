@@ -1,6 +1,11 @@
-import { indexWorkspace, searchWorkspace, dueToday } from '../shared/search.mjs'
+import './search-results.css'
+import { SearchCommands } from './search-commands'
+import { RECENT_SEARCHES_KEY, workspaceStorage } from './mobile-app.mjs'
+import { highlightedParts, searchWords } from './search-text.mjs'
+import { daySchedule, prioritizeDay } from '../shared/day-agenda.mjs'
+import { indexWorkspace, searchWorkspace } from '../shared/search.mjs'
 import { displayReminder, nextReminder } from '../shared/reminder-views.mjs'
-import { TASK_STATE_ORDER } from '../shared/task-status.mjs'
+import { TASK_STATE_ORDER } from '../shared/task-lifecycle.mjs'
 import { TaskStatusBadge } from './task-status'
 import React, { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -9,6 +14,8 @@ import {
   Brain,
   Calendar,
   CheckCircle2,
+  Command,
+  Sparkles,
   ChevronDown,
   Clock,
   Edit3,
@@ -33,8 +40,6 @@ import {
 import { api, Badge, Dot, formatDate, go, labels, shortDate, useStack } from './common'
 import { useVisitState } from './visit-state'
 
-const RECENT_KEY = 'soulstack_recent_searches_v1'
-
 const CATEGORY_TABS = [
   { id: 'all', label: '全部' },
   { id: 'task', label: '待办', icon: ListTodo },
@@ -49,33 +54,28 @@ const CATEGORY_TABS = [
   { id: 'trash', label: '回收站', icon: Trash2 },
 ]
 
-function Highlight({ text, query }) {
-  const str = String(text || '')
-  const q = query.trim()
-  if (!q) return str
-  const lower = str.toLowerCase()
-  const idx = lower.indexOf(q.toLowerCase())
-  if (idx === -1) return str
-  return (
-    <>
-      {str.slice(0, idx)}
-      <mark className="sp-hl">{str.slice(idx, idx + q.length)}</mark>
-      {str.slice(idx + q.length)}
-    </>
+function Highlight({ text, words }) {
+  return highlightedParts(text, words).map(({ text: part, mark }, index) =>
+    mark ? <mark key={index} className="sp-hl">{part}</mark> : part,
   )
 }
 
 function loadRecent() {
   try {
-    const raw = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]')
+    const raw = JSON.parse(workspaceStorage()?.getItem(RECENT_SEARCHES_KEY) || '[]')
     return Array.isArray(raw) ? raw.filter((v) => typeof v === 'string' && v.length <= 500).slice(0, 8) : []
   } catch {
     return []
   }
 }
 
-export default function SearchResults({ ref, input, memory, query, fill, onActive, onClose, children }) {
-  const { data, open, edit } = useStack()
+export default function SearchResults(props) {
+  if (/^\s*[>＞]/u.test(props.query)) return <SearchCommands {...props} />
+  return <RecordSearch {...props} />
+}
+
+function RecordSearch({ ref, input, memory, query, fill, onActive, onClose, children }) {
+  const { data, open, edit, startDraft, paired } = useStack()
   const list = useRef(null)
   const [category, setCategory] = useVisitState(memory, 'category', 'all')
   const [attrFilter, setAttrFilter] = useVisitState(memory, 'attrFilter', 'all')
@@ -84,13 +84,23 @@ export default function SearchResults({ ref, input, memory, query, fill, onActiv
   const [preview, setPreview] = useVisitState(memory, 'preview', false)
   const [recent, setRecent] = useState(loadRecent)
 
+  function clearRecent() {
+    setRecent([])
+    try {
+      workspaceStorage()?.removeItem(RECENT_SEARCHES_KEY)
+    } catch {
+      // In private mode only the in-memory list is available.
+    }
+    input.current.focus({ preventScroll: true })
+  }
+
   const rememberQuery = (q) => {
     const clean = q.trim()
     if (!clean) return
     const next = [clean, ...recent.filter((x) => x !== clean)].slice(0, 8)
     setRecent(next)
     try {
-      localStorage.setItem(RECENT_KEY, JSON.stringify(next))
+      workspaceStorage()?.setItem(RECENT_SEARCHES_KEY, JSON.stringify(next))
     } catch {}
   }
 
@@ -100,6 +110,8 @@ export default function SearchResults({ ref, input, memory, query, fill, onActiv
   const keyboardSelection = useRef(false)
   const returning = useRef(false)
   const term = query.trim()
+  const words = useMemo(() => searchWords(term), [term])
+  const [attempt, retry] = useState(0)
   const revision = data.revision
   const currentDetails = detailState?.term === term && detailState.revision === revision ? detailState : null
   useEffect(() => {
@@ -121,7 +133,7 @@ export default function SearchResults({ ref, input, memory, query, fill, onActiv
       clearTimeout(timer)
       controller.abort()
     }
-  }, [term, revision, category === 'note' && !term])
+  }, [term, revision, category === 'note' && !term, attempt])
 
   function filter(set, value) {
     set(value)
@@ -136,14 +148,15 @@ export default function SearchResults({ ref, input, memory, query, fill, onActiv
     if (list.current) list.current.scrollTop = 0
   }
 
+  const discover = !term && category === 'all' && attrFilter === 'all'
   const baseMatched = useMemo(
     () =>
-      searchWorkspace(corpus, term, {
+      discover ? corpus : searchWorkspace(corpus, term, {
         today: data.today,
         attr: attrFilter,
         details: currentDetails?.matches,
       }),
-    [corpus, term, attrFilter, data.today, currentDetails],
+    [corpus, term, attrFilter, data.today, currentDetails, discover],
   )
 
   const categoryCounts = useMemo(() => {
@@ -156,10 +169,10 @@ export default function SearchResults({ ref, input, memory, query, fill, onActiv
   }, [baseMatched])
 
   const results = useMemo(() => {
+    if (discover) return []
     return baseMatched.filter((item) => (category === 'all' ? item._cat !== 'trash' : item._cat === category))
-  }, [baseMatched, category])
+  }, [baseMatched, category, discover])
 
-  const discover = !term && category === 'all' && attrFilter === 'all'
   const selectedIndex = Math.max(
     0,
     results.findIndex((r) => r.id === selectedId),
@@ -261,7 +274,7 @@ export default function SearchResults({ ref, input, memory, query, fill, onActiv
               }}
             >
               {label}
-              <small>{categoryCounts[id] || 0}</small>
+              {(category === id || categoryCounts[id] > 0) && <small>{categoryCounts[id] || 0}</small>}
             </button>
           ))}
         </div>
@@ -300,7 +313,7 @@ export default function SearchResults({ ref, input, memory, query, fill, onActiv
       </div>
 
       {discover ? (
-        <Discover recent={recent} fill={fill} navigate={navigate} openItem={openItem} />
+        <Discover recent={recent} clearRecent={clearRecent} fill={fill} navigate={navigate} openItem={openItem} />
       ) : selected ? (
         <div className="search-matches" data-preview={preview}>
           <div
@@ -328,7 +341,7 @@ export default function SearchResults({ ref, input, memory, query, fill, onActiv
                 }}
                 onDoubleClick={() => openItem(item)}
               >
-                <Result item={item} query={query} />
+                <Result item={item} words={words} />
               </button>
             ))}
           </div>
@@ -345,10 +358,16 @@ export default function SearchResults({ ref, input, memory, query, fill, onActiv
       ) : (
         <div className="search-empty">
           <SearchX size={30} />
-          <p>
-            {currentDetails?.error ||
-              (term && !currentDetails ? '正在检索笔记与会议原文…' : '没有找到匹配的记录')}
+          <p role="status">
+            {currentDetails?.error
+              ? '本地列表没有匹配项，部分内容未能检索'
+              : term && !currentDetails ? '正在检索笔记与会议原文…' : '没有找到匹配的记录'}
           </p>
+          {/* Both actions already use the term while the full-text request
+              is pending. Keep the footer still when an empty result arrives. */}
+          {term && (
+            <small className="search-create-hint">新建待办或项目时会用搜索词填写标题</small>
+          )}
           {(category !== 'all' || attrFilter !== 'all') && (
             <button
               type="button"
@@ -365,15 +384,47 @@ export default function SearchResults({ ref, input, memory, query, fill, onActiv
       )}
       <footer className="search-bottom">
         {children}
-        <button type="button" onClick={() => edit({ kind: 'task' })}>
+        <button type="button" onClick={() => edit({ kind: 'task', title: term })}>
           <Plus size={15} />
           新建待办
         </button>
-        <button type="button" onClick={() => edit({ kind: 'project' })}>
+        <button type="button" onClick={() => edit({ kind: 'project', title: term })}>
           <Plus size={15} />
           新建项目
         </button>
-        <span role="status">{discover ? corpus.length + ' 条记录' : results.length + ' 条匹配'}</span>
+        {term && !paired ? (
+          <button
+            type="button"
+            title="仅将搜索词填入对话草稿，确认后再发送"
+            onClick={() => startDraft('请帮我梳理与「' + term + '」相关的信息，注明依据和不确定之处，并给出下一步建议。')}
+          >
+            <Sparkles size={15} />
+            问助手
+          </button>
+        ) : (
+          <button type="button" title="输入 > 搜索页面和操作" onClick={() => fill('> ')}>
+            <Command size={15} />
+            快捷操作
+          </button>
+        )}
+        {currentDetails?.error ? (
+          <button
+            type="button"
+            className="search-retry"
+            title={currentDetails.error}
+            onClick={() => {
+              setDetailState(null)
+              retry((value) => value + 1)
+            }}
+          >
+            部分内容未加载，重试
+          </button>
+        ) : (
+          <span role="status">
+            {discover ? corpus.length + ' 条记录' : results.length + ' 条匹配'}
+            {term && !currentDetails && ' · 检索中'}
+          </span>
+        )}
         <span className="search-keys">
           {!discover && selected && (
             <>
@@ -388,7 +439,7 @@ export default function SearchResults({ ref, input, memory, query, fill, onActiv
   )
 }
 
-function Discover({ recent, fill, navigate, openItem }) {
+function Discover({ recent, clearRecent, fill, navigate, openItem }) {
   const { data, live, projects, tasks } = useStack()
   const topTags = useMemo(() => {
     const counts = new Map()
@@ -397,13 +448,19 @@ function Discover({ recent, fill, navigate, openItem }) {
     }
     return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12)
   }, [live])
-  const today = tasks.filter((t) => t.status === 'active' && dueToday(t, data.today)).slice(0, 6)
+  const today = useMemo(() => {
+    const items = daySchedule(tasks, data.today).byDate.get(data.today)
+    return prioritizeDay(items || [], data.today, data.today).slice(0, 6)
+  }, [tasks, data.today])
   const active = projects.filter((p) => p.status === 'active').slice(0, 5)
   return (
     <div className="search-discover">
       {recent.length > 0 && (
         <section className="search-chips">
           <h3>最近搜索</h3>
+          <button type="button" className="forget-searches" onClick={clearRecent} aria-label="清空最近搜索">
+            清空
+          </button>
           {recent.map((r) => (
             <button key={r} onClick={() => fill(r)} title={r} className="truncate">
               {r}
@@ -472,10 +529,12 @@ function TodayTiming({ task, today }) {
   if (alert?.time.slice(0, 10) === today)
     return <small title={alert.label}><Bell size={11} /> {alert.time.slice(11, 16)}</small>
   if (task.planDate === today && task.planTime) return <small>{task.planTime}</small>
+  if (task.planDate && task.planDate < today && (!task.dueDate || task.dueDate > today))
+    return <small>原定{shortDate(task.planDate, today)}</small>
   return task.dueDate && <small>{shortDate(task.dueDate, today)}截止</small>
 }
 
-function Result({ item, query }) {
+function Result({ item, words }) {
   const { data, lookup } = useStack()
   const reminder = displayReminder(item)
   const Icon = CATEGORY_TABS.find((t) => t.id === item._cat)?.icon || Search
@@ -492,7 +551,7 @@ function Result({ item, query }) {
       <Icon size={18} />
       <span className="search-summary">
         <strong className="truncate">
-          <Highlight text={item.title} query={query} />
+          <Highlight text={item.title} words={words} />
         </strong>
         <span className="truncate">
           {labels[item.kind] || item.kind}
@@ -500,7 +559,7 @@ function Result({ item, query }) {
           {snippet && (
             <>
               {' '}
-              · <Highlight text={snippet} query={query} />
+              · <Highlight text={snippet} words={words} />
             </>
           )}
         </span>

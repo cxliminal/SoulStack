@@ -73,6 +73,23 @@ async function setup(t, planningModel = async () => []) {
   return { request, plan, task, preview, state: () => request('state') }
 }
 
+test('排程避开其他待办的固定开始时间，确认前再次核对新增安排', async (t) => {
+  const { task, preview, plan, state } = await setup(t)
+  const writing = await task({ title: '整理访谈', planDate: date, estimateMinutes: 45 })
+  await task({ title: '电话', planDate: date, planTime: '09:00', estimateMinutes: 20 })
+  const proposal = await preview([writing])
+  assert.equal(proposal.scheduled[0].start, '09:20')
+  await task({ title: '复核', planDate: date, planTime: '09:30' })
+  await plan('apply', accepted(proposal), 409)
+  assert.deepEqual((await state()).timeBlocks, [])
+  const fresh = await preview([writing])
+  assert.equal(fresh.scheduled[0].start, '10:00')
+  const saved = await plan('apply', accepted(fresh))
+  assert.equal(saved.blocks.length, 1)
+  await plan('undo', saved)
+  assert.deepEqual((await state()).timeBlocks, [])
+})
+
 test('时间块增删改查，重叠逐项确认，边界相接可直接保存，导出保留精确起止时间', async (t) => {
   const { request, plan, state } = await setup(t)
   const initial = await state()

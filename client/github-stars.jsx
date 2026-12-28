@@ -26,7 +26,8 @@ import {
   Check,
   X,
 } from 'lucide-react'
-import { api, Modal, EditorForm, PageShell, Busy, useStack, formatDate } from './common'
+import { api, Busy, useStack, formatDate } from './common'
+import { Modal, EditorForm, PageShell } from './page-shell'
 import { LiquidTabs } from './liquid'
 import './github-stars.css'
 

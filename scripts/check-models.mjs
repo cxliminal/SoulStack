@@ -1,4 +1,4 @@
-import { chromium } from 'playwright-core'
+import { launchChrome } from './ui-browser.mjs'
 import { fixture } from '../tests/fixture.mjs'
 import { appFor } from '../server/app.mjs'
 import { once } from 'node:events'
@@ -53,7 +53,7 @@ try {
     (m) => m.id !== first.id && m.efforts.includes('high') && !m.efforts.includes('ultra'),
   )
   assert.ok(alternate)
-  browser = await chromium.launch({ channel: 'chrome' })
+  browser = await launchChrome()
   page = await browser.newPage({ viewport: { width: 1366, height: 860 }, locale: 'zh-CN' })
   page.setDefaultTimeout(6000)
   const errors = []

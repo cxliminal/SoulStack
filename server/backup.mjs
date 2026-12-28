@@ -262,6 +262,7 @@ async function dumpDatabase(conn, path, snapshot) {
       '-U',
       conn.user,
       '-Fc',
+      '--exclude-table-data=public.music_source_logins',
       '-f',
       path,
       ...(snapshot ? ['--snapshot', snapshot] : []),

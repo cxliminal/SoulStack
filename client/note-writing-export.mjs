@@ -1,6 +1,6 @@
 import { Marked } from 'marked'
 import { localLink, propertiesOf, stripComments, wikiParts, wikiPattern } from '../shared/note-document.mjs'
-import { resolveLink } from '../shared/note-links.mjs'
+import { resolveLink } from '../shared/note-catalog.mjs'
 import { webURL } from './note-writing-data.mjs'
 
 function escape(value) {

@@ -153,9 +153,17 @@ function clockTime(rest, defaultPart) {
   return { hour, minute }
 }
 
+export function quotedClock(text) {
+  if (!text.match(clock)) return null
+  const { hour, minute } = clockTime(text, text.match(/明早|今早|明晚|今晚|今夜|每早|每晚/)?.[0])
+  return [hour, minute].map((n) => String(n).padStart(2, '0')).join(':')
+}
+
 const reminderWord = /提醒|通知|叫我|闹钟/
 const denied =
   /不(?:自动)?提醒|(?:不用|不要|别|无需|不必|不需要|不想|不再|取消|关闭|去掉|删除|清除|移除|清空)(?!忘)[^，,。；;！？!?\n]{0,40}(?:提醒|通知|叫我|闹钟)|(?:提醒|通知|闹钟)(?:也|就|先|给我|帮我|都|请|直接|一并|就请|暂时)*(?:取消|关闭|去掉|移除|删除|清除|清空|不用了|不要了|不需要了)/
+
+export const requestsReminder = (text) => reminderWord.test(text) && !denied.test(text)
 
 // Inspect the original instruction around the verbatim quote as well. A quote
 // beginning after a negation must never be read as an affirmative instruction.
@@ -195,9 +203,9 @@ export function checkReminderIntent(text, evidence, before, next) {
 
 // A model may request a clock or a change to the default. Only the user's
 // words determine the actual clock and which alarms may be disabled.
-export function applyScheduleIntent(text, evidence, before, changes, kind) {
+export function applyScheduleIntent(text, evidence, before, changes, kind, planTimeResolved = false) {
   const { clause, quote } = reminderContext(text, evidence)
-  if (changes.planTime && changes.planTime !== before?.planTime) {
+  if (!planTimeResolved && changes.planTime && changes.planTime !== before?.planTime) {
     const source = evidence.normalize('NFKC').replace(beforeEvent, '')
     const { hour, minute } = clockTime(source, source.match(/明早|今早|明晚|今晚|今夜/)?.[0])
     changes.planTime = [hour, minute].map((n) => String(n).padStart(2, '0')).join(':')

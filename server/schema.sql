@@ -75,6 +75,7 @@ ALTER TABLE conversations ADD COLUMN IF NOT EXISTS selection jsonb;
 ALTER TABLE conversations ADD COLUMN IF NOT EXISTS "proposalIssues" jsonb NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE conversations ADD COLUMN IF NOT EXISTS "proposalBatchCount" integer NOT NULL DEFAULT 1;
 ALTER TABLE conversations ADD COLUMN IF NOT EXISTS "noteBatch" jsonb;
+ALTER TABLE conversations ADD COLUMN IF NOT EXISTS "dayPlan" jsonb;
 
 -- Multi-turn chat threads bind each topic to its own CLI session/conversation ID.
 CREATE TABLE IF NOT EXISTS chat_threads (
@@ -293,10 +294,16 @@ CREATE TABLE IF NOT EXISTS task_series (
   "headIndex" int NOT NULL DEFAULT 1, "nextDate" date, "generateOn" date
 );
 CREATE INDEX IF NOT EXISTS due_series ON task_series ("generateOn") WHERE active;
+-- Hourly series use Beijing wall times alongside the existing date columns.
+-- A null generation time keeps the start-of-day behavior of calendar rules.
+ALTER TABLE task_series ADD COLUMN IF NOT EXISTS "nextTime" text;
+ALTER TABLE task_series ADD COLUMN IF NOT EXISTS "generateTime" text;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS "seriesId" uuid REFERENCES task_series(id);
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS "seriesIndex" integer;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS "occurrenceDate" date;
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS "occurrenceTime" text;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS "repeatRule" text;
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS "repeatUntil" text;
 CREATE UNIQUE INDEX IF NOT EXISTS occurrence_index ON tasks ("seriesId","seriesIndex") WHERE "seriesId" IS NOT NULL;
 DO $$
 BEGIN
@@ -1785,6 +1792,29 @@ BEGIN
   END LOOP;
 END $$;
 
+-- The device cookie itself is never stored here. Login rows are excluded
+-- from workspace dumps and removed on disconnect, expiry or uninstall.
+CREATE TABLE IF NOT EXISTS music_source_logins (
+  device_key text PRIMARY KEY,
+  provider text NOT NULL CHECK (provider IN ('qq', 'kugou')),
+  account_cipher text NOT NULL,
+  remember_until timestamptz NOT NULL,
+  provider_until timestamptz,
+  refresh_at timestamptz
+);
+
+-- Only explicitly imported track metadata belongs here. The account
+-- namespace comes from the authenticated QQ profile, never the browser.
+CREATE TABLE IF NOT EXISTS music_qq_playlists (
+  library_key text NOT NULL,
+  playlist_id text NOT NULL,
+  title text NOT NULL,
+  kind text NOT NULL CHECK (kind IN ('liked', 'created', 'collected')),
+  tracks jsonb NOT NULL CHECK (jsonb_typeof(tracks) = 'array'),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (library_key, playlist_id)
+);
+
 -- Destructive extension confirmations are bound to the data the owner saw.
 -- A change to a different workbench should not invalidate an unrelated approval.
 CREATE TABLE IF NOT EXISTS module_revisions (
@@ -1821,11 +1851,12 @@ BEGIN
     'installed_modules','custom_extensions','custom_extension_items',
     'db_connections','db_query_history','db_console_tabs','db_saved_queries',
     'mcp_config','mcp_servers','mcp_audit_logs',
-    'media_downloads','video_encodings','github_stars_config','github_star_repos','github_star_categories'
+    'media_downloads','video_encodings','music_qq_playlists','github_stars_config','github_star_repos','github_star_categories'
   ] LOOP
     mod := CASE split_part(source_table,'_',1)
       WHEN 'db' THEN 'db-studio' WHEN 'mcp' THEN 'mcp' WHEN 'github' THEN 'github-stars'
-      WHEN 'media' THEN 'media-downloads' WHEN 'video' THEN 'video-encoder' ELSE '' END;
+      WHEN 'media' THEN 'media-downloads' WHEN 'video' THEN 'video-encoder'
+      WHEN 'music' THEN 'music-player' ELSE '' END;
     IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid=source_table::regclass AND tgname='module_changed') THEN
       EXECUTE format('CREATE TRIGGER module_changed AFTER INSERT OR UPDATE OR DELETE ON %I
         FOR EACH ROW EXECUTE FUNCTION bump_module_revision(%L)', source_table, mod);

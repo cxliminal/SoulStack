@@ -1,9 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { DateTime } from 'luxon'
 import { fixture } from './fixture.mjs'
 import { undoReceipt } from '../server/undo.mjs'
 import { chat } from '../server/chat.mjs'
-import { local, migrate, tx } from '../server/db.mjs'
+import { local, migrate, tx, zone } from '../server/db.mjs'
+import { isChineseWorkday } from '../shared/holidays.mjs'
 import { get, list, mutate } from '../server/store.mjs'
 import { decideObservation, observationState } from '../server/observations.mjs'
 
@@ -17,7 +19,13 @@ async function setup(t) {
   const decide = (p, decision) => decideObservation(pool, choice(p, decision), clock())
   const change = async (row, op, changes = {}) =>
     (await tx(pool, (db) => mutate(db, { ...row, op, changes, confirm: row.id }))).record
-  const dates = local().startOf('week').plus({ weeks: 2 })
+  // The five edits need workdays. The "tomorrow" questions below also
+  // require a regular Tuesday and a Saturday without a make-up shift.
+  const start = local().startOf('week').plus({ weeks: 2 })
+  const dates = Array.from({ length: 12 }, (_, weeks) => start.plus({ weeks })).find((monday) =>
+    [0, 1, 2, 3, 4, 5].every((days) => isChineseWorkday(monday.plus({ days }).toISODate()) === days < 5),
+  )
+  assert.ok(dates, '需要周一至周五上班、周六休息的样本周')
   const add = async (i, title = '学英语 第' + i + '课') => {
     const date = dates.plus({ days: i - 1 }).toISODate()
     const task = await change({ kind: 'task' }, 'create', { title, remindAt: date + 'T09:00' })
@@ -155,27 +163,58 @@ test('确认依据保持原样，改写记忆后用新正文检索，删除及�
   assert.deepEqual(await list(pool, 'memory'), [])
 })
 
-test('习惯统计覆盖两百条以外的记录、按学习日去重并排除回收站计划，标签大小写不重复计数',async t=>{
-  const {pool,close}=await fixture()
+test('习惯统计覆盖两百条以外的记录、按学习日去重并排除回收站计划，标签大小写不重复计数', async (t) => {
+  const { pool, close } = await fixture()
   t.after(close)
-  const now=local().startOf('week').plus({days:4,hours:12})
-  await pool.query(`INSERT INTO tasks (title,status,tags,"completedAt")
+  // Four ordinary workdays, independent of the week this suite runs in.
+  const now = DateTime.fromISO('2026-12-25T12:00', { zone })
+  await pool.query(
+    `INSERT INTO tasks (title,status,tags,"completedAt")
     SELECT '测试'||n,'completed',ARRAY[CASE WHEN n%2=0 THEN 'SDK' ELSE 'sdk' END],$1::timestamptz - n*interval '1 min'
-    FROM generate_series(1,221) n`,[now.toISO()])
-  const plan=(await pool.query("INSERT INTO learning_plans(title) VALUES ('阅读') RETURNING id")).rows[0]
-  await pool.query(`INSERT INTO learning_entries("planId",title,"studiedOn","durationMinutes")
+    FROM generate_series(1,221) n`,
+    [now.toISO()],
+  )
+  const plan = (await pool.query("INSERT INTO learning_plans(title) VALUES ('阅读') RETURNING id")).rows[0]
+  await pool.query(
+    `INSERT INTO learning_entries("planId",title,"studiedOn","durationMinutes")
     SELECT $1::uuid,'同日记录'||n,$2::date,10 FROM generate_series(1,130) n
-    UNION ALL SELECT $1::uuid,'其他日期'||n,$2::date-n,20 FROM generate_series(1,3) n`,[plan.id,now.toISODate()])
-  const read=async()=> (await observationState(pool,now)).pending
-  const patterns=await read()
-  const tasks=patterns.filter(p=>p.dimension==='task-cadence')
-  assert.equal(tasks.length,1)
-  assert.match(tasks[0].summary,/221 条/)
-  const learn=patterns.find(p=>p.dimension==='learning-rhythm')
-  assert.match(learn.summary,/4\/4/)
-  assert.equal(new Set(learn.evidence.map(e=>e.createdAt)).size,4)
-  await pool.query('UPDATE learning_plans SET "deletedAt"=now() WHERE id=$1',[plan.id])
-  assert.equal((await read()).some(p=>p.dimension==='learning-rhythm'),false)
+    UNION ALL SELECT $1::uuid,'其他日期'||n,$2::date-n,20 FROM generate_series(1,3) n`,
+    [plan.id, now.toISODate()],
+  )
+  const read = async () => (await observationState(pool, now)).pending
+  const patterns = await read()
+  const tasks = patterns.filter((p) => p.dimension === 'task-cadence')
+  assert.equal(tasks.length, 1)
+  assert.match(tasks[0].summary, /221 条/)
+  const learn = patterns.find((p) => p.dimension === 'learning-rhythm')
+  assert.match(learn.summary, /4\/4/)
+  assert.equal(learn.scope, '工作日')
+  assert.equal(new Set(learn.evidence.map((e) => e.createdAt)).size, 4)
+  await pool.query('UPDATE learning_plans SET "deletedAt"=now() WHERE id=$1', [plan.id])
+  assert.equal(
+    (await read()).some((p) => p.dimension === 'learning-rhythm'),
+    false,
+  )
+})
+
+test('跨年学习记录按实际工作日统计，周五的元旦计入休息日', async (t) => {
+  const { pool, close } = await fixture()
+  t.after(close)
+  const now = DateTime.fromISO('2027-01-01T12:00', { zone })
+  await pool.query(
+    `WITH plan AS (INSERT INTO learning_plans(title) VALUES ('跨年阅读') RETURNING id)
+     INSERT INTO learning_entries("planId", title, "studiedOn", "durationMinutes")
+     SELECT plan.id, '阅读', $1::date - n, 15 FROM plan CROSS JOIN generate_series(0, 3) n`,
+    [now.toISODate()],
+  )
+  const { pending } = await observationState(pool, now)
+  const rhythm = pending.find((pattern) => pattern.dimension === 'learning-rhythm')
+  assert.equal(rhythm.scope, '工作日')
+  assert.match(rhythm.summary, /3\/4/)
+  assert.deepEqual(
+    rhythm.evidence.map((row) => row.createdAt),
+    ['2027-01-01', '2026-12-31', '2026-12-30', '2026-12-29'],
+  )
 })
 
 test('已撤回的改时不能继续成为行为建议依据',async t=>{

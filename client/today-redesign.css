@@ -3380,7 +3380,7 @@ html[data-tone='dark'] .shell .page-today .widget-board.overview.today-layout {
   .shell .page-today .widget-item[data-widget-id='calendar'] .week :is(.week-heading,.week-arrows) { gap: 2px; min-height: 20px; }
   .shell .page-today .widget-item[data-widget-id='calendar'] .week-heading > a { font-size: 12px; }
   .shell .page-today .widget-item[data-widget-id='calendar'] .calendar-year { display:none; }
-  .shell .page-today .widget-item[data-widget-id='calendar'] .week-arrows button { padding:0; width:21px; height:21px; font-size:10px; }
+  .shell .page-today .widget-item[data-widget-id='calendar'] .week-arrows button { padding:0; width:26px; height:26px; font-size:10px; }
   .shell .page-today .widget-item[data-widget-id='calendar'] .week-arrows button.link { white-space:nowrap; width:auto; border:0; padding-inline:2px; background:none; }
   .shell .page-today .widget-item[data-widget-id='calendar'] .week-window,
   .shell .page-today .widget-item[data-widget-id='calendar'] .weekday-names { margin-top: 2px; }
@@ -3412,12 +3412,12 @@ html[data-tone='dark'] .shell .page-today .widget-board.overview.today-layout {
   .shell .page-today .widget-item[data-widget-id='calendar'] .week-heading .expand-month {
     display: inline-flex;
     padding: 0;
-    width: 19px;
-    height: 19px;
+    width: 26px;
+    height: 26px;
   }
-  .shell .page-today .widget-item[data-widget-id='calendar'] .week-arrows .link {
+  .shell .page-today .widget-item[data-widget-id='calendar'] .week-arrows button.link {
     font-size: 0;
-    width: 17px;
+    width: 24px;
   }
   .shell .page-today .widget-item[data-widget-id='calendar'] .week-arrows .link::after {
     content: '今';
@@ -3827,4 +3827,154 @@ html[data-tone='dark'] .shell .page-today .day-list .day-meta .danger {
   .shell .page-today .widget-item[data-widget-id='weather'] .weather-network { display: none; }
   .shell .page-today .widget-item[data-widget-id='weather'] .weather-short-status { display: inline; }
   .shell .page-today .widget-item[data-widget-id='weather'] .weather-reading small { gap: 3px; }
+}
+
+/* A summary and ordering control that fit the tile, including custom layouts. */
+.shell .page-today .widget-board:not(.is-editing) .widget-board-title {
+  min-width: 0;
+  flex: 1 1 auto;
+  gap: 10px;
+  white-space: nowrap;
+}
+.shell .page-today .widget-board:not(.is-editing) .widget-board-title > small {
+  color: inherit;
+  font-size: 13px;
+  font-weight: 550;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.shell .page-today .today-tasks {
+  container: day-card / inline-size;
+}
+.shell .page-today .today-tasks .day-priority {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0 9px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  color: var(--lens-ink);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.shell .page-today .day-priority[aria-pressed='true'],
+.shell .page-today .day-priority:hover {
+  background: var(--white-drop);
+  border-color: color-mix(in srgb, var(--lens-ink) 14%, transparent);
+}
+.shell .page-today .today-tasks .day-meta {
+  overflow: hidden;
+  width: 100%;
+  max-width: 100%;
+  /* Wrap whole units onto a hidden second line, never half a time or badge. */
+  flex-wrap: wrap;
+  max-height: 1lh;
+  row-gap: 6px;
+}
+.shell .page-today .today-tasks .day-meta > span {
+  flex: none;
+  white-space: nowrap;
+}
+.shell .page-today .today-tasks .day-meta > .day-context {
+  min-width: 0;
+  max-width: 42%;
+}
+.shell .page-today .today-tasks .day-context bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.shell .page-today .today-tasks .day-urgency,
+.shell .page-today .today-tasks .day-appointment {
+  color: var(--lens-ink);
+  font-weight: 650;
+}
+.shell .page-today .today-tasks .day-urgency.is-late {
+  color: #942622;
+}
+html[data-tone='dark'] .shell .page-today .today-tasks .day-urgency.is-late {
+  color: #ffdad4;
+}
+@container day-card (max-width: 480px) {
+  .shell .page-today .today-tasks .day-meta > .day-context {
+    order: 1;
+  }
+  .shell .page-today .today-tasks .day-priority {
+    padding: 0;
+  }
+  .shell .page-today .today-tasks .day-priority span,
+  .shell .page-today .today-tasks .day-head .subtle {
+    display: none;
+  }
+  .shell .page-today .today-tasks .day-head .day-add {
+    display: inline-flex;
+    margin-left: auto;
+  }
+  .shell .page-today .today-tasks .day-head h1 {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+@container day-card (max-width: 300px) {
+  .shell .page-today .today-tasks .day-progress {
+    display: none;
+  }
+}
+@media (max-width: 860px) {
+  .shell .page-today .widget-board:not(.is-editing) .widget-board-title > small {
+    display: block;
+    color: inherit;
+    font-size: 12px;
+  }
+  .shell .page-today .widget-item[data-widget-id='tasks'] .today-tasks {
+    gap: 5px;
+  }
+  .shell .page-today .widget-item .today-tasks .day-window .day-items .day-entry .task-row {
+    min-height: 46px;
+    padding-block: 2px;
+  }
+  .shell .page-today .widget-item .today-tasks .day-window .day-items .day-entry .task-link {
+    gap: 2px;
+  }
+  .shell .page-today .widget-item .today-tasks .task-link .task-title {
+    font-size: 14px;
+    line-height: 1.4;
+  }
+}
+@media (min-width: 861px) {
+  .shell .page-today .today-tasks .day-window .day-entry .task-row {
+    min-height: clamp(53px, calc(100cqh / var(--entries) - 1px), 76px);
+    padding-block: 6px;
+  }
+  .shell .page-today .widget-item .today-tasks .task-title {
+    font-size: 14px;
+  }
+}
+@media (max-width: 414px) {
+  .shell .page-today .widget-board-title small time {
+    display: none;
+  }
+}
+@media (max-width: 360px) {
+  .shell .page-today .widget-board:not(.is-editing) .widget-board-title {
+    gap: 6px;
+  }
+  .shell .page-today .widget-board:not(.is-editing) .widget-board-title > small {
+    font-size: 11px;
+  }
+}
+@media (max-width: 640px), (max-height: 520px) and (orientation: landscape) {
+  .shell .page-today .widget-board .day-plan-action span {
+    display: none;
+  }
+  .shell .page-today .widget-board .day-plan-action {
+    min-width: 34px;
+    justify-content: center;
+  }
 }

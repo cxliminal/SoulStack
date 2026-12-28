@@ -224,6 +224,8 @@ export function excerptMarkdown({ text, title, url, date }) {
 }
 
 const imagePattern = /\.(?:png|apng|gif|webp|jpe?g)$/i
+export const assetURL = (asset, download = false) =>
+  '/api/notes/assets/' + asset.id + (download ? '?download' : '')
 export const isImage = (path) => imagePattern.test(path)
 export const isEmbeddable = (path) =>
   isImage(path) || /\.(?:pdf|mp3|wav|m4a|mov|mp4|flac|ogg|oga|opus|webm|heic|avif|bmp|tiff?)$/i.test(path)

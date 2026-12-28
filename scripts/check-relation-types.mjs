@@ -3,7 +3,7 @@ import { assertPeopleLayout } from './people-layout.mjs'
 import { once } from 'node:events'
 import { mkdir } from 'node:fs/promises'
 import assert from 'node:assert/strict'
-import { chromium } from 'playwright-core'
+import { launchChrome } from './ui-browser.mjs'
 import { fixture } from '../tests/fixture.mjs'
 import { appFor } from '../server/app.mjs'
 import { tx } from '../server/db.mjs'
@@ -41,7 +41,7 @@ try {
   const edges = (data) => data.records.filter((r) => r.kind === 'relation')
   const type = (data, name) => data.relationTypes.find((t) => t.name === name)
   await mkdir('.local', { recursive: true })
-  browser = await chromium.launch({ channel: 'chrome' })
+  browser = await launchChrome()
   page = await browser.newPage({ viewport: desktop, locale: 'zh-CN', timezoneId: 'Asia/Shanghai' })
   page.setDefaultTimeout(5000)
   page.on('pageerror', (e) => issues.push(e.message))

@@ -1,18 +1,37 @@
+import { checkMessageRecovery } from '../scripts/check-message-recovery.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import express from 'express'
-import { chromium } from 'playwright-core'
+import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { launchUiBrowser } from '../scripts/ui-browser.mjs'
 import { appFor } from '../server/app.mjs'
+import { createTurn } from '../server/attachments.mjs'
+import { tx } from '../server/db.mjs'
 import { fixture } from './fixture.mjs'
 import { useCachedWeather } from '../scripts/browser-weather.mjs'
 
 test('图形原生对话复用 Codex composer，显示审批和回复，不渲染终端', async (t) => {
-  const { pool, close } = await fixture()
+  const cleanup = new AsyncDisposableStack()
+  t.after(() => cleanup.disposeAsync())
   const root = await mkdtemp(join(tmpdir(), 'soulstack-native-ui-'))
+  cleanup.defer(() => rm(root, { recursive: true, force: true }))
+  // The isolated suite supplies its freshly checked bundle. A standalone
+  // test should neither reuse stale assets nor publish to a live workspace.
+  const clientRoot = process.env.SS_TEST_DIST ? resolve(process.env.SS_TEST_DIST) : join(root, 'dist')
+  if (!process.env.SS_TEST_DIST) {
+    const { build } = await import('vite')
+    await build({
+      root: fileURLToPath(new URL('../', import.meta.url)),
+      build: { outDir: clientRoot, emptyOutDir: true },
+      logLevel: 'warn',
+    })
+  }
+  await access(join(clientRoot, 'index.html'))
+  const { pool, close } = await fixture()
+  cleanup.defer(close)
   const bin = join(root, 'codex-fake')
   await writeFile(bin, `#!/usr/bin/env node
 const readline = require('readline')
@@ -35,7 +54,12 @@ rl.on('line', (s) => {
       out({ method: 'item/started', params: { threadId: tid, turnId: shellTurn, item: { type: 'commandExecution', id: 'shell_cmd', command: 'printf shell-ui', cwd: process.cwd(), status: 'inProgress' } } })
       out({ method: 'item/commandExecution/outputDelta', params: { threadId: tid, turnId: shellTurn, itemId: 'shell_cmd', delta: 'shell-ui' } })
       out({ method: 'item/completed', params: { threadId: tid, turnId: shellTurn, item: { type: 'commandExecution', id: 'shell_cmd', command: 'printf shell-ui', cwd: process.cwd(), status: 'completed', exitCode: 0, aggregatedOutput: 'shell-ui' } } })
-      out({ method: 'turn/completed', params: { threadId: tid, turn: { id: shellTurn, status: 'completed', items: [] } } })
+      // Finish the turn only after the review window is open.
+      const complete = setInterval(() => {
+        if (!require('node:fs').existsSync(__filename + '.finish')) return
+        clearInterval(complete)
+        out({ method: 'turn/completed', params: { threadId: tid, turn: { id: shellTurn, status: 'completed', items: [] } } })
+      }, 10)
     }, 10)
     return
   }
@@ -54,12 +78,25 @@ rl.on('line', (s) => {
 `, { mode: 0o700 })
   const previous = process.env.CODEX_BIN
   process.env.CODEX_BIN = bin
-  const api = appFor(pool, { listModels: async () => [{ id: 'fake', label: 'Fake', efforts: ['low'], defaultEffort: 'low' }] })
-  const server = express().use(express.static(process.env.SS_TEST_DIST || 'dist')).use(api).listen(0, '127.0.0.1')
+  cleanup.defer(() => {
+    if (previous === undefined) delete process.env.CODEX_BIN
+    else process.env.CODEX_BIN = previous
+  })
+  const api = appFor(pool, {
+    clientRoot,
+    listModels: async () => [{ id: 'fake', label: 'Fake', efforts: ['low'], defaultEffort: 'low' }],
+  })
+  const server = cleanup.use(api.listen(0, '127.0.0.1'))
+  cleanup.defer(() => api.locals.closeAgents())
   await once(server, 'listening')
   const url = 'http://127.0.0.1:' + server.address().port
-  const browser = await chromium.launch({ channel: 'chrome' })
-  const page = await browser.newPage({ viewport: { width: 1100, height: 760 }, locale: 'zh-CN' })
+  const browser = await launchUiBrowser()
+  cleanup.defer(() => browser.close())
+  // These requests must pass through the fixture routes. A controlling
+  // service worker in WebKit can bypass them, including simulated Git calls.
+  const page = await browser.newPage({
+    viewport: { width: 1100, height: 760 }, locale: 'zh-CN', serviceWorkers: 'block',
+  })
   await useCachedWeather(page)
   const capture = async (state) => {
     const path = process.env.PARITY_PATH
@@ -73,15 +110,25 @@ rl.on('line', (s) => {
   // connection. Keep the UI assertions strict while giving hydration enough
   // time to mount the home composer before the mode switch flow starts.
   page.setDefaultTimeout(30000)
-  t.after(async () => { await browser.close(); await api.locals.closeAgents(); await server[Symbol.asyncDispose](); await close(); await rm(root,{recursive:true,force:true}); if(previous===undefined) delete process.env.CODEX_BIN; else process.env.CODEX_BIN=previous })
   const gitState = {
-    isGit: true, cwd: root, root, branch: 'main', remote: 'origin', remoteUrl: 'https://github.com/example/project.git',
+    commitRevision: 'a'.repeat(64),
+    isGit: true, cwd: root, root: '/workspace/展览筹备', branch: 'main', remote: 'origin', remoteUrl: 'https://github.com/example/project.git',
     ghAvailable: true, canPush: true, canCreatePr: true, hasChanges: true, hasStagedChanges: false,
     additions: 2, removals: 1, stagedAdditions: 0, stagedRemovals: 0, defaultBranch: 'main',
     files: [{ path: 'README.md', status: ' M', index: ' ', worktree: 'M', staged: false, added: 2, removed: 1, stagedAdded: 0, stagedRemoved: 0 }], stagedFiles: [],
   }
-  await page.route('**/api/agent/native/git/status', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(gitState) }))
-  await page.route('**/api/agent/native/git/stage', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...gitState, hasStagedChanges: true, stagedFiles: ['README.md'], files: [{ ...gitState.files[0], staged: true, status: 'M ', index: 'M', worktree: ' ', stagedAdded: 2, stagedRemoved: 1 }] }) }))
+  const statusUrl = '**/api/agent/native/git/status'
+  let unavailable = true
+  await page.route(statusUrl, (route) => unavailable
+    ? route.fulfill({ status: 503, json: { error: '暂时无法读取 Git 状态。' } })
+    : route.fulfill({ json: gitState }))
+  await page.route('**/api/agent/native/git/stage', (route) => route.fulfill({
+    json: {
+      ...gitState, commitRevision: 'b'.repeat(64), hasStagedChanges: true, stagedFiles: ['README.md'],
+      stagedAdditions: 1, stagedRemovals: 0,
+      files: [{ ...gitState.files[0], staged: true, status: 'MM', index: 'M', worktree: 'M', stagedAdded: 1 }],
+    },
+  }))
   await page.route('**/api/agent/native/git/push', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...gitState, output: 'origin/main 已是最新' }) }))
   await page.route('**/api/agent/native/git/pr', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...gitState, url: 'https://github.com/example/project/pull/1', output: 'https://github.com/example/project/pull/1' }) }))
   // Opening Native must work before the initial snapshot arrives. Delay
@@ -121,6 +168,7 @@ rl.on('line', (s) => {
     await route.fulfill({ status: 503, json: { error: '本机 Agent 启动失败，请重试。' } })
   }, { times: 1 })
   await input.fill('首次请求')
+  const firstLaunch = page.waitForResponse(url + '/api/agent/native/send')
   await input.press('Enter')
   try {
     await page.locator('.native-optimistic-turn .bubble').filter({ hasText: '首次请求' }).waitFor()
@@ -130,11 +178,13 @@ rl.on('line', (s) => {
   } finally {
     launch.resolve()
   }
+  assert.equal((await firstLaunch).status(), 503)
   await page.getByText('本机 Agent 启动失败，请重试。').waitFor()
   await page.locator('.chat-page.welcome .composer').waitFor()
   assert.equal(await input.inputValue(), '首次请求')
   assert.equal(await page.locator('.page-error, .native-optimistic-turn').count(), 0)
   await capture('native-first-error')
+  await checkMessageRecovery(page, '**/api/agent/native/send')
   await input.fill('/')
   await page.getByRole('listbox', { name: 'Codex 命令' }).waitFor()
   assert.ok(await page.locator('.composer-command-menu [role="option"]').count() >= 4)
@@ -192,21 +242,131 @@ rl.on('line', (s) => {
   assert.equal(await page.locator('.codex-open-popover button').count(), 8)
   await page.locator('.codex-open-popover button').first().click()
   assert.equal(await page.locator('.codex-open-menu[open]').count(), 0)
+  const retryStatus = page.getByRole('button', { name: '重试读取 Git 状态' })
+  await retryStatus.waitFor()
+  unavailable = false
+  const recovered = page.waitForResponse(statusUrl)
+  await retryStatus.click()
+  assert.equal((await recovered).status(), 200)
+  await page.getByRole('button', { name: '提交', exact: true, disabled: false }).waitFor()
   assert.equal(await page.locator('.codex-thread-header button').filter({ hasText: '提交' }).count(), 1)
   await page.locator('.codex-thread-header button').filter({ hasText: '提交' }).click()
-  await page.getByRole('dialog', { name: '提交变更' }).waitFor()
-  assert.equal(await page.locator('.codex-commit-files input[type="checkbox"]').count(), 1)
-  await page.getByRole('button', { name: '暂存所选' }).click()
-  await page.getByRole('button', { name: 'Push' }).click()
   const commitDialog = page.getByRole('dialog', { name: '提交变更' })
+  await commitDialog.waitFor()
+  assert.equal(await page.locator('.codex-commit-files input[type="checkbox"]').count(), 1)
+  // The command completed, but its enclosing turn may finish while the
+  // user is editing a commit. Delay Git's reply across that transition.
+  const message = commitDialog.getByLabel('提交说明')
+  const selectedFile = commitDialog.getByLabel('选择 README.md')
+  const save = commitDialog.getByRole('button', { name: '暂存并提交' })
+  await message.fill('保留这段说明')
+  await commitDialog.getByRole('button', { name: '清空选择' }).click()
+  assert.equal(await page.locator('.native-chat[data-running]').count(), 1)
+  const statusReply = Promise.withResolvers()
+  await page.route(statusUrl, async (route) => {
+    await statusReply.promise
+    await route.fulfill({ json: gitState })
+  }, { times: 1 })
+  try {
+    const checking = page.waitForRequest(statusUrl)
+    await writeFile(bin + '.finish', '')
+    await checking
+    await page.locator('.native-chat[data-running]').waitFor({ state: 'detached' })
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+    assert.equal(await page.locator('.page-error').count(), 0)
+    assert.equal(await commitDialog.isVisible(), true)
+    assert.equal(await message.inputValue(), '保留这段说明')
+    assert.equal(await commitDialog.getByRole('button', { name: 'Push', exact: true }).isDisabled(), true)
+  } finally {
+    statusReply.resolve()
+  }
+  await commitDialog.getByRole('button', { name: 'Push', exact: true, disabled: false }).waitFor()
+  assert.equal(await message.inputValue(), '保留这段说明')
+  assert.equal(await selectedFile.isChecked(), false)
+  assert.equal(await save.isDisabled(), true)
+  // Retain the draft on a failed refresh, but block stale writes until
+  // Git can be checked again. Every Git endpoint here is a local fixture.
+  await page.route(statusUrl, (route) => route.fulfill({
+    status: 503, json: { error: 'Git 状态暂不可用。' },
+  }), { times: 1 })
+  await commitDialog.getByRole('button', { name: '刷新变更' }).click()
+  await commitDialog.getByText(/Git 状态暂不可用/).waitFor()
+  assert.equal(await message.inputValue(), '保留这段说明')
+  assert.equal(await commitDialog.getByRole('button', { name: 'Push', exact: true }).isDisabled(), true)
+  await commitDialog.getByRole('button', { name: '刷新变更' }).click()
+  await commitDialog.getByRole('button', { name: 'Push', exact: true, disabled: false }).waitFor()
+  assert.equal(await selectedFile.isChecked(), false)
+  await commitDialog.getByRole('button', { name: '全选', exact: true }).click()
+  assert.equal(await save.isEnabled(), true)
+  await page.route(statusUrl, (route) => route.fulfill({ json: { ...gitState, hasStagedOutside: true } }), { times: 1 })
+  await commitDialog.getByRole('button', { name: '刷新变更' }).click()
+  await commitDialog.getByText(/工作目录外有已暂存的变更/).waitFor()
+  assert.equal(await save.isDisabled(), true)
+  assert.equal(await message.inputValue(), '保留这段说明')
+  await commitDialog.getByRole('button', { name: '刷新变更' }).click()
+  await commitDialog.getByRole('button', { name: '暂存并提交', disabled: false }).waitFor()
+  const conflict = { ...gitState.files[0], conflicted: true, status: 'UU', index: 'U', worktree: 'U' }
+  await page.route(statusUrl, (route) =>
+    route.fulfill({ json: { ...gitState, hasConflicts: true, files: [conflict] } }), { times: 1 })
+  await commitDialog.getByRole('button', { name: '刷新变更' }).click()
+  await commitDialog.getByText('冲突', { exact: true }).waitFor()
+  assert.equal(await save.isDisabled(), true)
+  assert.equal(await message.inputValue(), '保留这段说明')
+  await commitDialog.getByRole('button', { name: '刷新变更' }).click()
+  await commitDialog.getByRole('button', { name: '暂存并提交', disabled: false }).waitFor()
+  let proposedCommit
+  await page.route('**/api/agent/native/git/commit', (route) => {
+    proposedCommit = route.request().postDataJSON()
+    return route.fulfill({ status: 409, json: { error: '暂存文件已变化，请核对后再提交。' } })
+  })
+  await save.click()
+  await commitDialog.getByText('暂存文件已变化，请核对后再提交。').waitFor()
+  assert.equal(proposedCommit.message, '保留这段说明')
+  assert.equal(proposedCommit.expectedBranch, 'main')
+  assert.equal(proposedCommit.expectedRevision, gitState.commitRevision)
+  assert.deepEqual(proposedCommit.expectedStaged, [])
+  assert.deepEqual(proposedCommit.paths, ['README.md'])
+  assert.equal(await message.inputValue(), proposedCommit.message)
+  const staging = page.waitForRequest('**/api/agent/native/git/stage')
+  await page.getByRole('button', { name: '暂存所选' }).click()
+  assert.equal((await staging).postDataJSON().expectedRevision, gitState.commitRevision)
+  await commitDialog.getByText('已暂存 1', { exact: true }).waitFor()
+  await commitDialog.getByText('部分暂存', { exact: true }).waitFor()
+  assert.equal(await commitDialog.locator('.codex-diff-count').first().textContent(), '+1')
+  assert.equal(await commitDialog.locator('.codex-diff-count.removed').textContent(), '-0')
+  await commitDialog.getByText(/未暂存的改动会保留/).waitFor()
+  await page.getByRole('button', { name: 'Push' }).click()
   await commitDialog.getByText('已 Push main').waitFor()
   await commitDialog.getByText('origin/main 已是最新').waitFor()
   await page.getByRole('button', { name: '创建 PR' }).click()
   await page.getByLabel('PR 标题').fill('UI flow')
+  await capture('native-commit')
+  await page.setViewportSize({ width: 320, height: 610 })
+  assert.equal(await commitDialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), true)
+  await capture('native-commit-mobile')
+  await page.setViewportSize({ width: 1100, height: 760 })
   await page.getByRole('button', { name: /Push 并创建 PR/ }).click()
   await commitDialog.getByText('PR 已创建').waitFor()
   assert.equal(await commitDialog.getByRole('link', { name: '打开 PR' }).getAttribute('href'), 'https://github.com/example/project/pull/1')
   await page.getByRole('button', { name: '关闭提交窗口' }).click()
+  const opener = page.locator('.codex-thread-header').getByRole('button', { name: '提交', exact: true })
+  await opener.click()
+  await commitDialog.waitFor()
+  assert.equal(await message.evaluate((el) => el === document.activeElement), true)
+  await page.keyboard.press('Escape')
+  await commitDialog.waitFor({ state: 'detached' })
+  assert.equal(await opener.evaluate((el) => el === document.activeElement), true)
+  await page.setViewportSize({ width: 390, height: 844 })
+  const more = page.locator('.codex-actions-menu > summary')
+  await page.locator('.codex-actions-popover [aria-label="提交"]').waitFor({ state: 'attached' })
+  await more.click()
+  await opener.click()
+  await commitDialog.waitFor()
+  await page.keyboard.press('Escape')
+  await commitDialog.waitFor({ state: 'detached' })
+  assert.equal(await more.evaluate((el) => el === document.activeElement), true)
+  await page.setViewportSize({ width: 1100, height: 760 })
+  await opener.waitFor()
   await page.locator('.codex-actions-menu > summary').click()
   assert.equal(await page.locator('.codex-actions-menu[open]').count(), 1)
   const actions = page.locator('.codex-actions-popover')
@@ -306,5 +466,69 @@ rl.on('line', (s) => {
   assert.equal(await page.locator('.native-user-bubble').filter({ hasText: '测试结束会话' }).count(), 1)
   assert.equal(await page.locator('.codex-stop-button').count(), 0)
   await capture('native-ended-mobile')
+
+  // Retrying an older prompt must use its own attachments. A new draft can
+  // already have text and an unrelated file selected in the same window.
+  const priorId = await tx(pool, async (db) => {
+    const { id } = await createTurn(db, {
+      threadId,
+      text: '根据原来的附件汇总',
+      files: [{ path: '上一次.txt', bytes: Buffer.from('旧资料') }],
+    })
+    await db.query(
+      `UPDATE conversations SET status='failed', "agentMode"='native', "agentEpoch"=$2,
+       "nativeInfo"='{"operation":"message"}', error='模型暂时不可用' WHERE id=$1`,
+      [id, ended.agentEpoch],
+    )
+    return id
+  })
+  await page.reload()
+  const retry = page.locator('#turn-' + priorId).getByRole('button', { name: '重新生成' })
+  await retry.waitFor()
+  await input.fill('下一条独立消息')
+  const nextFile = page.locator('.attachment-draft').filter({ hasText: '下一条.txt' })
+  await page.locator('.native-chat input[aria-label="多选文件"]').setInputFiles({
+    name: '下一条.txt', mimeType: 'text/plain', buffer: Buffer.from('还没发送的新资料'),
+  })
+  await nextFile.waitFor()
+  const submitted = page.waitForRequest('**/api/agent/native/send')
+  await retry.click()
+  const retried = await submitted
+  assert.match(retried.headers()['content-type'], /application\/json/)
+  assert.equal(retried.postDataJSON().reuseFrom, priorId)
+  assert.equal(retried.postDataJSON().text, '根据原来的附件汇总')
+  const retriedResponse = await retried.response()
+  assert.equal(retriedResponse.status(), 200)
+  const retriedId = (await retriedResponse.json()).id
+  await page.locator('.native-approval').waitFor({ timeout: 8000 })
+  await page.getByRole('button', { name: '允许这一次' }).click()
+  await page.locator('#turn-' + retriedId).getByText('图形回复').first().waitFor()
+  const afterRetry = (await state()).conversations
+  const oldFiles = afterRetry.find((turn) => turn.id === priorId).attachments
+  const newFiles = afterRetry.find((turn) => turn.id === retriedId).attachments
+  assert.equal(oldFiles.length, 1)
+  assert.deepEqual(newFiles.map((file) => file.id), [oldFiles[0].id])
+  assert.equal(await input.inputValue(), '下一条独立消息')
+  assert.ok(await nextFile.isVisible())
+
+  // A control action must not upload an unrelated draft as part of the request.
+  await page.route('**/api/agent/native/send', (route) => route.fulfill({
+    status: 503,
+    json: { error: '测试时暂停压缩。' },
+  }))
+  const command = page.waitForRequest('**/api/agent/native/send')
+  await input.fill('/compact')
+  await page.locator('.composer .send').click()
+  const compact = await command
+  assert.match(compact.headers()['content-type'], /application\/json/)
+  assert.equal(compact.postDataJSON().operation, 'compact')
+  assert.equal(compact.postDataJSON().reuseFrom, undefined)
+  await page.getByText('测试时暂停压缩。').waitFor()
+  assert.ok(await nextFile.isVisible())
+  await input.fill('$ printf test')
+  await page.locator('.composer .send').click()
+  await page.getByText(/本机命令不支持附件/).waitFor()
+  assert.equal(await input.inputValue(), '$ printf test')
+  assert.ok(await nextFile.isVisible())
   assert.deepEqual(pageErrors, [])
 })

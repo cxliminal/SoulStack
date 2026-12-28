@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { promisify } from 'node:util'
 import { execFile } from 'node:child_process'
 import { unzipSync, strFromU8 } from 'fflate'
-import { chromium } from 'playwright-core'
+import { launchChrome } from './ui-browser.mjs'
 import { fixture } from '../tests/fixture.mjs'
 import { appFor } from '../server/app.mjs'
 import { speechStatus } from '../server/speech-models.mjs'
@@ -75,8 +75,7 @@ try {
   server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')
   const base = 'http://127.0.0.1:' + server.address().port
-  browser = await chromium.launch({
-    channel: 'chrome',
+  browser = await launchChrome({
     args: [
       '--mute-audio',
       '--autoplay-policy=no-user-gesture-required',
@@ -168,6 +167,15 @@ try {
       },
       [path, data],
     )
+  // Processing real audio can outlast an ordinary interaction, especially
+  // on a cold model. Surface failed or cancelled jobs without waiting for the cap.
+  const waitForTranscription = async (expected = 'done') => {
+    const job = page.locator(
+      '[data-job-status="' + expected + '"], [data-job-status="failed"], [data-job-status="cancelled"]',
+    )
+    await job.waitFor({ timeout: 120_000 })
+    assert.equal(await job.getAttribute('data-job-status'), expected, await job.innerText())
+  }
   const fileDownload = async (format) => {
     await btn('导出会议').click()
     await page.getByLabel('文件格式').selectOption(format)
@@ -178,10 +186,11 @@ try {
   await page.goto(base + '/#meetings')
   await btn('导入会议').click()
   const dialog = page.locator('[data-page-surface]')
+  const speakerCount = dialog.getByRole('combobox', { name: '区分说话人', exact: true })
   await dialog.locator('input[type=file]').setInputFiles(join(fixtures, 'story.wav'))
   await dialog.getByLabel('会议主题').fill('项目会议 · 语音实测')
   await dialog.getByLabel('会议地点（可选）').fill('青竹会议室')
-  await dialog.getByLabel('区分说话人').selectOption('1')
+  await speakerCount.selectOption('1')
   await dialog.locator('.meeting-advanced summary').click()
   await dialog.getByLabel('术语纠错').fill('王老师=王老师（测试）')
   assert.ok(
@@ -197,7 +206,7 @@ try {
   await dialog.getByText('story.wav', { exact: true }).scrollIntoViewIfNeeded()
   await shot('import')
   await btn('导入会议文件').click()
-  await page.locator('[data-job-status="done"]').waitFor()
+  await waitForTranscription()
   await page.locator('.segment-text').filter({ hasText: '项目会议' }).first().waitFor()
   assert.match(await page.locator('.transcript-list').innerText(), /王老师（测试）/)
   assert.equal(roles.length, 0)
@@ -230,13 +239,14 @@ try {
   assert.match((await fileDownload('md')).toString(), /## 会议纪要/)
   await btn('转写设置').click()
   await dialog.getByLabel('识别语言').selectOption('zh')
-  await dialog.getByLabel('区分说话人').selectOption('2')
+  await speakerCount.selectOption('2')
   await btn('保存设置').click()
   await btn('转写设置').click()
   assert.equal(await dialog.getByLabel('识别语言').inputValue(), 'zh')
-  assert.equal(await dialog.getByLabel('区分说话人').inputValue(), '2')
+  assert.equal(await speakerCount.inputValue(), '2')
   await dialog.getByRole('button', { name: '取消', exact: true }).click()
   await btn('重新转写').click()
+  await waitForTranscription('review')
   await btn('比对新稿').click()
   await btn('舍弃新稿').click()
   await page.locator('[data-job-status="discarded"]').waitFor()
@@ -258,7 +268,7 @@ try {
     await dialog.locator('input[type=file]').setInputFiles(join(fixtures, 'four.wav'))
     await dialog.getByLabel('会议主题').fill('四人发言 · 公开演示录音')
     await btn('导入会议文件').click()
-    await page.locator('[data-job-status="done"]').waitFor({ timeout: 30000 })
+    await waitForTranscription()
     await btn('章节与发言').click()
     await page.locator('.meeting-chapter-speaker').nth(3).waitFor()
     const rows = page.locator('.segment-row')
@@ -285,7 +295,7 @@ try {
     await dialog.getByLabel('会议语言').selectOption('zh')
     await dialog.getByLabel('会议主题').fill('产品周会 · 复盘安排')
     await btn('导入会议文件').click()
-    await page.locator('[data-job-status="done"]').waitFor({ timeout: 30000 })
+    await waitForTranscription()
     const segment = page.locator('.segment-row').filter({ hasText: '数字待复核' }).last()
     await segment.getByRole('button', { name: /校对发言/ }).click()
     await page
@@ -346,7 +356,7 @@ try {
   await btn('导入会议').click()
   await dialog.locator('input[type=file]').setInputFiles(mp4)
   await btn('导入会议文件').click()
-  await page.locator('[data-job-status="done"]').waitFor()
+  await waitForTranscription()
   assert.match(await page.locator('.transcript-list').innerText(), /参加项目会议/)
   assert.equal(await page.getByText('下载原音频').getAttribute('download'), '项目进度.mp4')
   assert.equal(await page.locator('.meeting-audio-player').count(), 1)
@@ -393,7 +403,7 @@ try {
   await btn('暂停').click()
   await btn('继续录制').click()
   await btn('停止并保存录音').click()
-  await page.locator('[data-job-status="done"]').waitFor()
+  await waitForTranscription()
   assert.ok(await noMic())
   console.log('✓ Web Audio 测试语音通过实时字幕、标记、暂停和续录、停止释放音轨、保存后完整转写')
   // Inject the same PCM packets WebKit would receive from the Mac tap.
@@ -474,7 +484,9 @@ try {
   await page.goto(base + '/#tasks')
   await page.locator('.media-dock').waitFor()
   await sendRemote()
-  await page.waitForFunction(() => document.querySelector('.meeting-live-list')?.textContent.includes('等一下'))
+  await page.waitForFunction(() =>
+    document.querySelector('.meeting-live-list')?.textContent.includes('等一下'),
+  )
   assert.equal(await page.evaluate(() => window.tapLog.at(-1)?.action), 'resume')
   await btn('展开返回').click()
   await page
@@ -483,7 +495,7 @@ try {
     .first()
     .waitFor()
   await btn('停止并保存录音').click()
-  await page.locator('[data-job-status="done"]').waitFor()
+  await waitForTranscription()
   assert.equal(await page.evaluate(() => window.testTracks.length), 1)
   const tapLog = await page.evaluate(() => window.tapLog)
   assert.deepEqual(
@@ -498,7 +510,7 @@ try {
   await btn('开始会议录音').click()
   await dialog.getByLabel('会议主题').fill('两端同时说话')
   await dialog.getByLabel('录音来源').selectOption('both')
-  await dialog.getByLabel('区分说话人').selectOption('2')
+  await speakerCount.selectOption('2')
   await dialog.locator('.consent-box input').check()
   await btn('进入会议并准备录音').click()
   await page.locator('.meeting-live-lines').waitFor()
@@ -510,7 +522,7 @@ try {
   assert.equal(await noMic(), false)
   await btn('展开返回').click()
   await btn('停止并保存录音').click()
-  await page.locator('[data-job-status="done"]').waitFor()
+  await waitForTranscription()
   const channel = page.getByLabel('回听声道')
   await channel.waitFor()
   const local = page.locator('.segment-row').filter({ hasText: '麦克风' }).first()

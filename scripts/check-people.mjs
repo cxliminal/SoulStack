@@ -2,7 +2,7 @@ import { assertPeopleLayout } from './people-layout.mjs'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { mkdir } from 'node:fs/promises'
-import { chromium } from 'playwright-core'
+import { launchChrome } from './ui-browser.mjs'
 import { appFor } from '../server/app.mjs'
 import { chat } from '../server/chat.mjs'
 import { fixture } from '../tests/fixture.mjs'
@@ -26,7 +26,7 @@ try {
   const read = async (kind) =>
     (await (await fetch(url + '/api/state')).json()).records.filter((r) => r.kind === kind)
   await mkdir('.local', { recursive: true })
-  browser = await chromium.launch({ channel: 'chrome' })
+  browser = await launchChrome()
   page = await browser.newPage({
     viewport: { width: 1366, height: 900 },
     locale: 'zh-CN',

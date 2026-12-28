@@ -1,13 +1,11 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Check, Blend, RotateCcw, X, Pause, Play, Wind, Volume2 } from 'lucide-react'
+import { Blend, RotateCcw, X, Pause, Play, Wind, Volume2 } from 'lucide-react'
 import { inMacApp } from './desktop'
-import { useOptics } from './optics'
+import { useOptics } from './use-optics'
 import { useKeyboardInset } from './viewport'
 
-import { scenes, faces, decodedPoster, poster, scenePosition, portraitQuery } from './scenes/catalog'
+import { posters, faces, decodedPoster, poster, scenePosition, portraitQuery } from './scenes/posters'
 import { useWallpaper } from './scenes/wallpaper'
-import { LiquidSelection } from './liquid'
-import { SoundSettings } from './sound-settings'
 import { defaultSounds, updateSounds } from './sounds.mjs'
 import { WeatherAtmosphere } from './weather-atmosphere'
 
@@ -31,7 +29,7 @@ function readSettings() {
     const value = JSON.parse(localStorage.getItem(storageKey))
     if (
       value &&
-      Object.hasOwn(scenes, value.scene) &&
+      Object.hasOwn(posters, value.scene) &&
       Object.entries(ranges).every(
         ([key, { min, max }]) => Number.isInteger(value[key]) && value[key] >= min && value[key] <= max,
       )
@@ -59,7 +57,7 @@ function wallpaperStyle(scene) {
 }
 function applyAppearance({ scene, transparency, blur, face, motion }) {
   const root = document.documentElement
-  const item = scenes[scene]
+  const item = posters[scene]
   const source = poster(scene)
   if (root.dataset.scene !== scene || root.dataset.sceneSource !== source) {
     root.dataset.sceneSource = source
@@ -180,33 +178,6 @@ function useViewportFrost() {
   }, [])
 }
 
-function AppearanceRange({ field, value, onChange }) {
-  const { min, max, label, unit } = ranges[field]
-  const id = 'appearance-' + field
-  return (
-    <>
-      <label htmlFor={id}>
-        {label}
-        <output htmlFor={id}>
-          {value}
-          {unit}
-        </output>
-      </label>
-      <input
-        type="range"
-        id={id}
-        aria-label={label}
-        min={min}
-        max={max}
-        value={value}
-        aria-valuetext={value + unit}
-        style={{ '--position': ((value - min) / (max - min)) * 100 + '%' }}
-        onChange={(e) => onChange(field, e.target.valueAsNumber)}
-      />
-    </>
-  )
-}
-
 export function AppearanceButton({ onClick }) {
   return (
     <button
@@ -223,15 +194,30 @@ export function AppearanceButton({ onClick }) {
   )
 }
 
-export function Appearance({ locked }) {
+export const Appearance = React.memo(function Appearance({ locked }) {
+  const [opened, setOpened] = useState(false)
+  const [{ AppearanceOptions, SceneDescription, failed }, setOptions] = useState({})
   const [settings, setSettings] = useState(initialAppearance)
   const [soundPage, setSoundPage] = useState(false)
   const [outgoing, setOutgoing] = useState(null)
   const panel = useRef(null)
-  const { scene, transparency, blur, motion, face } = settings
+  const { scene, blur, motion } = settings
   const [preview, setPreview] = useState(false)
   const previewDialog = useRef(null)
-  const illustrated = scenes[scene].pet
+  const illustrated = posters[scene].pet
+  // Keep the native popover and its close button usable during a slow import.
+  // Reopening the panel after a failed load can try again.
+  useEffect(() => {
+    if (!opened || AppearanceOptions) return
+    let active = true
+    import('./appearance-options').then(
+      (options) => active && setOptions(options),
+      () => active && setOptions({ failed: true }),
+    )
+    return () => {
+      active = false
+    }
+  }, [opened, AppearanceOptions])
   const [portrait, setPortrait] = useState(() => matchMedia(portraitQuery).matches)
   useEffect(() => {
     const media = matchMedia(portraitQuery)
@@ -325,16 +311,17 @@ export function Appearance({ locked }) {
         className="appearance-panel"
         aria-label={soundPage ? '音效设置' : '外观设置'}
         onBeforeToggle={(event) => {
-          if (event.newState === 'open') setSoundPage(false)
+          const opening = event.newState === 'open'
+          setOpened(opening)
+          if (opening) {
+            setSoundPage(false)
+            if (failed) setOptions({})
+          }
         }}
       >
         <header className="line">
           <h2>{soundPage ? '音效' : '外观'}</h2>
-          {!soundPage && (
-            <span className="scene-description" key={scene}>
-              {scenes[scene].movement}
-            </span>
-          )}
+          {!soundPage && SceneDescription && <SceneDescription scene={scene} />}
           <button type="button" className="sound-page-button" onClick={() => setSoundPage(!soundPage)}>
             {soundPage ? <Blend size={16} /> : <Volume2 size={16} />}
             {soundPage ? '返回外观' : '音效'}
@@ -349,58 +336,14 @@ export function Appearance({ locked }) {
             <X size={18} />
           </button>
         </header>
-        {soundPage && <SoundSettings />}
-        <div hidden={soundPage}>
-          <div className="scene-options" role="group" aria-label="外观主题">
-            {Object.entries(scenes).map(([id, { name, movement }]) => (
-              <React.Fragment key={id}>
-                {id === 'aurora' && <div className="scene-set-label">电影风景</div>}
-                {id === 'zodiac_rat' && <div className="scene-set-label">十二生肖 · 玉雕与琥珀</div>}
-                {id === 'lamb' && <div className="scene-set-label">插画伙伴</div>}
-                <button
-                  type="button"
-                  title={movement}
-                  aria-pressed={id === scene}
-                  onClick={() => update('scene', id)}
-                >
-                  <span style={{ '--preview': 'url(' + (scenes[id].sample || poster(id)) + ')' }}>
-                    {id === scene && <Check size={16} />}
-                  </span>
-                  {name}
-                </button>
-              </React.Fragment>
-            ))}
-          </div>
-          <div className="appearance-row">
-            <strong>动态背景</strong>
-            <div role="group" aria-label="动态背景" className="appearance-choices">
-              {Object.entries(speeds).map(([id, [name, Icon]]) => (
-                <button key={id} aria-pressed={id === motion} onClick={() => update('motion', id)}>
-                  {id === motion && <LiquidSelection group="background-speed" />}
-                  <Icon size={13} />
-                  {name}
-                </button>
-              ))}
-            </div>
-          </div>
-          <p className="motion-note">系统已开启减少动态效果，背景已静止。</p>
-          <div className="appearance-row">
-            <strong>时钟</strong>
-            <div role="group" aria-label="时钟样式" className="appearance-choices">
-              {Object.entries(faces).map(([id, name]) => (
-                <button key={id} aria-pressed={id === face} onClick={() => update('face', id)}>
-                  {id === face && <LiquidSelection group="clock-face" />}
-                  {name}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="material-ranges">
-            <AppearanceRange field="transparency" value={transparency} onChange={update} />
-            <AppearanceRange field="blur" value={blur} onChange={update} />
-          </div>
-          <p className="transparency-note">系统显示设置已暂停背景和玻璃效果，仍可切换主题与时钟。</p>
-        </div>
+        {opened &&
+          (AppearanceOptions ? (
+            <AppearanceOptions {...{ soundPage, settings, speeds, ranges, update }} />
+          ) : failed ? (
+            <p role="alert">外观选项暂时无法加载。请先保存工作，联网后刷新页面重试。</p>
+          ) : (
+            <p role="status">正在加载外观选项…</p>
+          ))}
         <footer className="line">
           <button
             type="button"
@@ -429,4 +372,4 @@ export function Appearance({ locked }) {
       </section>
     </>
   )
-}
+})

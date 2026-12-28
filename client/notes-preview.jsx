@@ -3,7 +3,7 @@ import { ArrowUpRight, FileDown, ListPlus } from 'lucide-react'
 import { Marked } from 'marked'
 import { api } from './common'
 import './note-writing-media.css'
-import { isEmbeddable, isImage } from './note-writing-data.mjs'
+import { assetURL, isEmbeddable, isImage } from './note-writing-data.mjs'
 import {
   localLink,
   noteSections,
@@ -12,7 +12,7 @@ import {
   wikiParts,
   wikiPattern,
 } from '../shared/note-document.mjs'
-import { linkCandidates, titleOf } from '../shared/note-links.mjs'
+import { linkCandidates, titleOf } from '../shared/note-catalog.mjs'
 
 const wikiStart = new RegExp('^' + wikiPattern.source)
 const engine = new Marked({
@@ -39,9 +39,7 @@ const engine = new Marked({
     },
   ],
 })
-export { isEmbeddable, isImage }
-export const assetURL = (asset, download = false) =>
-  '/api/notes/assets/' + asset.id + (download ? '?download' : '')
+export { assetURL, isEmbeddable, isImage }
 const route = /^#(?:focus-settle|task|project|meetings|chat|notes|learning|people)\/[a-z0-9-]+(?:\/[a-z0-9-]+)?$/i
 const safeExternal = (value) => /^(https?:\/\/|mailto:)/i.test(value) && !/[\\\u0000-\u001f]/.test(value)
 const plain = (text) =>

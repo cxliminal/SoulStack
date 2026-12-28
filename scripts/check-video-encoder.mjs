@@ -6,7 +6,7 @@ import { promisify } from 'node:util'
 import { mkdtemp, mkdir, realpath, rm, readFile, access } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { chromium, webkit } from 'playwright-core'
+import { engine, launchUiBrowser } from './ui-browser.mjs'
 import { appFor } from '../server/app.mjs'
 import { mediaTools } from '../server/media/tools.mjs'
 import { inspectEncoder, runEncoder } from '../server/encoder-process.mjs'
@@ -16,7 +16,6 @@ const exec = promisify(execFile)
 const root = await realpath(await mkdtemp(join(tmpdir(), 'ss-encoder-live-')))
 const input = join(root, '旅行片段'),
   output = join(root, '成片')
-const engine = process.env.UI_ENGINE || 'chrome'
 const tools = await mediaTools()
 const ff = async (...args) =>
   exec(join(tools.ffmpegDir, 'ffmpeg'), ['-loglevel', 'error', '-nostdin', ...args])
@@ -111,10 +110,7 @@ try {
     await once(server, 'listening')
     const url = 'http://127.0.0.1:' + server.address().port
     await mkdir('.local', { recursive: true })
-    browser =
-      engine === 'webkit'
-        ? await webkit.launch({ executablePath: process.env.UI_EXECUTABLE })
-        : await chromium.launch({ channel: 'chrome' })
+    browser = await launchUiBrowser()
     page = await browser.newPage({
       locale: 'zh-CN',
       viewport: { width: 1440, height: 940 },

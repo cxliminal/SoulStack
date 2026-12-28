@@ -1,3 +1,12 @@
+// Erasing a workbench also deletes its records and cannot be undone per item.
+// These proposals require a separate confirmation even with an auto grant.
+export function removesExtensionData(proposal) {
+  return (
+    proposal.kind === 'extension' &&
+    (proposal.op === 'delete' || (proposal.op === 'uninstall' && proposal.changes?.purgeData === true))
+  )
+}
+
 // Explicit grants only. Even "全部自动" stores the actions the user actually saw.
 const labels = {
   create: '新建',

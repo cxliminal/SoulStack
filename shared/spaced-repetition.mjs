@@ -1,4 +1,7 @@
-import { focusDay } from './learning.mjs'
+import { isCardDue } from './review-due.mjs'
+import { focusDay } from './focus-summary.mjs'
+import { addDaysIso } from './iso-days.mjs'
+export { addDaysIso }
 
 export const CARD_TYPES = ['concept', 'feynman', 'mistake']
 export const SCHEDULE_MODES = ['sm2', 'ebbinghaus']
@@ -8,12 +11,6 @@ export const DEFAULT_EBBINGHAUS_STEPS = [1, 2, 4, 7, 15, 30]
 export const RESOURCE_TYPES = ['book', 'course', 'video', 'article', 'paper', 'local']
 export const RESOURCE_STATUSES = ['planned', 'in_progress', 'completed']
 export const BLOCKER_STATUSES = ['open', 'resolved']
-
-export function addDaysIso(isoDate, days) {
-  const [y, m, d] = isoDate.split('-').map(Number)
-  const dt = new Date(Date.UTC(y, m - 1, d + days))
-  return dt.toISOString().slice(0, 10)
-}
 
 export function normalizeEbbinghausSteps(steps) {
   if (!Array.isArray(steps) || !steps.length) return [...DEFAULT_EBBINGHAUS_STEPS]
@@ -102,10 +99,7 @@ export function previewIntervals(card, today) {
   )
 }
 
-export function isCardDue(card, today) {
-  if (!card || card.deletedAt || card.hidden || card.suspended) return false
-  return !card.nextReviewDate || card.nextReviewDate <= today
-}
+export { isCardDue }
 
 export function cardMastery(card) {
   if (!card) return 'new'

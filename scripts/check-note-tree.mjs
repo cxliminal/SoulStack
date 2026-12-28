@@ -1,14 +1,13 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { mkdir } from 'node:fs/promises'
-import { chromium, webkit } from 'playwright-core'
+import { engine, launchUiBrowser } from './ui-browser.mjs'
 import { fixture } from '../tests/fixture.mjs'
 import { appFor } from '../server/app.mjs'
 import { one, tx } from '../server/db.mjs'
 import { libraryConfig, manageNotes } from '../server/notes.mjs'
 
 const { pool, close } = await fixture()
-const engine = process.env.UI_ENGINE || 'chrome'
 const output = '.local/note-tree-' + engine
 const errors = []
 let browser, page, server, app
@@ -52,10 +51,7 @@ try {
   server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')
   await mkdir('.local', { recursive: true })
-  browser =
-    engine === 'webkit'
-      ? await webkit.launch({ executablePath: process.env.UI_EXECUTABLE })
-      : await chromium.launch({ channel: 'chrome' })
+  browser = await launchUiBrowser()
   const desktop = { width: 1440, height: 900 }
   page = await browser.newPage({ viewport: desktop, locale: 'zh-CN', reducedMotion: 'reduce' })
   page.setDefaultTimeout(7500)

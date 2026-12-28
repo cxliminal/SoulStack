@@ -1,3 +1,4 @@
+import './material/library.css'
 import { NoteClip, RelatedNotes } from './note-clip'
 import { LiquidTabs } from './liquid'
 import React, { useRef, useState } from 'react'
@@ -21,7 +22,8 @@ import {
   UserRound,
   UsersRound,
 } from 'lucide-react'
-import { api, Busy, Empty, Modal, EditorForm, colorFor, go, useStack } from './common'
+import { api, Busy, Empty, colorFor, go, useStack } from './common'
+import { Modal, EditorForm } from './page-shell'
 import { PeopleGraph } from './people-graph'
 import { PersonFieldEditor, PersonFields } from './person-fields'
 import { ExtraContacts, RelationPicker, matchRelationType } from './relation-types'

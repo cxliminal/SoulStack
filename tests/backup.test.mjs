@@ -84,6 +84,8 @@ test('手动备份、SHA-256 校验、含音频影子库验证恢复与 pre_rest
   })
 
   await saveApprovalSettings(pool, { revision: null, enabled: ['task.update', 'work.command'] })
+  await pool.query(`INSERT INTO music_source_logins (device_key, provider, account_cipher, remember_until)
+    VALUES ('test-browser', 'qq', 'login-must-not-be-backed-up', now() + interval '1 day')`)
   // Create manual backup
   const run = await createBackup(pool, { trigger: 'manual' })
   assert.equal(run.status, 'completed')
@@ -135,6 +137,7 @@ test('手动备份、SHA-256 校验、含音频影子库验证恢复与 pre_rest
     },
   })
   assert.equal(res.ok, true)
+  assert.equal((await pool.query('SELECT 1 FROM music_source_logins')).rowCount, 0)
   assert.deepEqual(maintenanceToggled, [true, false])
 
   assert.deepEqual(await approvalSettings(pool), { revision: null, enabled: [] })

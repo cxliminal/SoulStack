@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { mkdir } from 'node:fs/promises'
-import { chromium, webkit } from 'playwright-core'
+import { engine, launchUiBrowser } from './ui-browser.mjs'
 import { appFor } from '../server/app.mjs'
 import { one, tx } from '../server/db.mjs'
 import { manageNotes } from '../server/notes.mjs'
 import { fixture } from '../tests/fixture.mjs'
 
-const engine = process.env.UI_ENGINE || 'chrome'
 const { pool, close } = await fixture()
 const errors = []
 let app, server, browser, page
@@ -43,10 +42,7 @@ try {
   server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')
   await mkdir('.local', { recursive: true })
-  browser =
-    engine === 'webkit'
-      ? await webkit.launch({ executablePath: process.env.UI_EXECUTABLE })
-      : await chromium.launch({ channel: 'chrome' })
+  browser = await launchUiBrowser()
   page = await browser.newPage({
     locale: 'zh-CN',
     viewport: { width: 1680, height: 950 },

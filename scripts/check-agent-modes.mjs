@@ -3,8 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { chromium } from 'playwright-core'
-import express from 'express'
+import { launchChrome } from './ui-browser.mjs'
 import { appFor } from '../server/app.mjs'
 import { fixture } from '../tests/fixture.mjs'
 
@@ -46,6 +45,7 @@ rl.on('line', (line) => {
 )
 
 const app = appFor(pool, {
+  clientRoot: process.env.SS_TEST_DIST || undefined,
   permissions: async () => ({ status: 'granted' }),
   agentModel: async ({ observations, text }) => {
     if (text.includes('待办')) return { tool: 'records', target: '', input: '', summary: '处理业务记录' }
@@ -67,9 +67,7 @@ const app = appFor(pool, {
     ],
   }),
 })
-const server = (
-  process.env.SS_TEST_DIST ? express().use(express.static(process.env.SS_TEST_DIST)).use(app) : app
-).listen(0, '127.0.0.1')
+const server = app.listen(0, '127.0.0.1')
 await once(server, 'listening')
 const url = 'http://127.0.0.1:' + server.address().port
 let browser, page
@@ -103,7 +101,7 @@ const checkFit = async () => {
 }
 try {
   await mkdir('.local', { recursive: true })
-  browser = await chromium.launch({ channel: 'chrome' })
+  browser = await launchChrome()
   page = await browser.newPage({ viewport: { width: 1366, height: 850 }, locale: 'zh-CN' })
   page.setDefaultTimeout(7000)
   page.on('pageerror', (err) => errors.push(err.message))

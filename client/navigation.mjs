@@ -77,5 +77,6 @@ export function createNavigation(path, go) {
     history.go(step)
   }
   const parent = (entry) => entries.get(entry.parent)
-  return { visit, open, back, parent, canMove, move, replaceRoute }
+  const hasQuickDrafts = () => [...entries.values()].some((entry) => entry.memory.quickDrafts?.hasDrafts())
+  return { visit, open, back, parent, canMove, move, replaceRoute, hasQuickDrafts }
 }

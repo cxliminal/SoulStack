@@ -1,0 +1,386 @@
+.gantt-shell {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.gantt-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--pale);
+}
+.gantt-scroll {
+  overflow-x: auto;
+  position: relative;
+}
+.gantt-grid {
+  position: relative;
+  min-width: 100%;
+}
+.gantt-header {
+  display: flex;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+  position: sticky;
+  top: 0;
+  z-index: 3;
+}
+.gantt-sticky-col {
+  flex: 0 0 220px;
+  width: 220px;
+  position: sticky;
+  left: 0;
+  z-index: 4;
+  background: inherit;
+  border-right: 1px solid var(--line);
+  padding: 8px 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.gantt-timeline-head {
+  position: relative;
+  height: 36px;
+  flex: none;
+}
+.gantt-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--line);
+  padding: 8px 5px 0;
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.gantt-group-row {
+  display: flex;
+  background: var(--fill);
+  border-bottom: 1px solid var(--line);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.gantt-row {
+  display: flex;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  min-height: 40px;
+}
+.gantt-row:hover {
+  background: var(--surface-2);
+}
+.gantt-row .gantt-sticky-col {
+  font-weight: 500;
+  color: var(--ink);
+  justify-content: space-between;
+}
+.gantt-row-label {
+  justify-content: flex-start;
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  color: var(--ink);
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+.gantt-row-label:hover {
+  color: var(--purple);
+}
+.gantt-track {
+  position: relative;
+  flex: none;
+  height: 40px;
+}
+.gantt-today-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--st-overdue-accent);
+  z-index: 2;
+  pointer-events: none;
+}
+.gantt-bar {
+  position: absolute;
+  top: 8px;
+  height: 24px;
+  border-radius: 7px;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #fff;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  z-index: 1;
+}
+.gantt-bar:hover {
+  filter: brightness(0.97);
+}
+.gantt-bar.is-task-state {
+  background: var(--st-badge);
+  border: 1px solid var(--st-border);
+  border-left: 3.5px solid var(--st-accent);
+  color: var(--st-ink);
+  padding: 0 6px;
+}
+.gantt-bar.is-task-state.state-completed,
+.gantt-bar.is-task-state.state-cancelled {
+  text-decoration: line-through;
+  opacity: 0.86;
+}
+.gantt-bar.overdue:not(.is-task-state) {
+  box-shadow: 0 0 0 1.5px var(--st-overdue-accent);
+}
+.gantt-bar-progress {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: rgba(255, 255, 255, 0.26);
+  pointer-events: none;
+}
+.gantt-bar span {
+  position: relative;
+  z-index: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gantt-unscheduled {
+  border-top: 1px solid var(--line);
+  padding: 11px 14px;
+  background: var(--pale);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.gantt-unscheduled-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+@media (max-width: 720px) {
+  .gantt-sticky-col {
+    flex: 0 0 132px;
+    width: 132px;
+    padding: 6px 8px;
+  }
+}
+
+.shell main .gantt-shell {
+  --gantt-label: clamp(138px, 15vw, 222px);
+  isolation: isolate;
+}
+
+.shell main .gantt-scroll {
+  scrollbar-width: thin;
+  padding-bottom: 9px;
+  overscroll-behavior-x: contain;
+}
+
+.shell main .gantt-sticky-col {
+  flex-basis: var(--gantt-label);
+  width: var(--gantt-label);
+  min-width: 0;
+  background: linear-gradient(100deg, rgb(var(--opal) / 0.97), rgb(var(--opal) / 0.89)), #fff;
+}
+
+.shell main .gantt-group-row .gantt-sticky-col,
+.shell main .gantt-header .gantt-sticky-col {
+  background: var(--light);
+}
+
+.shell main .gantt-group-row {
+  background: #ffffff41;
+}
+
+.shell main .gantt-row {
+  min-height: 49px;
+  background: #ffffff20;
+}
+
+.shell main .gantt-row:hover {
+  background: #ffffff66;
+}
+
+.shell .gantt-row .gantt-track .gantt-bar {
+  height: 29px;
+  top: 9px;
+  border-radius: 14px;
+  box-shadow: var(--float);
+  transition:
+    filter 0.2s,
+    scale 0.35s var(--spring);
+}
+
+.shell .gantt-row .gantt-bar:not(.is-task-state) {
+  background: linear-gradient(
+    105deg,
+    color-mix(in srgb, var(--bar-ink) 26%, #fff),
+    color-mix(in srgb, var(--bar-ink) 15%, #fff)
+  );
+  color: var(--ink);
+  border-color: color-mix(in srgb, var(--bar-ink) 33%, #ffffff77);
+}
+
+.gantt-row .gantt-bar-progress {
+  background: var(--bar-ink);
+  opacity: 0.4;
+  border-radius: 12px;
+}
+
+.shell .gantt-row .gantt-bar:hover {
+  filter: saturate(140%);
+  scale: 1 1.09;
+}
+
+/* Keep short spans true to scale. Their name is always in the frozen column. */
+.shell .gantt-row .gantt-track .gantt-bar[data-compact] {
+  padding: 0;
+  border-radius: 6px;
+}
+.shell .gantt-bar.is-task-state[data-compact] {
+  background: color-mix(in srgb, var(--st-accent) 46%, var(--st-badge));
+  border-color: var(--st-accent);
+}
+
+@media (max-width: 680px) {
+  .shell main .gantt-toolbar .meta {
+    order: -1;
+    flex-basis: 100%;
+    text-align: center;
+    margin-bottom: 3px;
+  }
+  .shell main .gantt-shell {
+    --gantt-label: clamp(97px, 31vw, 140px);
+  }
+}
+
+/* Scroll both axes on the chart itself, with a frozen date scale and task names. */
+
+.shell .task-viewport .gantt-scroll {
+  flex: 1 1 0;
+  scroll-padding: 42px 0 0 var(--gantt-label);
+}
+
+.shell .task-viewport .gantt-header {
+  background: var(--light);
+  z-index: 6;
+  box-shadow: 0 2px 8px rgb(var(--tint) / 0.06);
+}
+
+.shell .task-viewport .gantt-group-row .gantt-sticky-col {
+  gap: 0;
+  white-space: nowrap;
+}
+
+.shell .task-viewport .gantt-unscheduled {
+  flex: none;
+  flex-direction: row;
+  max-height: 25%;
+  padding: 8px 12px;
+  align-items: flex-start;
+}
+
+.shell .task-viewport .gantt-unscheduled .meta {
+  margin: 5px 0 0;
+  white-space: nowrap;
+}
+
+.shell .task-viewport .gantt-unscheduled-chips {
+  flex: 1;
+  align-self: stretch;
+}
+
+.shell .task-viewport .gantt-unscheduled-chips button {
+  max-width: 100%;
+  text-overflow: ellipsis;
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.shell .task-viewport .gantt-shell[data-scheduled='false']:has(.gantt-unscheduled) .gantt-scroll {
+  display: none;
+}
+
+.shell .task-viewport .gantt-shell[data-scheduled='false'] .gantt-unscheduled {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  padding-block: 14px;
+}
+
+.shell .task-viewport .gantt-shell[data-scheduled='false'] .gantt-unscheduled-chips {
+  align-content: flex-start;
+}
+
+@media (max-width: 680px) {
+  .shell main .task-viewport .gantt-toolbar .meta {
+    display: none;
+  }
+}
+
+@container tasks (height < 410px) {
+  .shell .task-viewport .gantt-toolbar .meta {
+    display: none;
+  }
+}
+
+@container tasks (height < 325px) {
+  .shell .task-viewport .gantt-unscheduled {
+    padding-block: 4px;
+  }
+  .shell .task-viewport .gantt-unscheduled-chips button {
+    padding-block: 3px;
+    min-height: 28px;
+  }
+  /* Leave a full task visible below the fixed date ruler. */
+  .shell main .task-viewport .gantt-toolbar .outline:has(svg) {
+    width: 30px;
+    min-height: 30px;
+    padding: 0;
+  }
+  .shell main .task-viewport .gantt-unscheduled {
+    max-height: 38px;
+    padding-inline: 8px;
+  }
+  .shell main .task-viewport .gantt-sticky-col {
+    padding: 3px 8px;
+  }
+  .shell main .task-viewport .gantt-timeline-head {
+    height: 26px;
+  }
+  .shell .task-viewport .gantt-tick {
+    padding-top: 4px;
+  }
+  .shell main .task-viewport .gantt-row {
+    min-height: 37px;
+  }
+  .shell .task-viewport .gantt-track {
+    height: 36px;
+  }
+  .shell .task-viewport .gantt-row .gantt-track .gantt-bar {
+    top: 4px;
+  }
+}

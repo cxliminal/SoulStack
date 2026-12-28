@@ -1,4 +1,5 @@
 import { uninstallMedia } from './media/queue.mjs'
+import { closeMusicSessions } from './music.mjs'
 import { randomBytes } from 'node:crypto'
 import { z } from 'zod'
 import { afterCommit, check, one, tx } from './db.mjs'
@@ -380,6 +381,11 @@ export async function manageModule(pool, body, { db: existingDb = null } = {}) {
       const removed = await db.query('DELETE FROM installed_modules WHERE "moduleId" = $1', [moduleId])
       check(removed.rowCount, '该模块已卸载，不能重复清空数据。', 409)
       if (moduleId === 'media-downloads') await uninstallMedia(db, purgeData)
+      if (moduleId === 'music-player') {
+        const revoked = await db.query('DELETE FROM music_source_logins RETURNING device_key')
+        if (purgeData) await db.query('DELETE FROM music_qq_playlists')
+        afterCommit(db, () => closeMusicSessions(revoked.rows.map((row) => row.device_key)))
+      }
       if (moduleId === 'video-encoder') {
         const busy = await one(db, "SELECT 1 FROM video_encodings WHERE status IN ('queued','running') LIMIT 1")
         check(!busy, '请等视频编码完成或取消任务后再卸载。', 409)

@@ -1,4 +1,4 @@
-import { titleOf } from '../shared/note-links.mjs'
+import { titleOf } from '../shared/note-catalog.mjs'
 
 const prefix = 'soulstack.notes.'
 export function readNoteSetting(name, fallback) {
@@ -189,3 +189,10 @@ export function rawOffset(text, pos) {
   for (let k = 0; k < pos; k++, i++) if (text[i] === '\r' && text[i + 1] === '\n') i++
   return i
 }
+
+export const noteStamp = (value) =>
+  new Date(value).toLocaleString('zh-CN', {
+    dateStyle: 'short',
+    timeStyle: 'short',
+    timeZone: 'Asia/Shanghai',
+  })

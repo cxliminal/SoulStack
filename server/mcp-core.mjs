@@ -26,6 +26,14 @@ const autoRemindInput = {
   type: 'boolean',
   description: '有日期或时间时自动提醒，默认开启。关闭不影响单独设置的手动提醒。',
 }
+const repeatRuleInput = {
+  type: 'string',
+  description: '每个系列只创建一条。daily、weekdays、cn_workdays、weekly、monthly、after:N（完成后 1–365 天）或 hourly:N（每隔 1–168 小时）。按小时需首次 planDate 与 planTime，例如 hourly:2。修改规则需 repeatScope 为 series。',
+}
+const repeatUntilInput = {
+  type: 'string',
+  description: '仅按小时重复可选。最后允许的北京时间 YYYY-MM-DDTHH:mm，含该分钟。只填日期则到当日 23:59。',
+}
 
 export const mcpTools = [
   {
@@ -214,6 +222,8 @@ export const mcpTools = [
         dueDate: { type: 'string', description: '截止日期 YYYY-MM-DD' },
         remindAt: { type: 'string', description: '单独设置的手动提醒，北京时间 YYYY-MM-DDTHH:mm' },
         autoRemind: autoRemindInput,
+        repeatRule: repeatRuleInput,
+        repeatUntil: repeatUntilInput,
         projectId: { type: 'string', description: '关联项目 UUID' },
         tags: { type: 'array', items: { type: 'string' }, description: '标签列表' },
         estimateMinutes: { type: 'integer', minimum: 1, maximum: 10080, description: '预估耗时（分钟）' },
@@ -234,6 +244,8 @@ export const mcpTools = [
         taskId: { type: 'string', description: '待办 UUID' },
         version: { type: 'integer', minimum: 1, description: '读取时的待办版本，防止覆盖其他人刚保存的修改' },
         repeatScope: { type: 'string', enum: ['once', 'series'], description: '重复待办默认只改本次' },
+        repeatRule: { ...repeatRuleInput, type: ['string', 'null'] },
+        repeatUntil: { ...repeatUntilInput, type: ['string', 'null'] },
         inProgress: {
           type: 'boolean',
           description: 'true 为进行中，false 为未开始。进度只影响当前待办，已延误按计划日和截止日中较早的一天自动判断。',
@@ -685,6 +697,8 @@ function visibleChanges(kind, changes, scopes) {
           'tags',
           'estimateMinutes',
           'repeatScope',
+          'repeatRule',
+          'repeatUntil',
           ...(scopes.projects ? ['projectId'] : []),
           ...(scopes.learning ? ['learningPlanId', 'planId', 'stageId'] : []),
         ]
@@ -746,6 +760,8 @@ function summarizeRecord(r, scopes, today) {
       noteCount: r.noteCount || 0,
       linkCount: r.linkCount || 0,
       repeatRule: r.repeatRule || null,
+      repeatUntil: r.repeatUntil || null,
+      seriesActive: r.seriesActive ?? false,
       updatedAt: r.updatedAt,
     }
   }
@@ -1247,6 +1263,8 @@ async function executeTool(pool, config, name, args = {}, { clientName, now }) {
       'priority',
       'planDate',
       'planTime',
+      'repeatRule',
+      'repeatUntil',
       'autoRemind',
       'dueDate',
       'remindAt',
@@ -1290,6 +1308,8 @@ async function executeTool(pool, config, name, args = {}, { clientName, now }) {
       'priority',
       'planDate',
       'planTime',
+      'repeatRule',
+      'repeatUntil',
       'autoRemind',
       'dueDate',
       'remindAt',
@@ -1624,7 +1644,7 @@ export async function handleMcpRequest(
           resources: { subscribe: false, listChanged: false },
           prompts: { listChanged: false },
         },
-        serverInfo: { name: 'soul-stack', version: '0.1.0' },
+        serverInfo: { name: 'soul-stack', version: '0.2.0' },
         instructions:
           'Soul Stack 是本机个人任务、项目、人脉、记忆与学习管理系统。请优先使用只读工具获取准确数据；写入工具默认会生成待审批提案，除非用户开启直接写入模式。',
       },

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   Bold,
   Check,
@@ -18,7 +18,7 @@ import {
   X,
 } from 'lucide-react'
 import { useStack } from './common'
-import { LEGACY_LAYOUT_KEY as STORAGE_KEY } from './mobile-app.mjs'
+import { LEGACY_LAYOUT_KEY as STORAGE_KEY, workspaceStorage } from './mobile-app.mjs'
 import {
   widgetImageLimit,
   widgetImageBudget,
@@ -392,7 +392,7 @@ function restoreLayout(catalog, saved, legacy) {
 
 function readLayout(catalog) {
   try {
-    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY))
+    const raw = JSON.parse(workspaceStorage()?.getItem(STORAGE_KEY))
     if (raw && typeof raw === 'object')
       return restoreLayout(catalog, raw.layout || raw, Number(raw.gridColumns) !== COLUMNS)
   } catch {
@@ -513,7 +513,11 @@ function CustomCard({ item, preview = false }) {
     ? custom.actions.filter((action) => action?.label && action?.url)
     : []
   return (
-    <section className="custom-widget-card" style={{ '--custom-accent': custom.accent || '#0b8f87' }}>
+    <section
+      className="custom-widget-card"
+      inert={preview}
+      style={{ '--custom-accent': custom.accent || '#0b8f87' }}
+    >
       <div className="custom-widget-card-head">
         <span className="custom-widget-dot" />
         <strong>{custom.title || item.label}</strong>
@@ -627,7 +631,7 @@ function serializeLayout(catalog, layout) {
   })
 }
 
-export function WidgetBoard({ catalog, actions }) {
+export function WidgetBoard({ catalog, actions, summary }) {
   const { data, saveHomeLayout, toast } = useStack()
   const boardRef = useRef(null)
   const revisionRef = useRef(data?.homeLayout?.revision ?? null)
@@ -660,9 +664,9 @@ export function WidgetBoard({ catalog, actions }) {
   // Keep one logical grid cell square at every viewport size. The board width
   // changes with the window, so the physical cell is measured instead of
   // being inferred from a preset or an internal scale factor.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const board = boardRef.current
-    if (!board || typeof ResizeObserver === 'undefined') return undefined
+    if (!board) return undefined
     let frame = 0
     const updateCellSize = () => {
       const styles = getComputedStyle(board)
@@ -670,7 +674,7 @@ export function WidgetBoard({ catalog, actions }) {
       // A phone folds the saved desktop rows into four visible columns.
       // The editor still uses the real eight-column coordinate space.
       const narrow = window.matchMedia('(max-width: 860px)').matches
-      const folded = getComputedStyle(board).getPropertyValue('--fold-widget-grid').trim() === '1'
+      const folded = styles.getPropertyValue('--fold-widget-grid').trim() === '1'
       const columns = folded && !editing ? 4 : COLUMNS
       const inset = parseFloat(styles.paddingLeft) + parseFloat(styles.paddingRight)
       const available = (board.clientWidth - inset - gap * (columns - 1)) / columns
@@ -689,14 +693,16 @@ export function WidgetBoard({ catalog, actions }) {
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(updateCellSize)
     }
-    schedule()
-    const observer = new ResizeObserver(schedule)
-    observer.observe(board)
+    // Commit the actual grid before the first paint. The mobile fallback has
+    // different column and row sizes, so deferring this shifts the whole page.
+    updateCellSize()
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule)
+    observer?.observe(board)
     window.addEventListener('resize', schedule)
     return () => {
       window.removeEventListener('resize', schedule)
       cancelAnimationFrame(frame)
-      observer.disconnect()
+      observer?.disconnect()
     }
   }, [editing])
 
@@ -734,7 +740,7 @@ export function WidgetBoard({ catalog, actions }) {
     // Queue the committed layout immediately so navigating away cannot
     // discard the last click. In-progress pointer moves are ignored above.
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ gridColumns: COLUMNS, layout }))
+      workspaceStorage()?.setItem(STORAGE_KEY, JSON.stringify({ gridColumns: COLUMNS, layout }))
     } catch {
       // Local storage is an optional fallback.
     }
@@ -1113,7 +1119,7 @@ export function WidgetBoard({ catalog, actions }) {
               ? activeInteractionItem && activeInteractionFrame
                 ? `${interaction.mode === 'move' ? '正在移动' : '正在调整'} ${activeInteractionItem.label} · ${activeInteractionFrame.w} × ${activeInteractionFrame.h} · 松开鼠标放置`
                 : '拖动、缩放或自动整理组件 · 网格吸附已开启'
-              : '你的工作台'}
+              : summary}
           </small>
         </div>
         <div className="widget-board-actions">
@@ -1327,7 +1333,7 @@ export function WidgetBoard({ catalog, actions }) {
               </div>
             ))}
             <div className="widget-create-preview" aria-label="卡片预览">
-              <small>预览</small>
+              <small>预览 · 保存后可打开链接</small>
               <CustomCard
                 preview
                 item={{

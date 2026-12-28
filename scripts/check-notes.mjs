@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { mkdir, readFile } from 'node:fs/promises'
-import { chromium } from 'playwright-core'
+import { launchChrome } from './ui-browser.mjs'
 import { zipSync, unzipSync, strFromU8, strToU8 } from 'fflate'
 import { appFor } from '../server/app.mjs'
 import { useCachedWeather } from './browser-weather.mjs'
@@ -76,7 +76,7 @@ async function fits() {
 }
 try {
   await mkdir('.local', { recursive: true })
-  browser = await chromium.launch({ channel: 'chrome' })
+  browser = await launchChrome()
   page = await browser.newPage({ viewport: { width: 1366, height: 850 }, locale: 'zh-CN' })
   page.setDefaultTimeout(6200)
   page.on('pageerror', (e) => errors.push(e.stack?.slice(0, 350) || e.message))
@@ -201,7 +201,7 @@ try {
   await menu('移入回收站')
   await click('移入回收站', dialog())
   await page.waitForURL('**/#notes')
-  await click('筛选笔记')
+  await click(/^筛选笔记，.+/)
   await page.locator('.nt-directory button').filter({ hasText: '回收站' }).click()
   await local.fill('核对资料和日程')
   await page.locator('.nt-item').filter({ hasText: '发布安排' }).click()

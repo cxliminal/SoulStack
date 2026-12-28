@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { mkdir } from 'node:fs/promises'
-import { chromium, webkit } from 'playwright-core'
+import { launchUiBrowser } from './ui-browser.mjs'
 import { appFor } from '../server/app.mjs'
 import { fixture } from '../tests/fixture.mjs'
 import { tx, local } from '../server/db.mjs'
@@ -36,6 +36,9 @@ try {
     clock: () => day.set({ hour: 8 }),
     permissions: async () => ({ status: 'granted' }),
     listModels: async () => [],
+    model: async () => {
+      throw new Error('本机日程建议不应调用对话模型')
+    },
     planningModel: async (_pool, { tasks, instruction }) => {
       assert.equal(instruction, '下午写作')
       assert.equal(tasks.length, 2)
@@ -46,10 +49,7 @@ try {
   await once(server, 'listening')
   const base = 'http://127.0.0.1:' + server.address().port
   const state = async () => (await fetch(base + '/api/state')).json()
-  browser =
-    process.env.UI_ENGINE === 'webkit'
-      ? await webkit.launch({ executablePath: process.env.UI_EXECUTABLE })
-      : await chromium.launch({ channel: 'chrome' })
+  browser = await launchUiBrowser()
   page = await browser.newPage({
     locale: 'zh-CN',
     viewport: { width: 1280, height: 820 },
@@ -80,12 +80,12 @@ try {
   try {
     await page.goto(base + '/#calendar', { waitUntil: 'domcontentloaded' })
     await page.getByRole('status').filter({ hasText: '正在读取日历和工作时间' }).waitFor()
-    assert.equal(await btn('空闲时间分析').count(), 0)
+    assert.equal(await btn(/^空闲时间分析，.+/).count(), 0)
   } finally {
     ready.resolve()
   }
   await page.locator('.cal-panel-head').getByText(date, { exact: false }).first().waitFor()
-  await btn('空闲时间分析').click()
+  await btn(/^空闲时间分析，.+/).click()
   await action('工作时间')
   const work = pane.locator('input[type=checkbox]').last()
   if (await work.isChecked()) await work.uncheck()
@@ -155,9 +155,9 @@ try {
   await page
     .locator('.task-plan-queue button')
     .first()
-    .dragTo(page.locator('.cal-cell[data-date="' + date + '"]'))
+    .dragTo(page.locator('.cal-cell[data-cell-date="' + date + '"]'))
   await page
-    .locator('.cal-cell[data-date="' + date + '"] .cal-pill')
+    .locator('.cal-cell[data-cell-date="' + date + '"] .cal-pill')
     .filter({ hasText: a.title })
     .waitFor()
   const moved = (await state()).records.find((t) => t.id === a.id)
@@ -185,9 +185,76 @@ try {
   await page.reload()
   await page.locator('.cal-detail-list').getByText(a.title).waitFor()
   assert.equal((await state()).timeBlocks.length, 3)
+  // A local chat suggestion stays read-only until the user reviews current
+  // availability and explicitly confirms. A later appointment invalidates it.
+  const review = await task({ title: '核对图录', planDate: date, priority: 'high', estimateMinutes: 20 })
+  const previews = []
+  page.on('request', (req) => {
+    if (req.url().endsWith('/api/planning/preview')) previews.push(req.postDataJSON())
+  })
+  await page.goto(base + '/#chat/compose')
+  await btn('梳理今天').click()
+  await page.locator('.chat-page').getByLabel('对话输入').press('Enter')
+  await btn('预览排程').waitFor()
+  const snapshot = await state()
+  const { slot } = snapshot.conversations.find((c) => c.dayPlan).dayPlan
+  assert.equal(slot.taskId, review.id)
+  assert.equal(previews.length, 0)
+  assert.equal(snapshot.timeBlocks.length, 3)
+  await task({ title: '临时电话', planDate: date, planTime: slot.start, estimateMinutes: 15 })
+  await btn('预览排程').click()
+  await pane.getByText(/请核对最新安排/).waitFor()
+  assert.equal(previews.length, 1)
+  assert.equal(previews[0].useAI, false)
+  assert.deepEqual(previews[0].tasks, [{ id: review.id, version: review.version }])
+  await fit(pane)
+  await action('返回')
+  await pane.waitFor({ state: 'detached' })
+  assert.equal((await state()).timeBlocks.length, 3)
+  await btn('预览排程').click()
+  await action('确认写入 1 项')
+  await btn('撤销本次排程').waitFor()
+  const saved = await state()
+  assert.equal(saved.timeBlocks.length, 4)
+  assert.notEqual(saved.timeBlocks.find((block) => block.taskId === review.id).start, slot.start)
+  assert.equal(await btn('预览排程').count(), 0)
+  await btn('撤销本次排程').click()
+  await btn('预览排程').waitFor()
+  assert.equal((await state()).timeBlocks.length, 3)
+  assert.equal(previews.length, 2)
+
+  // A new local draft can look ahead. The displayed calculation time belongs
+  // to today, while the calendar link and preview must point to tomorrow.
+  const future = await task({ title: '检查入场名单', planDate: tomorrow, priority: 'high', estimateMinutes: 25 })
+  await page.keyboard.press('Control+k')
+  await page.getByLabel('全局搜索输入框').fill('>安排明天')
+  await page.getByRole('option', { name: /帮我安排明天/ }).click()
+  const composer = page.locator('.chat-page').getByLabel('对话输入')
+  await page.locator('.composer .local-plan').waitFor()
+  assert.match(await composer.inputValue(), /^明天有哪些待办要优先处理/)
+  assert.equal(previews.length, 2)
+  await composer.press('Enter')
+  const answer = page.locator('.day-answer').filter({ hasText: '检查入场名单' })
+  await answer.waitFor()
+  assert.equal(await answer.locator('time').getAttribute('datetime'), date + 'T08:00')
+  assert.ok((await answer.innerText()).includes(tomorrow))
+  await fit(answer)
+  const link = page.getByRole('link', { name: '查看当天日历' })
+  assert.equal(await link.getAttribute('href'), '#tasks/calendar/' + tomorrow)
+  await btn('预览排程').click()
+  await btn('确认写入 1 项', pane).waitFor()
+  assert.equal(previews.length, 3)
+  assert.equal(previews[2].from, tomorrow)
+  assert.equal(previews[2].useAI, false)
+  assert.deepEqual(previews[2].tasks, [{ id: future.id, version: future.version }])
+  await action('返回')
+  await pane.waitFor({ state: 'detached' })
+  assert.equal((await state()).timeBlocks.length, 3)
+  await link.click()
+  await page.locator('.cal-cell button.cal-day-num[aria-pressed=true][data-date="' + tomorrow + '"]').waitFor()
   assert.deepEqual(errors, [])
   console.log(
-    '规划验收通过 · 工作时间、时间块、冲突、AI 预览与部分采纳、撤销、待办拖动、手机本地排程、刷新持久化',
+    '规划验收通过 · 工作时间、时间块、冲突、AI 预览与部分采纳、撤销、待办拖动、手机本地排程、刷新、对话建议复核',
   )
 } catch (e) {
   console.error(errors)

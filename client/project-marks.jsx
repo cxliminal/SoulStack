@@ -1,10 +1,14 @@
 import React from 'react'
-import { MoreHorizontal, Pin } from 'lucide-react'
+import { MoreHorizontal } from 'lucide-react'
 import { useStack } from './common'
+import './project-marks.css'
 
-export function ProjectPinMark({ project }) {
-  if (!project?.pinned) return null
-  return <Pin size={14} role="img" aria-label="已置顶" className="project-pin-mark" fill="currentColor" />
+export const progressLabel = (done, total) => (total ? '已完成 ' + done + ' / ' + total : '暂无待办')
+
+export function projectPeriod({ startDate, dueDate }) {
+  if (startDate && dueDate) return startDate + ' – ' + dueDate
+  if (startDate) return '开始 ' + startDate
+  return dueDate ? '截止 ' + dueDate : '未排期'
 }
 
 export function ProjectMenuButton({ project, className = '' }) {
@@ -44,7 +48,7 @@ export function ProgressDial({ total, done, color, large = false }) {
       className={'progress-dial' + (large ? ' big' : '')}
       style={{ '--dial': color }}
       role="img"
-      aria-label={'已完成 ' + done + ' / ' + total + ' 项待办'}
+      aria-label={progressLabel(done, total) + (total ? ' 项待办' : '')}
     >
       <svg viewBox="0 0 42 42" fill="none">
         <circle cx="21" cy="21" r="18" stroke="currentColor" opacity=".14" />

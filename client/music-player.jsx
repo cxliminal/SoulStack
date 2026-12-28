@@ -1,13 +1,13 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   AudioLines,
-  ChevronDown,
   Disc3,
   ExternalLink,
   FileAudio,
   Heart,
   ListMusic,
+  LoaderCircle,
   Maximize2,
   Music2,
   Pause,
@@ -27,14 +27,20 @@ import {
   X,
 } from 'lucide-react'
 import { music as focusMusic } from '../shared/focus-library.mjs'
-import { go } from './common'
-import { parseLyrics, plainLyrics } from './music-lyrics.mjs'
+import { api, go } from './common'
+import { isLyricFile, isVideoFile, lyricFileTypes, readLyricFile, videoFileTypes } from './music-lyrics.mjs'
+import { LyricsStage } from './music-stage'
+import { useStageSpectrum } from './music-stage-audio.mjs'
 import { MusicSourceDialog } from './music-source-dialog'
 import './music-player.css'
+import { QQPlaylists } from './music-playlists'
+import { useQQPlaylists } from './use-qq-playlists'
+import { useMusicLogins } from './use-music-logins'
 
 const STORAGE_KEY = 'soulstack.music-player.v1'
 const LOCAL_DB = 'soulstack-music-library'
 const LOCAL_STORE = 'tracks'
+const sourceLabels = { qq: 'QQ 音乐', kugou: '酷狗音乐', navidrome: 'Navidrome' }
 const BUILTIN = focusMusic.map((track, index) => ({
   ...track,
   artist: track.category === '古典钢琴' ? 'J. S. Bach · Kimiko Ishizaka' : 'SoulStack Sessions',
@@ -73,7 +79,7 @@ function saveStored(state) {
       JSON.stringify({
         favorites: state.favorites.filter((id) => !/^(navidrome|qq|kugou)-/.test(id)),
         imported: state.imported.map((track) =>
-          track.source === '本机' ? (({ src, ...rest }) => rest)(track) : track,
+          track.source === '本机' ? (({ src: _src, ...rest }) => rest)(track) : track,
         ),
         lastId: state.lastId,
         repeat: state.repeat,
@@ -141,17 +147,6 @@ function formatTime(value) {
   return `${minutes}:${seconds}`
 }
 
-function storedSourceSessions() {
-  try {
-    const value = JSON.parse(sessionStorage.getItem('soulstack.music-source-sessions') || '{}')
-    return Object.fromEntries(
-      ['navidrome', 'qq', 'kugou'].filter((k) => typeof value?.[k] === 'string').map((k) => [k, value[k]]),
-    )
-  } catch {
-    return {}
-  }
-}
-
 function usePersistedMusic() {
   const [state, setState] = useState(readStored)
   useEffect(() => saveStored(state), [state])
@@ -165,7 +160,33 @@ function needsPairing(src) {
   return Boolean(window.__soulStackMobileFetch && src?.startsWith('/api/music/'))
 }
 
-function usePairedMedia(src, byteLimit) {
+function isDirectQQ(track) {
+  return track?.provider === 'qq' && track.id === 'qq-' + track.providerId
+}
+
+function playbackSrc(track, play) {
+  if (play === null) return ''
+  if (!isDirectQQ(track)) return track?.src
+  return track.src + '?play=' + play
+}
+
+const qqFailures = {
+  membership: '这首歌可能需要 QQ 音乐会员，当前没有可用的试听片段。',
+  region: '这首歌可能在当前地区不可用。',
+  removed: '这首歌可能已从 QQ 音乐下架。',
+  unavailable: 'QQ 音乐暂未提供这首歌的整曲或试听，可稍后重试。',
+  busy: 'QQ 音乐请求过于频繁，请稍后再试。',
+  timeout: 'QQ 音乐响应超时，请稍后重试。',
+  network: '暂时无法读取 QQ 音乐音频，请检查网络后重试。',
+  expired: 'QQ 音乐登录已失效，请重新连接。',
+}
+
+function PlayIcon({ loading, playing, size }) {
+  if (loading) return <LoaderCircle className="mp-loading-icon" size={size} />
+  return playing ? <Pause size={size} /> : <Play size={size} />
+}
+
+function usePairedMedia(src, byteLimit, attempt, replay) {
   const [loaded, setLoaded] = useState(null)
   const paired = needsPairing(src)
   useEffect(() => {
@@ -173,7 +194,23 @@ function usePairedMedia(src, byteLimit) {
     const controller = new AbortController()
     let temporary
     async function load() {
-      const response = await fetch(src, { signal: controller.signal, cache: 'no-store' })
+      const cache = replay?.current
+      const key = src.split('?')[0]
+      const saved = cache?.get(key)
+      // The Mac still checks the pairing and source grant before the phone
+      // reuses a Blob. A matching revision costs a bodyless response.
+      const response = await fetch(src, {
+        signal: controller.signal,
+        cache: 'no-store',
+        headers: saved ? { 'X-Folia-Replay': saved.token } : undefined,
+      })
+      if (controller.signal.aborted) return
+      const token = response.headers.get('x-folia-replay')
+      cache?.delete(key)
+      if (response.status === 204 && saved && token === saved.token) {
+        cache.set(key, saved)
+        return saved.blob
+      }
       if (!response.ok || !response.body) throw new Error('音源已断开，请重新连接。')
       const large = () => new Error('移动端文件过大，请在本机播放。')
       if (Number(response.headers.get('Content-Length')) > byteLimit) throw large()
@@ -188,44 +225,64 @@ function usePairedMedia(src, byteLimit) {
         chunks.push(value)
       }
       if (controller.signal.aborted) return
-      temporary = URL.createObjectURL(new Blob(chunks, { type: response.headers.get('Content-Type') || '' }))
-      setLoaded({ src, value: temporary })
+      const blob = new Blob(chunks, { type: response.headers.get('Content-Type') || '' })
+      if (cache && token && length && length === Number(response.headers.get('content-length'))) {
+        // Hold at most one mobile download budget across all recent songs.
+        let used = length
+        for (const item of cache.values()) used += item.blob.size
+        while (used > byteLimit || cache.size >= 32) {
+          const oldest = cache.keys().next().value
+          used -= cache.get(oldest).blob.size
+          cache.delete(oldest)
+        }
+        cache.set(key, { token, blob })
+      }
+      return blob
     }
     setLoaded(null)
-    load().catch((error) => {
-      if (controller.signal.aborted) return
-      controller.abort()
-      setLoaded({ src, error: error.message || '读取失败' })
-    })
+    load()
+      .then((blob) => {
+        if (controller.signal.aborted) return
+        temporary = URL.createObjectURL(blob)
+        setLoaded({ src, attempt, value: temporary })
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return
+        controller.abort()
+        setLoaded({ src, attempt, error: error.message || '读取失败' })
+      })
     return () => {
       controller.abort()
       if (temporary) URL.revokeObjectURL(temporary)
     }
-  }, [src, paired, byteLimit])
+  }, [src, paired, byteLimit, attempt, replay])
   if (!paired) return { value: src }
-  return loaded?.src === src ? loaded : { loading: true }
+  return loaded?.src === src && loaded.attempt === attempt ? loaded : { loading: true }
 }
 
-function Cover({ track, large = false }) {
+function PlaylistCover({ src }) {
+  const image = usePairedMedia(src, 8 * 1024 * 1024)
+  const [failed, setFailed] = useState(null)
+  return image.value && failed !== image.value ? (
+    <img src={image.value} alt="" loading="lazy" onError={() => setFailed(image.value)} />
+  ) : null
+}
+
+function Cover({ track }) {
   const cover = usePairedMedia(track?.artworkUrl, 8 * 1024 * 1024)
   const [failed, setFailed] = useState(null)
   return (
-    <div
-      className={'mp-cover ' + (large ? 'is-large' : '')}
-      style={{ '--mp-hue': track?.coverHue ?? 205 }}
-      aria-hidden="true"
-    >
+    <span className="mp-cover" style={{ '--mp-hue': track?.coverHue ?? 205 }} aria-hidden="true">
       {cover.value && failed !== cover.value ? (
         <img className="mp-cover-image" src={cover.value} alt="" onError={() => setFailed(cover.value)} />
       ) : (
         <>
           <span className="mp-cover-glow" />
-          <Disc3 size={large ? 74 : 42} strokeWidth={1.35} />
+          <Disc3 size={42} strokeWidth={1.35} />
           <span className="mp-cover-ring" />
-          <span className="mp-cover-label">{track?.title?.slice(0, 2) || 'SS'}</span>
         </>
       )}
-    </div>
+    </span>
   )
 }
 
@@ -239,16 +296,28 @@ function Wave({ active }) {
   )
 }
 
-function LibraryRow({ track, active, playing, favorite, onPlay, onFavorite, onQueue, onRemove }) {
+function LibraryRow({
+  track,
+  active,
+  playing,
+  loading,
+  preview,
+  favorite,
+  onPlay,
+  onFavorite,
+  onQueue,
+  onRemove,
+  position,
+}) {
   return (
     <article className={'mp-track-row ' + (active ? 'is-current' : '')}>
       <button
         type="button"
         className="mp-track-play"
         onClick={onPlay}
-        aria-label={active && playing ? '暂停' : '播放'}
+        aria-label={active && loading ? '取消载入' : active && playing ? '暂停' : '播放'}
       >
-        {active && playing ? <Pause size={17} /> : <Play size={17} />}
+        <PlayIcon loading={active && loading} playing={active && playing} size={17} />
       </button>
       {onRemove ? (
         <button
@@ -260,6 +329,8 @@ function LibraryRow({ track, active, playing, favorite, onPlay, onFavorite, onQu
         >
           <Trash2 size={16} />
         </button>
+      ) : position ? (
+        <span className="mp-track-position">{position}</span>
       ) : (
         <div className="mp-row-art" style={{ '--mp-hue': track.coverHue ?? 205 }}>
           <Music2 size={18} />
@@ -268,7 +339,9 @@ function LibraryRow({ track, active, playing, favorite, onPlay, onFavorite, onQu
       <button type="button" className="mp-track-main" onClick={onPlay}>
         <strong>{track.title}</strong>
         <span>
-          {track.artist || '本地音乐'} · {track.category || track.album || '自定义来源'}
+          {active && preview && <b className="mp-preview">试听</b>}
+          {track.artist || '本地音乐'} ·{' '}
+          {(position && track.album) || track.category || track.album || '自定义来源'}
         </span>
       </button>
       <span className="mp-track-source">{track.source || '本地'}</span>
@@ -287,181 +360,31 @@ function LibraryRow({ track, active, playing, favorite, onPlay, onFavorite, onQu
   )
 }
 
-function LyricsStage({
-  track,
-  currentTime,
-  duration,
-  playing,
-  onClose,
-  onToggle,
-  onPrev,
-  onNext,
-  onSeek,
-  theme,
-}) {
-  const linesRef = useRef(null)
-  const stageRef = useRef(null)
-  useLayoutEffect(() => {
-    const dialog = stageRef.current
-    dialog.showModal()
-    return () => dialog.close()
-  }, [])
-  const lyricLines = useMemo(() => {
-    const timed = parseLyrics(track?.lrc)
-    if (timed.length) return timed
-    const plain = plainLyrics(track?.lrc)
-    if (plain.length) return plain.map((text) => [null, text])
-    if (track?.lyrics?.length)
-      return track.lyrics.map(([stamp, text]) => [
-        Number(stamp.split(':')[0]) * 60 + Number(stamp.split(':')[1]),
-        text,
-      ])
-    return [[null, '暂无歌词']]
-  }, [track])
-  const activeIndex = lyricLines.reduce(
-    (index, [time], current) => (time != null && time <= currentTime ? current : index),
-    -1,
-  )
-  useEffect(() => {
-    const area = linesRef.current
-    if (!area) return
-    const row = area.children[activeIndex]
-    if (!row) {
-      area.scrollTop = 0
-      return
-    }
-    function center(animate) {
-      area.scrollTo({
-        top: row.offsetTop - (area.clientHeight - row.clientHeight) / 2,
-        behavior: animate && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant',
-      })
-    }
-    center(true)
-    const resize = () => center(false)
-    window.addEventListener('resize', resize)
-    return () => window.removeEventListener('resize', resize)
-  }, [activeIndex, lyricLines])
-  return (
-    <dialog
-      ref={stageRef}
-      className="mp-stage"
-      onCancel={(event) => {
-        event.preventDefault()
-        onClose()
-      }}
-      onMouseDown={(event) => event.stopPropagation()}
-      style={{
-        '--mp-hue': track?.coverHue ?? 205,
-        ...(theme
-          ? {
-              '--mp-theme-a': theme.gradientA,
-              '--mp-theme-b': theme.gradientB,
-              '--mp-theme-accent': theme.accent,
-            }
-          : {}),
-      }}
-      aria-label="沉浸式歌词舞台"
-    >
-      <div className="mp-stage-orb mp-stage-orb-one" />
-      <div className="mp-stage-orb mp-stage-orb-two" />
-      <button
-        type="button"
-        className="mp-stage-close"
-        onClick={(event) => {
-          event.preventDefault()
-          event.stopPropagation()
-          onClose()
-        }}
-      >
-        <ChevronDown size={19} /> 收起舞台
-      </button>
-      <div className="mp-stage-inner">
-        <Cover track={track} large />
-        <p className="mp-stage-kicker">
-          {track?.artist || 'SoulStack Sessions'} · {track?.album || track?.category}
-        </p>
-        <h2 title={track?.title}>{track?.title || '选择一首音乐'}</h2>
-        <div className="mp-stage-lyrics" ref={linesRef}>
-          {lyricLines.map(([time, text], index) => (
-            <p
-              key={index}
-              className={
-                time == null
-                  ? 'is-plain'
-                  : index === activeIndex
-                    ? 'is-active'
-                    : index < activeIndex
-                      ? 'is-past'
-                      : ''
-              }
-            >
-              {time == null ? (
-                text
-              ) : (
-                <button
-                  type="button"
-                  aria-current={index === activeIndex ? 'true' : undefined}
-                  onClick={() => onSeek(time)}
-                >
-                  {text}
-                </button>
-              )}
-            </p>
-          ))}
-        </div>
-        <Wave active={playing} />
-      </div>
-      <div className="mp-stage-bar" aria-label="舞台播放控制">
-        <button type="button" className="mp-stage-bar-button" onClick={onPrev} aria-label="上一首">
-          <SkipBack size={17} />
-        </button>
-        <button
-          type="button"
-          className="mp-stage-bar-button is-main"
-          onClick={onToggle}
-          aria-label={playing ? '暂停' : '播放'}
-        >
-          {playing ? <Pause size={18} /> : <Play size={18} />}
-        </button>
-        <button type="button" className="mp-stage-bar-button" onClick={onNext} aria-label="下一首">
-          <SkipForward size={17} />
-        </button>
-        <span className="mp-stage-time">{formatTime(currentTime)}</span>
-        <input
-          aria-label="舞台播放进度"
-          type="range"
-          min="0"
-          max={duration || 1}
-          step="0.1"
-          value={Math.min(currentTime, duration || 1)}
-          onChange={(event) => onSeek(Number(event.target.value))}
-        />
-        <span className="mp-stage-time">{formatTime(duration)}</span>
-      </div>
-    </dialog>
-  )
-}
-
 export function MusicPlayerPage() {
   const [stored, setStored] = usePersistedMusic()
   const [query, setQuery] = useState('')
   const [tab, setTab] = useState('library')
+  const [visibleSourceSongs, setVisibleSourceSongs] = useState(80)
+  const [queueLimit, setQueueLimit] = useState(80)
+  const libraryCard = useRef(null)
+  useEffect(() => {
+    setVisibleSourceSongs(80)
+    const list = libraryCard.current?.querySelector('.mp-track-list')
+    if (list) list.scrollTop = 0
+  }, [tab, query])
   const [onlineResults, setOnlineResults] = useState([])
   const [onlineLoading, setOnlineLoading] = useState(false)
   const [onlineError, setOnlineError] = useState('')
-  const [sessions, setSessions] = useState(storedSourceSessions)
+  const logins = useMusicLogins(dropConnection)
+  const { sessions } = logins
   const [showSources, setShowSources] = useState(false)
   const [sourceTracks, setSourceTracks] = useState([])
   const activeSession = sessions[tab]
-  const connect = ({ provider, sessionId }) => {
-    const next = { ...sessions, [provider]: sessionId }
-    setSessions(next)
-    try {
-      sessionStorage.setItem('soulstack.music-source-sessions', JSON.stringify(next))
-      sessionStorage.removeItem('soulstack.music-source-session')
-    } catch {}
+  const needsLogin = Object.hasOwn(sourceLabels, tab) && !activeSession
+  const selectSource = (provider) => {
+    if (provider === 'qq') setQuery('')
     setTab(provider)
-    setShowSources(false)
+    if (!sessions[provider]) setShowSources(true)
   }
   const [theme, setTheme] = useState(null)
   const [themeLoading, setThemeLoading] = useState(false)
@@ -471,16 +394,30 @@ export function MusicPlayerPage() {
   const [custom, setCustom] = useState({ title: '', artist: '', url: '', lrc: '' })
   const [queue, setQueue] = useState(() => [stored.lastId || BUILTIN[0]?.id])
   const [currentId, setCurrentId] = useState(stored.lastId || BUILTIN[0]?.id)
-  const [playing, setPlaying] = useState(false)
+  const [transport, setTransport] = useState('paused')
+  const playing = transport === 'playing'
+  const [play, setPlay] = useState('')
+  const [outcome, setOutcome] = useState('')
+  const [playInfo, setPlayInfo] = useState(null)
+  const playSequence = useRef(0)
   const [volume, setVolume] = useState(0.78)
   const [currentTime, setCurrentTime] = useState(0)
   const [duration, setDuration] = useState(0)
   const [error, setError] = useState('')
   const [storageNotice, setStorageNotice] = useState('')
   const audioRef = useRef(null)
+  const bindMedia = useCallback((element) => {
+    audioRef.current = element
+    return () => {
+      element.pause()
+      audioRef.current = null
+    }
+  }, [])
+  const [builtinLyrics, setBuiltinLyrics] = useState({})
   const autoplayRef = useRef(false)
   const fileUrls = useRef(new Set())
   const [localTracks, setLocalTracks] = useState([])
+  const libraryLimit = BUILTIN.length + localTracks.length + stored.imported.length + visibleSourceSongs
   useEffect(() => {
     let disposed = false
     readLocalMusic()
@@ -508,12 +445,37 @@ export function MusicPlayerPage() {
     },
     [],
   )
-  const allTracks = useMemo(
-    () => [...BUILTIN, ...localTracks, ...stored.imported, ...sourceTracks],
-    [localTracks, stored.imported, sourceTracks],
+  const expired = useEffectEvent(async (provider, id) => {
+    if (sessions[provider] !== id) return
+    const restored = await logins.restore()
+    if (!restored || restored[provider]) return
+    if (provider === tab || (provider === 'qq' && tab === 'playlists')) setShowSources(true)
+  })
+  const qq = useQQPlaylists(sessions.qq, tab === 'qq' || tab === 'playlists', expired)
+  const showQQ = tab === 'qq' && activeSession && qq.supported !== false
+  const browsingPlaylists = tab === 'playlists' || (showQQ && query.trim().length < 2)
+  const allTracks = useMemo(() => {
+    const unique = new Map()
+    for (const list of qq.saved) {
+      for (const song of list.tracks) if (!unique.has(song.id)) unique.set(song.id, song)
+    }
+    // Individual playback entries may already carry user-selected lyrics.
+    for (const song of sourceTracks) unique.set(song.id, song)
+    return [...BUILTIN, ...localTracks, ...stored.imported, ...unique.values()]
+  }, [localTracks, stored.imported, sourceTracks, qq.saved])
+  const catalog = useMemo(() => {
+    const index = new Map(allTracks.map((song) => [song.id, song]))
+    for (const song of onlineResults) if (!index.has(song.id)) index.set(song.id, song)
+    return index
+  }, [allTracks, onlineResults])
+  const selected = catalog.get(currentId) || allTracks[0]
+  const track = useMemo(
+    () => (builtinLyrics[selected?.id] ? { ...selected, lrc: builtinLyrics[selected.id] } : selected),
+    [selected, builtinLyrics],
   )
-  const catalog = useMemo(() => [...allTracks, ...onlineResults], [allTracks, onlineResults])
-  const track = catalog.find((item) => item.id === currentId) || allTracks[0]
+  const video = track?.kind === 'video'
+  const mediaKey = video ? 'video' : /^https?:/i.test(track?.src) ? 'remote' : 'audio'
+  const analyser = useStageSpectrum(audioRef, stage, mediaKey, track?.id)
   const filteredTracks = useMemo(() => {
     const text = query.trim().toLowerCase()
     let list = allTracks
@@ -527,9 +489,10 @@ export function MusicPlayerPage() {
       )
     return list
   }, [allTracks, query, stored.favorites, tab])
-  const queueTracks = queue.map((id) => catalog.find((item) => item.id === id)).filter(Boolean)
+  const queueTracks = useMemo(() => queue.map((id) => catalog.get(id)).filter(Boolean), [queue, catalog])
+  const queueStart = Math.max(0, queueTracks.findIndex((song) => song.id === currentId) - queueLimit + 1)
   const carouselTracks = useMemo(() => {
-    const candidates = [track, ...queueTracks, ...allTracks]
+    const candidates = [track, ...queueTracks.slice(0, 5), ...allTracks.slice(0, 5)]
     const unique = []
     const seen = new Set()
     for (const item of candidates) {
@@ -541,8 +504,54 @@ export function MusicPlayerPage() {
     return unique
   }, [track, queueTracks, allTracks])
   const progress = duration ? (currentTime / duration) * 100 : 0
-  const playback = usePairedMedia(track?.src, 96 * 1024 * 1024)
-  const playbackLabel = playback.loading ? '正在载入' : playing ? '正在播放' : '当前曲目'
+  const pairedTracks = useRef(new Map())
+  const playback = usePairedMedia(playbackSrc(track, play), 96 * 1024 * 1024, play, pairedTracks)
+  const loading = transport === 'loading' || playback.loading
+  const failed = outcome === 'failed' || Boolean(playback.error)
+  const preview = !failed && playInfo?.preview === true
+  const playbackLabel = loading ? '正在载入' : failed ? '播放失败' : playing ? '正在播放' : '当前曲目'
+  const playAction = loading ? '取消载入' : playing ? '暂停' : '播放'
+  const qqPlay = isDirectQQ(track) ? play : ''
+
+  // Read the status of this exact request only. Native media errors don't
+  // include the reason, and a late reply must never label the next song.
+  useEffect(() => {
+    if (!qqPlay || (!outcome && !failed)) return
+    const controller = new AbortController()
+    const data = { sessionId: track.sessionId, trackId: track.providerId, play: qqPlay }
+    api('music/source/playback', data, { signal: controller.signal })
+      .catch((err) => ({ reason: err.status === 401 ? 'expired' : 'network' }))
+      .then((info) => {
+        if (controller.signal.aborted) return
+        setPlayInfo(info)
+        if (!failed) return
+        setError(qqFailures[info.reason] || playback.error || '音频未能播放，请重试或换一首。')
+        if (info.reason === 'expired') expired('qq', data.sessionId)
+      })
+    return () => controller.abort()
+  }, [qqPlay, outcome, failed, track?.sessionId, track?.providerId, playback.error])
+
+  function dropConnection(provider, previous) {
+    for (const key of pairedTracks.current.keys()) {
+      if (key.includes('/stream/' + previous + '/')) pairedTracks.current.delete(key)
+    }
+    const ids = new Set(allTracks.filter((song) => song.sessionId === previous).map((song) => song.id))
+    setStored((old) => ({ ...old, favorites: old.favorites.filter((id) => !ids.has(id)) }))
+    if (provider === 'qq' && tab === 'playlists') setTab('qq')
+    setSourceTracks((tracks) => tracks.filter((song) => song.sessionId !== previous))
+    setQueue((items) => items.filter((id) => !ids.has(id)))
+    if (track?.sessionId === previous) selectTrack(BUILTIN[0].id, false)
+  }
+
+  useEffect(() => {
+    // A restored tab can outlive the local server's in-memory session.
+    if (!activeSession || query.trim().length >= 2) return
+    const controller = new AbortController()
+    api('music/source/status', { sessionId: activeSession }, { signal: controller.signal }).catch((err) => {
+      if (!controller.signal.aborted && err.status === 401) expired(tab, activeSession)
+    })
+    return () => controller.abort()
+  }, [tab, activeSession, query])
 
   useEffect(() => {
     const audio = audioRef.current
@@ -551,24 +560,25 @@ export function MusicPlayerPage() {
       audio.pause()
       audio.removeAttribute('src')
       audio.load()
+      setTransport('paused')
       setDuration(0)
       setCurrentTime(0)
-      setError(playback.error || '')
+      if (playback.error) autoplayRef.current = false
+      setError(qqPlay ? '' : playback.error || '')
       return
     }
     const targetSrc = new URL(playback.value, document.baseURI).href
     if (audio.src !== targetSrc) {
+      setTransport('paused')
       audio.src = playback.value
       audio.load()
     }
     setCurrentTime(0)
     setDuration(0)
     setError('')
-    if (autoplayRef.current) {
-      audio.play().catch(() => setError('浏览器拦截了自动播放，请点击播放。'))
-    }
+    if (autoplayRef.current) startMedia(audio)
     autoplayRef.current = false
-  }, [currentId, playback.value, playback.error])
+  }, [currentId, playback.value, playback.error, qqPlay])
 
   useEffect(() => {
     if (audioRef.current) audioRef.current.volume = volume
@@ -589,7 +599,9 @@ export function MusicPlayerPage() {
         media.setPositionState({ duration, playbackRate: 1, position: Math.min(currentTime, duration) })
     } catch {}
     try {
-      media.setActionHandler('play', () => audioRef.current?.play())
+      media.setActionHandler('play', () => {
+        if (!playing && !loading) togglePlayback()
+      })
       media.setActionHandler('pause', () => audioRef.current?.pause())
       media.setActionHandler('previoustrack', () => skip(-1))
       media.setActionHandler('nexttrack', () => skip(1))
@@ -597,7 +609,7 @@ export function MusicPlayerPage() {
         if (audioRef.current && Number.isFinite(event.seekTime)) audioRef.current.currentTime = event.seekTime
       })
     } catch {}
-  }, [track, playing, currentTime, duration])
+  }, [track, playing, loading, failed, currentTime, duration])
 
   useEffect(() => {
     const onKey = (event) => {
@@ -624,24 +636,44 @@ export function MusicPlayerPage() {
     return () => window.removeEventListener('keydown', onKey)
   })
 
+  function startMedia(audio) {
+    const sequence = ++playSequence.current
+    setTransport('loading')
+    setError('')
+    // 'play' only means playback was requested. 'playing' below is the
+    // first event confirming that the browser can actually play this file.
+    audio.play().catch((err) => {
+      if (sequence !== playSequence.current || audio !== audioRef.current || err.name === 'AbortError') return
+      setTransport('paused')
+      if (err.name === 'NotAllowedError') setError('浏览器拦截了自动播放，请点击播放。')
+      else if (!audio.error) setError('播放未能开始，请再试一次。')
+    })
+  }
+
   function togglePlayback() {
     const audio = audioRef.current
     if (!audio || !track) return
-    if (playback.loading) {
-      autoplayRef.current = true
+    if (play === null || (failed && (qqPlay || needsPairing(track.src)))) {
+      beginTrack(track, true)
       return
     }
+    if (loading && !outcome) {
+      ++playSequence.current
+      autoplayRef.current = false
+      setPlay(null)
+      setTransport('paused')
+      return
+    }
+    if (failed) {
+      setOutcome('')
+      audio.load()
+    }
     if (audio.paused) {
-      audio
-        .play()
-        .then(() => {
-          setPlaying(true)
-          setError('')
-        })
-        .catch(() => setError('这首音乐无法播放，请检查来源地址。'))
+      if (video) setStage(true)
+      startMedia(audio)
     } else {
       audio.pause()
-      setPlaying(false)
+      setTransport('paused')
     }
   }
 
@@ -656,7 +688,6 @@ export function MusicPlayerPage() {
     setOnlineError('')
     const isProvider = ['navidrome', 'qq', 'kugou'].includes(tab)
     if (isProvider && !activeSession) {
-      setOnlineError('请先在音源设置中连接当前服务。')
       setOnlineLoading(false)
       return
     }
@@ -675,7 +706,8 @@ export function MusicPlayerPage() {
           : await fetch(`/api/music/search?term=${encodeURIComponent(query.trim())}`, {
               signal: controller.signal,
             })
-        if (response.status === 401) throw new Error('音源连接已过期，请重新连接。')
+        if (controller.signal.aborted) return
+        if (response.status === 401 && isProvider) return expired(tab, activeSession)
         if (!response.ok) throw new Error('在线搜索暂时不可用')
         const payload = await response.json()
         if (controller.signal.aborted) return
@@ -717,14 +749,18 @@ export function MusicPlayerPage() {
     }
   }, [query, tab, activeSession])
 
-  function updateLyrics(id, lrc) {
-    const update = (items) => items.map((entry) => (entry.id === id ? { ...entry, lrc } : entry))
+  function updateLyrics(id, lrc, translation = '') {
+    if (BUILTIN.some((item) => item.id === id)) {
+      setBuiltinLyrics((current) => ({ ...current, [id]: lrc }))
+      return
+    }
+    const update = (items) => items.map((entry) => (entry.id === id ? { ...entry, lrc, translation } : entry))
     setOnlineResults(update)
     setSourceTracks(update)
     setLocalTracks(update)
     const localTrack = localTracks.find((entry) => entry.id === id)
     if (localTrack)
-      void writeLocalMusic({ ...localTrack, src: undefined, lrc }).catch(() =>
+      void writeLocalMusic({ ...localTrack, src: undefined, lrc, translation }).catch(() =>
         setError('歌词已更新，但无法保存到本机。'),
       )
     setStored((value) => ({ ...value, imported: update(value.imported) }))
@@ -746,7 +782,7 @@ export function MusicPlayerPage() {
       })
       const payload = await response.json()
       if (response.ok && payload.lrc) {
-        updateLyrics(item.id, payload.lrc)
+        updateLyrics(item.id, payload.lrc, payload.translation)
         return true
       }
     } catch {}
@@ -797,41 +833,53 @@ export function MusicPlayerPage() {
   }
 
   function persistExternalTrack(item) {
-    if (!item || allTracks.some((entry) => entry.id === item.id)) return
+    if (!item) return
     if (item.provider) {
       setSourceTracks((items) => (items.some((entry) => entry.id === item.id) ? items : [...items, item]))
       return
     }
+    if (allTracks.some((entry) => entry.id === item.id)) return
     setStored((value) => ({ ...value, imported: [...value.imported, item], lastId: item.id }))
   }
 
+  function beginTrack(next, autoplay) {
+    ++playSequence.current
+    const attempt =
+      isDirectQQ(next) || needsPairing(next?.src) ? crypto.getRandomValues(new Uint32Array(2)).join('-') : ''
+    setPlay(attempt)
+    setOutcome('')
+    setPlayInfo(null)
+    setError('')
+    setTransport('paused')
+    setCurrentTime(0)
+    setDuration(0)
+    autoplayRef.current = autoplay
+    if (autoplay && next?.kind === 'video') setStage(true)
+    const src = playbackSrc(next, attempt)
+    const sameElement = !video && next?.kind !== 'video' && (mediaKey === 'remote') === /^https?:/i.test(src)
+    // Call play within the click for WebKit. Paired devices must wait for
+    // their authenticated blob, and a video has its own element.
+    if (src && autoplay && sameElement && audioRef.current && !needsPairing(src)) {
+      const audio = audioRef.current
+      audio.src = src
+      audio.volume = volume
+      audio.load()
+      startMedia(audio)
+      autoplayRef.current = false
+    }
+  }
+
   function selectTrack(id, autoplay = true, externalTrack = null) {
+    const next = catalog.get(id) || externalTrack
     if (externalTrack) persistExternalTrack(externalTrack)
-    if (externalTrack?.provider) void loadLyricsForTrack(externalTrack)
+    if (next?.provider && !next.lrc && id !== currentId) void loadLyricsForTrack(next)
     if (id === currentId && audioRef.current) {
       if (autoplay) togglePlayback()
       return
     }
-    autoplayRef.current = autoplay
-    if (externalTrack && autoplay && audioRef.current && !needsPairing(externalTrack.src)) {
-      const audio = audioRef.current
-      audio.src = externalTrack.src
-      audio.volume = volume
-      audio.load()
-      audio
-        .play()
-        .then(() => {
-          setPlaying(true)
-          setError('')
-        })
-        .catch(() => {
-          setError('浏览器拦截了自动播放，请点击播放。')
-        })
-      autoplayRef.current = false
-    }
+    beginTrack(next, autoplay)
     setCurrentId(id)
-    if (!externalTrack?.provider && !sourceTracks.some((item) => item.id === id))
-      setStored((value) => ({ ...value, lastId: id }))
+    if (!next?.provider) setStored((value) => ({ ...value, lastId: id }))
     setQueue((items) => (items.includes(id) ? items : [id, ...items]))
   }
 
@@ -852,8 +900,8 @@ export function MusicPlayerPage() {
     }
   }
 
-  function toggleFavorite(id = currentId) {
-    const entry = onlineResults.find((track) => track.id === id)
+  function toggleFavorite(id = currentId, item = null) {
+    const entry = item || onlineResults.find((track) => track.id === id)
     if (entry) persistExternalTrack(entry)
     setStored((value) => ({
       ...value,
@@ -868,27 +916,81 @@ export function MusicPlayerPage() {
     setQueue((items) => (items.includes(id) ? items : [...items, id]))
   }
 
+  function queuePlaylist(tracks, playNow = false) {
+    if (!tracks.length) return
+    setSourceTracks((items) => {
+      const previous = new Set(items.map((song) => song.id))
+      return [...items, ...tracks.filter((song) => !previous.has(song.id))]
+    })
+    const ids = tracks.map((song) => song.id)
+    if (!playNow) {
+      setQueue((items) => [...new Set([...items, ...ids])])
+      return
+    }
+    setQueue(ids)
+    setQueueLimit(80)
+    if (ids[0] !== currentId || audioRef.current?.paused) selectTrack(ids[0], true, tracks[0])
+  }
+
+  function showPlaylists(saved = false) {
+    if (saved && !sessions.qq) return selectSource('qq')
+    setQuery('')
+    setTab(saved ? 'playlists' : 'qq')
+    setShowSources(false)
+    requestAnimationFrame(() => libraryCard.current?.scrollIntoView({ block: 'start' }))
+  }
+
+  function renderTrack(item) {
+    return (
+      <LibraryRow
+        key={item.id}
+        track={item}
+        position={browsingPlaylists ? item.position : null}
+        active={item.id === currentId}
+        playing={playing}
+        loading={loading}
+        preview={preview}
+        favorite={stored.favorites.includes(item.id)}
+        onPlay={() => selectTrack(item.id, true, item)}
+        onFavorite={() => toggleFavorite(item.id, item)}
+        onQueue={() => addToQueue(item.id, item)}
+        onRemove={
+          item.source === '本机' || item.source === '用户 URL' ? () => removeImported(item) : undefined
+        }
+      />
+    )
+  }
+
   async function importFiles(event) {
     const files = [...(event.target.files || [])]
     if (!files.length) return
-    const audioFiles = files.filter(
-      (file) => file.type.startsWith('audio/') || /\.(mp3|wav|m4a|flac|ogg|aac)$/i.test(file.name),
+    const mediaFiles = files.filter(
+      (file) =>
+        isVideoFile(file) ||
+        file.type.startsWith('audio/') ||
+        /\.(mp3|wav|m4a|flac|ogg|aac)$/i.test(file.name),
     )
-    const lyricFiles = files.filter((file) => /\.lrc$/i.test(file.name))
+    const lyricFiles = files.filter(isLyricFile)
     const lyricMap = new Map()
-    await Promise.all(
-      lyricFiles.map(async (file) => {
-        lyricMap.set(file.name.replace(/\.lrc$/i, '').toLowerCase(), await file.text())
-      }),
-    )
-    if (!audioFiles.length) {
-      setError('请选择音频文件。也可以同时选择同名 .lrc 文件导入歌词。')
-      event.target.value = ''
+    event.target.value = ''
+    try {
+      for (const file of lyricFiles) {
+        lyricMap.set(file.name.replace(/\.[^.]+$/, '').toLowerCase(), await readLyricFile(file))
+      }
+    } catch (error) {
+      setError(error.message)
+      return
+    }
+    if (!mediaFiles.length) {
+      if (lyricFiles.length === 1 && track) {
+        updateLyrics(track.id, lyricMap.values().next().value)
+        setStage(true)
+      } else setError('请选择音频或视频及同名歌词，或单独选择一份歌词用于当前曲目。')
       return
     }
     const imported = []
     let failedToPersist = false
-    for (const [index, file] of audioFiles.entries()) {
+    for (const [index, file] of mediaFiles.entries()) {
       const id = `local-${typeof globalThis.crypto?.randomUUID === 'function' ? globalThis.crypto.randomUUID() : `${Date.now()}-${index}`}`
       const src = URL.createObjectURL(file)
       fileUrls.current.add(src)
@@ -900,14 +1002,13 @@ export function MusicPlayerPage() {
         artist: '本地文件',
         album: '本地音乐库',
         category: '本地',
-        description: file.type || '音频文件',
-        kind: 'music',
+        description: file.type || (isVideoFile(file) ? '视频文件' : '音频文件'),
+        kind: isVideoFile(file) ? 'video' : 'music',
         source: '本机',
         src,
         blob: file,
         lrc,
         coverHue: (index * 48 + 286) % 360,
-        lyrics: [['0:00', '本地音乐'], ...(lrc ? [] : [['0:06', '可在导入时选择同名 .lrc 歌词']])],
       }
       imported.push(item)
       try {
@@ -921,8 +1022,8 @@ export function MusicPlayerPage() {
     setQuery('')
     setTab('library')
     selectTrack(imported[0].id, true)
-    if (failedToPersist) setStorageNotice('部分音频仅在本页可用。请检查设备存储空间和站点权限。')
-    event.target.value = ''
+    if (imported[0].kind === 'video') setStage(true)
+    if (failedToPersist) setStorageNotice('部分文件仅在本页可用。请检查设备存储空间和站点权限。')
   }
 
   function addUrl() {
@@ -953,8 +1054,8 @@ export function MusicPlayerPage() {
     }
     setStored((value) => ({ ...value, imported: [...value.imported, item], lastId: id }))
     setQueue((items) => [...items, id])
+    beginTrack(item, true)
     setCurrentId(id)
-    autoplayRef.current = true
     setCustom({ title: '', artist: '', url: '', lrc: '' })
     setShowAdd(false)
   }
@@ -983,6 +1084,39 @@ export function MusicPlayerPage() {
     if (id === currentId) selectTrack(BUILTIN[0].id, false)
   }
 
+  const mediaProps = {
+    ref: bindMedia,
+    preload: 'metadata',
+    onPlaying: ({ currentTarget: media }) => {
+      if (media !== audioRef.current || media.paused || media.error) return
+      setTransport('playing')
+    },
+    onWaiting: ({ currentTarget: media }) => {
+      if (media !== audioRef.current || media.paused || media.error) return
+      setTransport('loading')
+    },
+    onPause: ({ currentTarget: media }) => {
+      if (media !== audioRef.current || !media.paused) return
+      setTransport('paused')
+    },
+    onTimeUpdate: (event) => setCurrentTime(event.currentTarget.currentTime),
+    onLoadedMetadata: ({ currentTarget: media }) => {
+      if (media !== audioRef.current || media.error || !media.readyState) return
+      setDuration(Number.isFinite(media.duration) ? media.duration : 0)
+      setOutcome('loaded')
+    },
+    onEnded: () =>
+      stored.repeat ? ((audioRef.current.currentTime = 0), startMedia(audioRef.current)) : skip(1),
+    onError: ({ currentTarget: media }) => {
+      if (media !== audioRef.current || !media.error || !media.getAttribute('src')) return
+      media.pause()
+      setTransport('paused')
+      setOutcome('failed')
+      if (!qqPlay)
+        setError(video ? '无法播放这个视频，请检查视频格式。' : '这首音频无法读取，请换一首或检查来源。')
+    },
+  }
+
   return (
     <div className="mp-page">
       <div className="mp-shell" data-testid="music-player-workbench">
@@ -992,7 +1126,7 @@ export function MusicPlayerPage() {
             className="mp-brand"
             onClick={() => go('today')}
             title="返回 SoulStack 首页"
-            aria-label="返回 SoulStack 首页"
+            aria-label="Folia，返回 SoulStack 首页"
           >
             <span className="mp-brand-mark">
               <Disc3 size={17} />
@@ -1034,22 +1168,13 @@ export function MusicPlayerPage() {
             </button>
           </div>
         </header>
-        <audio
-          ref={audioRef}
-          preload="metadata"
-          onPlay={() => setPlaying(true)}
-          onPause={() => setPlaying(false)}
-          onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
-          onLoadedMetadata={(event) => setDuration(event.currentTarget.duration)}
-          onEnded={() =>
-            stored.repeat ? ((audioRef.current.currentTime = 0), audioRef.current.play()) : skip(1)
-          }
-          onError={() => setError('这首音频无法读取，请换一首或检查 URL。')}
-        />
+        {!video && <audio key={mediaKey} {...mediaProps} />}
         <section className="mp-hero">
           <div className="mp-hero-copy">
             <span className="mp-eyebrow">
               <Radio size={14} /> {playbackLabel}
+              {preview && ' · QQ 音乐试听'}
+              {!failed && playInfo?.cached && <span>· 来自缓存</span>}
             </span>
             <h2>{track?.title || '选择一首音乐'}</h2>
             <p>
@@ -1057,7 +1182,7 @@ export function MusicPlayerPage() {
             </p>
             <div className="mp-hero-actions">
               <button type="button" className="mp-primary-button" onClick={togglePlayback}>
-                {playing ? <Pause size={17} /> : <Play size={17} />} {playing ? '暂停' : '播放'}
+                <PlayIcon loading={loading} playing={playing} size={17} /> {playAction}
               </button>
               <button
                 type="button"
@@ -1090,23 +1215,17 @@ export function MusicPlayerPage() {
           <div className="mp-hero-art">
             <div className="mp-carousel" aria-label="当前播放与相邻曲目">
               {carouselTracks.map((item, index) => (
-                <div
+                <button
                   key={item.id}
+                  type="button"
                   className={`mp-carousel-card mp-carousel-card-${index} ${item.id === currentId ? 'is-current' : ''}`}
                   onClick={() => selectTrack(item.id, true)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault()
-                      selectTrack(item.id, true)
-                    }
-                  }}
-                  role="button"
-                  tabIndex={0}
                   aria-label={`播放 ${item.title}`}
+                  aria-current={item.id === currentId ? 'true' : undefined}
                 >
                   <Cover track={item} />
-                  <span>{item.title}</span>
-                </div>
+                  <span className="mp-carousel-title">{item.title}</span>
+                </button>
               ))}
             </div>
             <Wave active={playing} />
@@ -1117,13 +1236,8 @@ export function MusicPlayerPage() {
           <button type="button" className="mp-icon-button" onClick={() => skip(-1)} aria-label="上一首">
             <SkipBack size={18} />
           </button>
-          <button
-            type="button"
-            className="mp-round-play"
-            onClick={togglePlayback}
-            aria-label={playing ? '暂停' : '播放'}
-          >
-            {playing ? <Pause size={20} /> : <Play size={20} />}
+          <button type="button" className="mp-round-play" onClick={togglePlayback} aria-label={playAction}>
+            <PlayIcon loading={loading} playing={playing} size={20} />
           </button>
           <button type="button" className="mp-icon-button" onClick={() => skip(1)} aria-label="下一首">
             <SkipForward size={18} />
@@ -1135,6 +1249,7 @@ export function MusicPlayerPage() {
               type="range"
               min="0"
               max={duration || 1}
+              disabled={!duration}
               step="0.1"
               value={Math.min(currentTime, duration || 1)}
               onChange={(event) => {
@@ -1172,7 +1287,7 @@ export function MusicPlayerPage() {
         </section>
 
         <div className="mp-grid">
-          <section className="mp-library-card">
+          <section className="mp-library-card" ref={libraryCard}>
             <div className="mp-card-head">
               <div>
                 <span className="mp-eyebrow">
@@ -1181,78 +1296,123 @@ export function MusicPlayerPage() {
                 <h3>你的音乐库</h3>
               </div>
               <div className="mp-card-actions">
-                <label className="mp-ghost-button mp-upload">
+                <label
+                  className="mp-ghost-button mp-upload"
+                  title="导入本机音频、视频和同名歌词，或单独为当前曲目导入歌词"
+                >
                   <Upload size={15} /> 导入文件
-                  <input type="file" accept="audio/*,.lrc" multiple onChange={importFiles} />
+                  <input
+                    type="file"
+                    aria-label="导入音频、视频或歌词"
+                    accept={['audio/*', videoFileTypes, lyricFileTypes].join(',')}
+                    multiple
+                    onChange={importFiles}
+                  />
                 </label>
                 <button type="button" className="mp-ghost-button" onClick={() => setShowAdd(true)}>
                   <Plus size={15} /> 添加 URL
                 </button>
-                <button type="button" className="mp-ghost-button" onClick={() => setShowSources(true)}>
+                <button
+                  type="button"
+                  className="mp-ghost-button"
+                  disabled={!logins.ready}
+                  onClick={() => setShowSources(true)}
+                >
                   <Settings2 size={15} /> 音源
                 </button>
               </div>
             </div>
+            {logins.error && (
+              <div className="mp-shelf-status is-error" role="alert">
+                <span>{logins.error}</span>
+                <button type="button" onClick={() => logins.restore()}>
+                  重试
+                </button>
+              </div>
+            )}
             <div className="mp-toolbar">
               <div className="mp-search">
                 <Search size={15} />
                 <input
                   aria-label="搜索曲库"
                   placeholder={
-                    tab === 'online' ? '搜索歌曲或艺术家，获取 30 秒试听' : '搜索曲名、艺术家或风格'
+                    tab === 'playlists'
+                      ? '搜索已导入歌单'
+                      : showQQ
+                        ? '搜索 QQ 音乐歌曲或歌手'
+                        : tab === 'online'
+                          ? '搜索歌曲或艺术家，获取 30 秒试听'
+                          : '搜索曲名、艺术家或风格'
                   }
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                 />
                 {query && (
-                  <button type="button" onClick={() => setQuery('')}>
+                  <button type="button" aria-label="清空曲库搜索" onClick={() => setQuery('')}>
                     <X size={14} />
                   </button>
                 )}
               </div>
               <div className="mp-tabs">
-                <button
-                  type="button"
-                  className={tab === 'library' ? 'is-active' : ''}
-                  onClick={() => setTab('library')}
-                >
-                  全部 {allTracks.length}
-                </button>
-                <button
-                  type="button"
-                  className={tab === 'favorites' ? 'is-active' : ''}
-                  onClick={() => setTab('favorites')}
-                >
-                  <Heart size={14} /> 收藏 {stored.favorites.length}
-                </button>
-                <button
-                  type="button"
-                  className={tab === 'online' ? 'is-active' : ''}
-                  onClick={() => setTab('online')}
-                >
-                  <Radio size={14} /> iTunes
-                </button>
-                <button
-                  type="button"
-                  className={tab === 'navidrome' ? 'is-active' : ''}
-                  onClick={() => setTab('navidrome')}
-                >
-                  Navidrome
-                </button>
-                <button
-                  type="button"
-                  className={tab === 'qq' ? 'is-active' : ''}
-                  onClick={() => setTab('qq')}
-                >
-                  QQ
-                </button>
-                <button
-                  type="button"
-                  className={tab === 'kugou' ? 'is-active' : ''}
-                  onClick={() => setTab('kugou')}
-                >
-                  酷狗
-                </button>
+                <div className="mp-tab-set">
+                  <button
+                    type="button"
+                    className={tab === 'library' ? 'is-active' : ''}
+                    onClick={() => setTab('library')}
+                  >
+                    全部 {allTracks.length}
+                  </button>
+                  <button
+                    type="button"
+                    className={tab === 'favorites' ? 'is-active' : ''}
+                    onClick={() => setTab('favorites')}
+                  >
+                    <Heart size={14} /> 收藏 {stored.favorites.length}
+                  </button>
+                  {qq.supported !== false && (
+                    <button
+                      type="button"
+                      className={tab === 'playlists' ? 'is-active' : ''}
+                      disabled={!logins.ready}
+                      onClick={() => showPlaylists(true)}
+                    >
+                      <ListMusic size={14} /> 歌单{qq.saved.length ? ' ' + qq.saved.length : ''}
+                    </button>
+                  )}
+                </div>
+                <div className="mp-tab-set">
+                  <button
+                    type="button"
+                    className={tab === 'online' ? 'is-active' : ''}
+                    onClick={() => setTab('online')}
+                  >
+                    <Radio size={14} /> iTunes
+                  </button>
+                  <button
+                    type="button"
+                    className={tab === 'navidrome' ? 'is-active' : ''}
+                    disabled={!logins.ready}
+                    onClick={() => selectSource('navidrome')}
+                  >
+                    Navidrome
+                  </button>
+                  <button
+                    type="button"
+                    className={tab === 'qq' ? 'is-active' : ''}
+                    disabled={!logins.ready}
+                    onClick={() => selectSource('qq')}
+                  >
+                    QQ 音乐
+                  </button>
+                  <button
+                    type="button"
+                    className={tab === 'kugou' ? 'is-active' : ''}
+                    disabled={!logins.ready}
+                    onClick={() => selectSource('kugou')}
+                  >
+                    酷狗
+                  </button>
+                </div>
               </div>
             </div>
             <div className="mp-track-list">
@@ -1264,33 +1424,59 @@ export function MusicPlayerPage() {
               {['online', 'navidrome', 'qq', 'kugou'].includes(tab) && onlineError && (
                 <div className="mp-online-status is-error">{onlineError}</div>
               )}
-              {(['online', 'navidrome', 'qq', 'kugou'].includes(tab) ? onlineResults : filteredTracks).map(
-                (item) => (
-                  <LibraryRow
-                    key={item.id}
-                    track={item}
-                    active={item.id === currentId}
-                    playing={playing}
-                    favorite={stored.favorites.includes(item.id)}
-                    onPlay={() => selectTrack(item.id, true, item)}
-                    onFavorite={() => toggleFavorite(item.id)}
-                    onQueue={() => addToQueue(item.id, item)}
-                    onRemove={
-                      item.source === '本机' || item.source === '用户 URL'
-                        ? () => removeImported(item)
-                        : undefined
-                    }
-                  />
-                ),
+              {browsingPlaylists ? (
+                <QQPlaylists
+                  key={tab + '-' + sessions.qq}
+                  library={qq}
+                  savedOnly={tab === 'playlists'}
+                  query={query}
+                  openQQ={() => showPlaylists()}
+                  openSaved={() => showPlaylists(true)}
+                  onPlayAll={(songs) => queuePlaylist(songs, true)}
+                  onQueueAll={queuePlaylist}
+                  cover={PlaylistCover}
+                  renderTrack={renderTrack}
+                />
+              ) : ['online', 'navidrome', 'qq', 'kugou'].includes(tab) ? (
+                <>
+                  {showQQ && (
+                    <button type="button" className="mp-shelf-return" onClick={() => setQuery('')}>
+                      <ListMusic size={15} /> 返回我的歌单
+                    </button>
+                  )}
+                  {onlineResults.map(renderTrack)}
+                </>
+              ) : (
+                <>
+                  {filteredTracks.slice(0, libraryLimit).map(renderTrack)}
+                  {filteredTracks.length > libraryLimit && (
+                    <button
+                      type="button"
+                      className="mp-shelf-more"
+                      onClick={() => setVisibleSourceSongs((n) => n + 100)}
+                    >
+                      显示更多曲目 · {libraryLimit} / {filteredTracks.length}
+                    </button>
+                  )}
+                </>
               )}
-              {['online', 'navidrome', 'qq', 'kugou'].includes(tab) && !query.trim() && (
+              {needsLogin && (
+                <div className="mp-empty">
+                  <p>{sourceLabels[tab]}</p>
+                  <button type="button" className="mp-primary-button" onClick={() => setShowSources(true)}>
+                    {tab === 'navidrome' ? '连接音乐库' : '扫码登录'}
+                  </button>
+                </div>
+              )}
+              {!browsingPlaylists && (tab === 'online' || activeSession) && query.trim().length < 2 && (
                 <div className="mp-empty">
                   <Radio size={24} />
-                  <p>搜索音源</p>
-                  <span>输入歌曲名或艺术家，获取歌曲列表。在线音源需要先连接。</span>
+                  <p>{activeSession ? sourceLabels[tab] + '已连接' : '搜索 iTunes 试听'}</p>
+                  <span>输入至少两个字，搜索歌曲或艺术家。</span>
                 </div>
               )}
               {['online', 'navidrome', 'qq', 'kugou'].includes(tab) &&
+                !needsLogin &&
                 query.trim().length > 1 &&
                 !onlineLoading &&
                 !onlineResults.length &&
@@ -1301,13 +1487,14 @@ export function MusicPlayerPage() {
                     <span>换一个关键词，或检查在线音源连接。</span>
                   </div>
                 )}
-              {!['online', 'navidrome', 'qq', 'kugou'].includes(tab) && !filteredTracks.length && (
-                <div className="mp-empty">
-                  <AudioLines size={24} />
-                  <p>还没有匹配的音乐</p>
-                  <span>导入本地音频，或添加你拥有使用权的音频 URL。</span>
-                </div>
-              )}
+              {!['online', 'navidrome', 'qq', 'kugou', 'playlists'].includes(tab) &&
+                !filteredTracks.length && (
+                  <div className="mp-empty">
+                    <AudioLines size={24} />
+                    <p>还没有匹配的音乐</p>
+                    <span>可一同导入本地音频、视频与同名歌词，也可添加你有权使用的音频 URL。</span>
+                  </div>
+                )}
             </div>
           </section>
 
@@ -1323,17 +1510,30 @@ export function MusicPlayerPage() {
                 <span className="mp-count-pill">{queueTracks.length}</span>
               </div>
               <div className="mp-queue-list">
-                {queueTracks.map((item, index) => (
+                {queueStart > 0 && (
+                  <button
+                    type="button"
+                    className="mp-shelf-more"
+                    onClick={() => setQueueLimit((n) => n + 100)}
+                  >
+                    显示之前的曲目
+                  </button>
+                )}
+                {queueTracks.slice(queueStart, queueStart + queueLimit).map((item, index) => (
                   <div
                     className={'mp-queue-row ' + (item.id === currentId ? 'is-current' : '')}
                     key={`${item.id}-${index}`}
                   >
                     <button
                       type="button"
-                      aria-label={(item.id === currentId && playing ? '暂停' : '播放') + item.title}
+                      aria-label={(item.id === currentId ? playAction : '播放') + item.title}
                       onClick={() => selectTrack(item.id, true)}
                     >
-                      {item.id === currentId && playing ? <Pause size={14} /> : <Play size={14} />}
+                      <PlayIcon
+                        loading={item.id === currentId && loading}
+                        playing={item.id === currentId && playing}
+                        size={14}
+                      />
                     </button>
                     <span>{item.title}</span>
                     <small>{item.id === currentId ? playbackLabel : item.category}</small>
@@ -1347,6 +1547,15 @@ export function MusicPlayerPage() {
                     </button>
                   </div>
                 ))}
+                {queueTracks.length > queueStart + queueLimit && (
+                  <button
+                    type="button"
+                    className="mp-shelf-more"
+                    onClick={() => setQueueLimit((n) => n + 100)}
+                  >
+                    显示更多队列曲目
+                  </button>
+                )}
                 {!queueTracks.length && <p className="mp-muted">从曲库加入下一首音乐。</p>}
               </div>
             </section>
@@ -1374,7 +1583,12 @@ export function MusicPlayerPage() {
         </div>
         {(error || storageNotice) && (
           <div className="mp-error" role="alert">
-            {error || storageNotice}
+            <span>{error || storageNotice}</span>
+            {error && failed && qqPlay && (
+              <button type="button" className="mp-retry" onClick={togglePlayback}>
+                重试
+              </button>
+            )}
             <button
               type="button"
               aria-label="关闭提示"
@@ -1455,16 +1669,42 @@ export function MusicPlayerPage() {
           </form>
         </div>
       )}
-      {showSources && (
-        <MusicSourceDialog initialProvider={tab} onConnect={connect} onClose={() => setShowSources(false)} />
+      {showSources && logins.ready && (
+        <MusicSourceDialog
+          initialProvider={tab}
+          sessions={sessions}
+          connections={logins.connections}
+          onShowPlaylists={qq.supported ? () => showPlaylists() : undefined}
+          onConnect={(connection) => {
+            const { provider } = connection
+            logins.connect(connection)
+            if (provider === 'qq') return showPlaylists()
+            setTab(provider)
+            setShowSources(false)
+          }}
+          onDisconnect={async (provider) => {
+            await logins.disconnect(provider)
+            setShowSources(false)
+          }}
+          onClose={() => setShowSources(false)}
+        />
       )}
-      {stage && typeof document !== 'undefined'
+      {(stage || video) && typeof document !== 'undefined'
         ? createPortal(
             <LyricsStage
+              open={stage}
+              videoProps={video ? mediaProps : null}
+              mediaRef={audioRef}
+              analyser={analyser}
+              formatTime={formatTime}
+              onLyrics={(text) => updateLyrics(track.id, text)}
               track={track}
               currentTime={currentTime}
               duration={duration}
               playing={playing}
+              loading={loading}
+              preview={preview}
+              playbackError={failed ? error : ''}
               onClose={() => setStage(false)}
               onToggle={togglePlayback}
               onPrev={() => skip(-1)}

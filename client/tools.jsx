@@ -16,7 +16,8 @@ import {
   ShieldAlert,
 } from 'lucide-react'
 import { listYearHolidays, PREVIEW_YEARS, VERIFIED_YEARS } from '../shared/holidays.mjs'
-import { Modal, Busy, api, formatDate, useStack } from './common'
+import { Busy, api, formatDate, useStack } from './common'
+import { Modal } from './page-shell'
 import './tools.css'
 
 function formatBytes(n) {

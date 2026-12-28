@@ -561,7 +561,9 @@ html[data-tone='dark'] .collection-list .cat-pill {
     min-height: 0;
     height: auto;
   }
-  .shell .collection-panel.lens .collection-list {
+  /* Only projects grow with the document. Task views scroll below a fixed
+     toolbar, independent of the order in which the two routes load. */
+  .shell .collection-panel.lens .collection-list[data-project-list] {
     overflow: visible;
     min-height: 110px;
   }

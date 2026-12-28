@@ -8,7 +8,8 @@ import {
   normalizeFieldName,
 } from '../shared/person-fields.mjs'
 import { FieldType, PresetOptions, optionsFrom, isChoice } from './typed-fields'
-import { api, Busy, Modal, useStack } from './common'
+import { api, Busy, useStack } from './common'
+import { Modal } from './page-shell'
 import './field-manager.css'
 
 function FieldRow({ field, busy, start, save }) {
