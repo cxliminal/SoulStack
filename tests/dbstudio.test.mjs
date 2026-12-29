@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { mkdtemp, rm, stat, symlink, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fixture } from './fixture.mjs'
@@ -131,6 +131,27 @@ test('SQL 词法分割与默认拒绝白名单：覆盖 PG/MySQL/MSSQL/SQLite �
   assert.equal(agg.nonNull, 3)
   assert.equal(agg.sum, 60)
   assert.equal(agg.avg, 20)
+})
+
+test('首次并发保存一批任务时只发布一个完整文件，重新加载后所有任务仍可读取', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'soulstack-first-save-'))
+  const prev = process.env.SOULSTACK_DBSTUDIO_KEY_FILE
+  t.after(async () => {
+    if (prev === undefined) delete process.env.SOULSTACK_DBSTUDIO_KEY_FILE
+    else process.env.SOULSTACK_DBSTUDIO_KEY_FILE = prev
+    resetKeyCache()
+    await rm(dir, { recursive: true, force: true })
+  })
+  process.env.SOULSTACK_DBSTUDIO_KEY_FILE = join(dir, 'local.key')
+  // Simulate two independent service instances sharing a newly created workspace.
+  const other = await import('../server/dbstudio-crypto.mjs?second-instance')
+  const jobs = Array.from({ length: 24 }, (_, i) => 'task-' + i)
+  const writes = jobs.map((id, i) => (i % 2 ? other.encryptSecret : encryptSecret)('测试数据', id))
+  const saved = await Promise.all(writes)
+  assert.deepEqual(await readdir(dir), ['local.key'])
+  resetKeyCache()
+  for (const [i, data] of saved.entries())
+    assert.deepEqual(await decryptSecret(data, jobs[i]), { ok: true, value: '测试数据' })
 })
 
 test('凭证信封加密：0o600 密钥文件、AAD 绑定防篡改、跨密钥 needs_reauth 降级及导出零凭据泄漏', async (t) => {

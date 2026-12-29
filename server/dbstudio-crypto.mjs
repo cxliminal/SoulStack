@@ -1,11 +1,9 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto'
-import { chmod, mkdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from 'node:crypto'
+import { chmod, link, mkdir, open, readFile, stat, unlink } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-let cachedKey = null
-let cachedPath = null
-let cachedKeyId = null
+let cached = null
 
 export function keyFilePath() {
   if (process.env.SOULSTACK_DBSTUDIO_KEY_FILE) return process.env.SOULSTACK_DBSTUDIO_KEY_FILE
@@ -14,49 +12,54 @@ export function keyFilePath() {
 }
 
 export function resetKeyCache() {
-  cachedKey = null
-  cachedPath = null
-  cachedKeyId = null
+  cached = null
 }
 
-async function loadOrCreateMasterKey() {
+function loadOrCreateMasterKey() {
   const file = keyFilePath()
-  if (cachedKey && cachedPath === file) {
-    return { key: cachedKey, keyId: cachedKeyId }
+  if (cached?.file !== file) {
+    // Batch imports start several writes together. Share initialization too.
+    const ready = loadKey(file).catch((error) => {
+      if (cached?.ready === ready) resetKeyCache()
+      throw error
+    })
+    cached = { file, ready }
   }
+  return cached.ready
+}
+
+async function loadKey(file) {
   await mkdir(dirname(file), { recursive: true, mode: 0o700 })
-  let key
+  let raw
   try {
-    const raw = await readFile(file)
-    if (raw.length === 32) {
-      key = raw
-    } else {
-      const hex = raw.toString('utf8').trim()
-      if (/^[0-9a-f]{64}$/i.test(hex)) key = Buffer.from(hex, 'hex')
-      else throw new Error('Invalid dbstudio master key length')
-    }
-    const st = await stat(file)
-    if ((st.mode & 0o077) !== 0) {
-      await chmod(file, 0o600).catch(() => {})
-    }
+    raw = await readFile(file)
   } catch (err) {
     if (err.code !== 'ENOENT') throw err
-    key = randomBytes(32)
+    // Publish the complete file without replacing a concurrent writer's file.
+    // All readers, including the losing writer, use the same validation below.
+    const staged = join(dirname(file), '.dbstudio-' + randomUUID())
+    const handle = await open(staged, 'wx', 0o600)
     try {
-      await writeFile(file, key, { mode: 0o600, flag: 'wx' })
-    } catch (writeErr) {
-      if (writeErr.code === 'EEXIST') {
-        key = await readFile(file)
-      } else {
-        throw writeErr
-      }
+      await handle.writeFile(randomBytes(32))
+      await handle.sync()
+      await link(staged, file).catch((error) => {
+        if (error.code !== 'EEXIST') throw error
+      })
+    } finally {
+      await handle.close().catch(() => {})
+      await unlink(staged)
     }
-    await chmod(file, 0o600).catch(() => {})
+    raw = await readFile(file)
   }
+  let key = raw
+  if (raw.length !== 32) {
+    const hex = raw.toString('utf8').trim()
+    if (!/^[0-9a-f]{64}$/i.test(hex)) throw new Error('Invalid dbstudio master key length')
+    key = Buffer.from(hex, 'hex')
+  }
+  const st = await stat(file)
+  if ((st.mode & 0o077) !== 0) await chmod(file, 0o600).catch(() => {})
   const keyId = createHash('sha256').update(key).digest('hex').slice(0, 16)
-  cachedKey = key
-  cachedPath = file
-  cachedKeyId = keyId
   return { key, keyId }
 }
 
