@@ -689,13 +689,21 @@ export function WidgetBoard({ catalog, actions, summary }) {
       const current = Number.parseFloat(styles.getPropertyValue('--widget-cell-size')) || 0
       if (Math.abs(current - cell) > 0.25) board.style.setProperty('--widget-cell-size', `${cell}px`)
     }
+    // The first set of square rows can add a non-overlay vertical scrollbar.
+    // Fit the new width before a horizontal gesture is mistaken for scrolling.
+    const fitBoard = () => {
+      const width = board.clientWidth
+      updateCellSize()
+      if (board.clientWidth !== width) updateCellSize()
+    }
     const schedule = () => {
       cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(updateCellSize)
+      if (document.hidden) fitBoard()
+      else frame = requestAnimationFrame(fitBoard)
     }
     // Commit the actual grid before the first paint. The mobile fallback has
     // different column and row sizes, so deferring this shifts the whole page.
-    updateCellSize()
+    fitBoard()
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule)
     observer?.observe(board)
     window.addEventListener('resize', schedule)

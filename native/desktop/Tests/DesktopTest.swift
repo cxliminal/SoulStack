@@ -342,6 +342,12 @@
             try await until("document.querySelector('main.page-tasks')")
             try sideButton(4)
             try await until("location.hash === '#today' && !document.querySelector('main.page-tasks')")
+            try await until("""
+                (() => {
+                    const board = document.querySelector('.widget-board')
+                    return board && board.scrollWidth <= board.clientWidth + 1
+                })()
+                """)
             guard NSEvent.isSwipeTrackingFromScrollEventsEnabled else { return }
             let preview = "document.documentElement.dataset.historySwipe"
             try wheel(.began, 18)

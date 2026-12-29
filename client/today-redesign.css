@@ -590,17 +590,6 @@
     overflow-y: auto;
     scrollbar-width: thin;
   }
-  .shell .page-today .today-rail > .week-slot .week.month-open .week-days {
-    gap: 2px;
-    margin-top: 6px;
-  }
-  .shell .page-today .today-rail > .week-slot .week.month-open .week-days button {
-    aspect-ratio: 1;
-    min-height: 28px;
-    padding: 2px 0;
-    border-radius: 50%;
-    align-content: center;
-  }
   .shell .page-today .today-rail > .week-slot .week-days button[aria-pressed='true'] {
     background: radial-gradient(
       circle at 33% 25%,
@@ -2031,30 +2020,6 @@ html[data-tone='dark'] .shell .page-today .widget-board-title {
   margin-top: 3px;
   font-size: 9px;
 }
-.shell .page-today .widget-item[data-widget-id='calendar'] .week-window,
-.shell .page-today .widget-item[data-widget-id='calendar'] .date-window,
-.shell .page-today .widget-item[data-widget-id='calendar'] .date-track {
-  height: auto !important;
-  min-height: 0;
-  overflow: visible;
-}
-.shell .page-today .widget-item[data-widget-id='calendar'] .week-days {
-  height: auto !important;
-  grid-auto-rows: 14px !important;
-  gap: 2px;
-  margin-top: 3px;
-}
-.shell .page-today .widget-item[data-widget-id='calendar'] .week-days button {
-  width: 24px;
-  height: 14px !important;
-  min-height: 0 !important;
-  max-width: 24px;
-  padding: 0;
-  font-size: 10px;
-}
-.shell .page-today .widget-item[data-widget-id='calendar'] .week-days button b {
-  font-size: 10px;
-}
 .shell .page-today .widget-item[data-widget-id='calendar'] .week-days .has-tasks,
 .shell .page-today .widget-item[data-widget-id='calendar'] .week-days .task-dot {
   width: 3px;
@@ -2119,10 +2084,6 @@ html[data-tone='dark'] .shell .page-today .widget-board-title {
   align-items: flex-start;
   justify-content: center;
   padding: 10px;
-}
-.shell .page-today .widget-item[data-widget-size='2x1'] .week-window {
-  max-height: 34px;
-  overflow: hidden;
 }
 .shell .page-today .widget-item[data-widget-size='1x1'] .agenda > .agenda-window > section + section,
 .shell .page-today .widget-item[data-widget-size='1x1'] .agenda .alarm:nth-of-type(n + 2),
@@ -2210,7 +2171,6 @@ html[data-tone='dark'] .shell .page-today .widget-board-title {
 .shell .page-today .widget-item[data-widget-size='2x1'] .weather-details,
 .shell .page-today .widget-item[data-widget-size='2x1'] .weather-card-header,
 .shell .page-today .widget-item[data-widget-size='2x1'] .weekday-names,
-.shell .page-today .widget-item[data-widget-size='2x1'] .week-window,
 .shell .page-today .widget-item[data-widget-size='2x1'] .agenda-window > section:nth-child(2),
 .shell .page-today .widget-item[data-widget-size='2x1'] .agenda-window .alarm:nth-of-type(n + 2) {
   display: none;
@@ -2230,10 +2190,6 @@ html[data-tone='dark'] .shell .page-today .widget-board-title {
 }
 .shell .page-today .widget-item[data-widget-size='2x1'] .week-heading {
   min-height: 20px;
-}
-.shell .page-today .widget-item[data-widget-size='2x1'] .week-days button {
-  min-height: 20px;
-  font-size: 11px;
 }
 
 /* Every logical tile owns its full square surface. The focus card was the one
@@ -2359,32 +2315,58 @@ html[data-tone='dark'] .shell .page-today .widget-board-title {
   padding: 14px 16px 12px;
   overflow: hidden;
 }
-.shell .page-today .widget-item[data-widget-id='calendar'] .week-window,
-.shell .page-today .widget-item[data-widget-id='calendar'] .date-window,
-.shell .page-today .widget-item[data-widget-id='calendar'] .date-track {
+.shell .page-today .widget-item[data-widget-id='calendar']:not([data-widget-size='1x1']) .week-window,
+.shell .page-today .widget-item[data-widget-id='calendar'] .date-track,
+.shell .page-today .widget-item[data-widget-id='calendar'] .date-preview {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
   min-height: 0;
   height: auto !important;
-  overflow: visible !important;
+}
+.shell .page-today .widget-item[data-widget-id='calendar'] .date-preview {
+  /* The off-screen month needs the same block size while following a swipe. */
+  bottom: 0;
+}
+.shell .page-today .widget-item[data-widget-id='calendar'][data-widget-size='1x1'] .week-heading .expand-month,
+.week-heading .calendar-day {
+  display: none;
+}
+.shell .page-today .widget-item[data-widget-id='calendar'][data-widget-size='1x1'] .week-heading > a {
+  flex-direction: column;
+  gap: 0;
+}
+.shell .page-today .widget-item[data-widget-id='calendar'][data-widget-size='1x1'] .calendar-day {
+  display: block;
+  font-size: clamp(14px, 17cqw, 24px);
+}
+.shell .page-today .widget-item[data-widget-id='calendar'][data-widget-size='2x1'] .week-window {
+  overflow: hidden auto;
+  scrollbar-width: thin;
+}
+.shell .page-today .widget-item[data-widget-id='calendar'][data-widget-size='2x1'] .week-days {
+  min-height: calc(var(--week-rows) * 26px);
 }
 .shell .page-today .widget-item[data-widget-id='calendar'] .week-days {
   flex: 1 1 auto;
-  grid-template-rows: repeat(6, minmax(0, 1fr));
+  container-type: size;
+  --day-gap: 2px;
+  grid-template-rows: repeat(var(--week-rows), minmax(0, 1fr));
   align-content: stretch;
   height: auto !important;
   min-height: 0;
   margin-top: 8px;
-  gap: 4px 5px;
+  gap: var(--day-gap);
 }
 .shell .page-today .widget-item[data-widget-id='calendar'] .week-days button {
-  width: 100%;
-  max-width: none;
-  height: 100% !important;
-  min-height: 0 !important;
+  /* The grid can have one, four, five or six rows. Fit the shorter axis. */
+  --row-size: calc((100cqh + var(--day-gap)) / var(--week-rows) - var(--day-gap));
+  width: min(100%, var(--row-size), 46px);
+  height: auto;
+  min-height: 0;
   padding: 0;
-  border-radius: 12px;
+  aspect-ratio: 1;
+  place-self: center;
 }
 
 /* Keep the snap grid in the DOM for geometry and accessibility while making
@@ -2598,7 +2580,14 @@ html[data-tone='dark'] .shell .page-today .widget-board-title {
   width: 16px;
   height: 16px;
 }
-.shell .page-today .widget-item[data-widget-id='calendar'] .week-arrows button,
+.shell .page-today .widget-item[data-widget-id='calendar'] .week-arrows .link {
+  flex: none;
+  justify-content: center;
+  gap: 0;
+  white-space: nowrap;
+  line-height: 1.2;
+}
+.shell .page-today .widget-item[data-widget-id='calendar'] .week-arrows .icon,
 .shell .page-today .widget-item[data-widget-id='calendar'] .week-heading button {
   width: 26px;
   height: 26px;
@@ -2613,14 +2602,10 @@ html[data-tone='dark'] .shell .page-today .widget-board-title {
   font-size: 10px;
   font-weight: 700;
 }
-.shell .page-today .widget-item[data-widget-id='calendar'] .week-days {
-  gap: 4px 5px;
-  margin-top: 8px;
-}
 .shell .page-today .widget-item[data-widget-id='calendar'] .week-days button {
   position: relative;
   border: 1px solid transparent;
-  border-radius: 13px;
+  border-radius: 50%;
   background: rgb(255 255 255 / 0.045);
   color: color-mix(in srgb, var(--lens-ink, #123e39) 92%, transparent);
   transition:
@@ -2634,7 +2619,12 @@ html[data-tone='dark'] .shell .page-today .widget-board-title {
   background: rgb(255 255 255 / 0.26);
   transform: translateY(-1px);
 }
-.shell .page-today .widget-item[data-widget-id='calendar'] .week-days button[aria-pressed='true'] {
+.shell .page-today .widget-item[data-widget-id='calendar'] .week-days button[data-today]:not([data-chosen]) {
+  opacity: 1;
+  color: var(--lens-ink);
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+.shell .page-today .widget-item[data-widget-id='calendar'] .week-days button[data-chosen] {
   border-color: rgb(255 255 255 / 0.7);
   background: rgb(255 255 255 / 0.68);
   box-shadow:
@@ -2651,10 +2641,14 @@ html[data-tone='dark'] .shell .page-today .widget-board-title {
   font-size: 12px;
   font-weight: 680;
 }
-.shell .page-today .widget-item[data-widget-id='calendar'] .week-days button .has-tasks,
-.shell .page-today .widget-item[data-widget-id='calendar'] .week-days button .task-dot {
+.shell .page-today .widget-item[data-widget-id='calendar'] .week-days button .has-tasks {
+  bottom: 9%;
   background: #168f88;
-  box-shadow: 0 0 0 2px rgb(255 255 255 / 0.34);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.6);
+}
+html[data-tone='dark'] .shell .page-today .widget-item[data-widget-id='calendar'] .week-days button:not([data-chosen]) .has-tasks {
+  background: #8afae2;
+  box-shadow: 0 0 0 1px rgb(6 40 51 / 0.52);
 }
 
 /* Make the entire focus surface a clear detail affordance while preserving
@@ -3326,10 +3320,6 @@ html[data-tone='dark'] .shell .page-today .widget-board.overview.today-layout {
 .shell .page-today .widget-item[data-widget-id='weather'] .weather-chart-labels b {
   color: var(--lens-muted);
 }
-.shell .page-today .widget-item[data-widget-id='calendar'] .week-days {
-  grid-template-rows: repeat(var(--week-rows), minmax(0, 1fr));
-  flex: 1;
-}
 .shell .page-today .widget-item[data-widget-id='calendar'] .week-days button b {
   white-space: nowrap;
   line-height: 1;
@@ -3341,7 +3331,7 @@ html[data-tone='dark'] .shell .page-today .widget-board.overview.today-layout {
   .shell .page-today .widget-item[data-widget-id='weather'] .weather-metrics span:nth-child(3) { display:none; }
   .shell .page-today .widget-item[data-widget-id='weather'] .weather-metrics { padding: 0 10px 5px; gap: 6px; }
   .shell .page-today .widget-item[data-widget-id='calendar'] .week { padding: 10px; }
-  .shell .page-today .widget-item[data-widget-id='calendar'] .week-days { gap: 2px; margin-top: 2px; }
+  .shell .page-today .widget-item[data-widget-id='calendar'] .week-days { margin-top: 2px; }
   .shell .page-today .widget-item[data-widget-id='calendar'] .week-heading > a svg { display:none; }
 }
 @container tile (max-width: 251px) {
@@ -3391,16 +3381,12 @@ html[data-tone='dark'] .shell .page-today .widget-board.overview.today-layout {
   .shell .page-today .widget-item[data-widget-id='calendar'] .week-heading > a { font-size: 12px; }
   .shell .page-today .widget-item[data-widget-id='calendar'] .calendar-year { display:none; }
   .shell .page-today .widget-item[data-widget-id='calendar'] .week-arrows button { padding:0; width:26px; height:26px; font-size:10px; }
-  .shell .page-today .widget-item[data-widget-id='calendar'] .week-arrows button.link { white-space:nowrap; width:auto; border:0; padding-inline:2px; background:none; }
+  .shell .page-today .widget-item[data-widget-id='calendar'] .week-arrows button.link { border:0; background:none; }
   .shell .page-today .widget-item[data-widget-id='calendar'] .week-window,
   .shell .page-today .widget-item[data-widget-id='calendar'] .weekday-names { margin-top: 2px; }
   .shell .page-today .widget-item[data-widget-id='calendar'] .weekday-names { font-size: 9px; }
-  .shell .page-today .widget-item[data-widget-id='calendar'] .week-days { gap:0; margin:0; }
-  .shell .page-today .widget-item[data-widget-id='calendar'] .week-days button { border-radius: 50%; gap:0; padding:0; }
-  .shell .page-today .widget-item[data-widget-id='calendar'] .week-days button b { font-size: clamp(10px, 6cqw, 12px); }
-  .shell .page-today .widget-item[data-widget-id='calendar'] .week-days button .has-tasks {
-    position: absolute; bottom: 0; width: 3px; height: 3px; box-shadow:none;
-  }
+  .shell .page-today .widget-item[data-widget-id='calendar'] .week-days { --day-gap: 0px; gap:0; margin:0; }
+  .shell .page-today .widget-item[data-widget-id='calendar'] .week-days button b { font-size: clamp(9px, 6cqw, 12px); }
 }
 @container tile (max-width: 120px) {
   .shell .page-today .widget-item[data-widget-id='folia'] .folia-home-card {
@@ -3417,7 +3403,7 @@ html[data-tone='dark'] .shell .page-today .widget-board.overview.today-layout {
   .shell .page-today .widget-item[data-widget-id='reminders'] .agenda .alarm { min-height:0; border:0; }
   .shell .page-today .widget-item[data-widget-id='reminders'] .agenda-window section .alarm span { margin: 0; }
 }
-@container tile (max-width: 251px) {
+@container tile (max-width: 280px) {
   .shell .page-today .widget-item[data-widget-id='calendar'] .week-heading .expand-month {
     display: inline-flex;
     padding: 0;
@@ -3426,11 +3412,35 @@ html[data-tone='dark'] .shell .page-today .widget-board.overview.today-layout {
   }
   .shell .page-today .widget-item[data-widget-id='calendar'] .week-arrows button.link {
     font-size: 0;
-    width: 24px;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border-radius: 50%;
   }
   .shell .page-today .widget-item[data-widget-id='calendar'] .week-arrows .link::after {
     content: '今';
-    font-size: 10px;
+    font-size: 12px;
+  }
+}
+@container tile (max-width: 205px) {
+  .shell .page-today .widget-item[data-widget-id='calendar'] .week-days button {
+    border: 0;
+  }
+  .shell .page-today .widget-item[data-widget-id='calendar'] .week-days button[data-today]:not([data-chosen]) {
+    box-shadow: inset 0 0 0 1px currentColor;
+  }
+  .shell .page-today .widget-item[data-widget-id='calendar'] .week-days button .has-tasks {
+    inset: 0 0 auto auto;
+  }
+}
+@container tile (max-width: 170px) {
+  .shell .page-today .widget-item[data-widget-id='calendar'] .week > .line {
+    gap: 0;
+  }
+  .shell .page-today .widget-item[data-widget-id='calendar'] .week .line button {
+    width: 22px;
+    height: 22px;
+    padding: 0;
   }
 }
 @container tile (max-width: 118px) {

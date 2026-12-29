@@ -1,4 +1,4 @@
-// Check the actual widget surfaces at rest and on hover in both themes.
+// Check the actual widget surfaces at rest, on hover and after changing dates.
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { DateTime } from 'luxon'
@@ -41,9 +41,17 @@ try {
       }),
     )
   })
+  const response = await page.request.post(url + '/api/records', {
+    headers: { 'X-Soul-Stack': 'local' },
+    data: { kind: 'task', op: 'create', changes: { title: '检查日历标记', planDate: now.toISODate() } },
+  })
+  assert.ok(response.ok())
   await page.goto(url + '/#today')
   const card = page.locator('.folia-home-card')
-  await card.waitFor()
+  const selected = page.locator('.week-days [data-date][aria-pressed=true]')
+  const today = page.locator('.week-days [aria-current=date]')
+  const back = page.getByRole('button', { name: '回到今天', exact: true })
+  await today.locator('.has-tasks').waitFor()
 
   // A shadow clipped by a rectangular parent used to darken both corners.
   // A solid backing keeps the comparison independent of wallpaper decoding.
@@ -102,7 +110,107 @@ try {
   await panel.getByRole('button', { name: '完成', exact: true }).click()
   await checkTheme('dark')
 
-  console.log(engine + ' 首页深浅主题和 Folia 圆角通过')
+  const checkCalendar = async () => {
+    const day = await selected.boundingBox()
+    const number = await selected.locator('b').boundingBox()
+    assert.ok(day.width > 10 && Math.abs(day.width - day.height) < 1, JSON.stringify(day))
+    for (const [pos, size] of [
+      ['x', 'width'],
+      ['y', 'height'],
+    ])
+      assert.ok(Math.abs(day[pos] + day[size] / 2 - number[pos] - number[size] / 2) < 1, pos)
+    assert.ok(
+      await back.evaluate((el) => {
+        const line = el.closest('.line')
+        const bounds = line.getBoundingClientRect()
+        const rect = el.getBoundingClientRect()
+        const arrows = el.parentElement.getBoundingClientRect()
+        const heading = line.querySelector('.expand-month').getBoundingClientRect()
+        return (
+          el.scrollWidth <= el.clientWidth + 1 &&
+          el.scrollHeight <= el.clientHeight + 1 &&
+          rect.left >= heading.right - 1 &&
+          arrows.right <= bounds.right + 1 &&
+          rect.top >= bounds.top &&
+          rect.bottom <= line.nextElementSibling.getBoundingClientRect().top
+        )
+      }),
+      '回到今天应完整显示在标题行',
+    )
+  }
+  await page.locator('.week-days [data-date="2026-12-25"]').click()
+  await back.waitFor()
+  assert.ok(await today.locator('.has-tasks').isVisible())
+  assert.ok(
+    await today.evaluate((el) => {
+      const ring = getComputedStyle(el)
+      const ordinary = getComputedStyle(el.nextElementSibling)
+      return ring.boxShadow !== ordinary.boxShadow || ring.borderColor !== ordinary.borderColor
+    }),
+    '今天应有独立于待办点的描边',
+  )
+  for (const [width, height] of [
+    [1440, 900],
+    [1280, 720],
+    [1024, 768],
+    [880, 550],
+    [390, 844],
+    [320, 680],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+    await checkCalendar()
+  }
+  await selected.press('PageUp')
+  assert.equal(await page.locator('.week-days [data-date]').count(), 42)
+  await checkCalendar()
+  await page.locator('.expand-month').click()
+  assert.equal(await page.locator('.week-days [data-date]').count(), 7)
+  await checkCalendar()
+  await back.click()
+  assert.equal(await today.getAttribute('aria-pressed'), 'true')
+  await page.locator('.expand-month').click()
+  await selected.press('PageDown')
+  await selected.press('PageDown')
+  assert.equal(await page.locator('.week-days [data-date]').count(), 28)
+  await checkCalendar()
+  await back.click()
+
+  // The adjacent month also needs a measurable grid before the gesture ends.
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  const frame = page.locator('.week-window')
+  await frame.scrollIntoViewIfNeeded()
+  const { x, y, width, height } = await frame.boundingBox()
+  await page.mouse.move(x + width * 0.75, y + height / 2)
+  await page.mouse.down()
+  await page.mouse.move(x + width * 0.35, y + height / 2, { steps: 8 })
+  const preview = frame.locator('.date-preview button').first()
+  await preview.waitFor()
+  const tile = await preview.boundingBox()
+  assert.ok(tile.width > 10 && Math.abs(tile.width - tile.height) < 1)
+  await page.mouse.up()
+  await frame.locator('[data-date="2027-01-28"][aria-pressed=true]').waitFor()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await back.click()
+
+  await page.setViewportSize({ width: 1440, height: 900 })
+  async function resizeCalendar(size) {
+    await page.getByRole('button', { name: '编辑组件' }).click()
+    const saved = page.waitForResponse('**/api/home-layout')
+    await page.locator('[data-widget-id="calendar"] select').selectOption(size)
+    assert.ok((await saved).ok())
+    await page.getByRole('button', { name: '完成', exact: true }).click()
+  }
+  await resizeCalendar('2x1')
+  await page.waitForFunction(() => {
+    const frame = document.querySelector('.week-window').getBoundingClientRect()
+    const day = document.querySelector('.week-days [aria-current=date]').getBoundingClientRect()
+    return day.height >= 20 && day.top >= frame.top - 1 && day.bottom <= frame.bottom + 1
+  })
+  await resizeCalendar('1x1')
+  assert.ok(await page.locator('.week-heading .calendar-day').isVisible())
+  assert.ok(await page.locator('.expand-month').isHidden())
+  console.log(engine + ' 首页深浅主题、Folia 圆角、月历和周历通过')
 } finally {
   await browser?.close()
   await app.locals.closeAgents()
