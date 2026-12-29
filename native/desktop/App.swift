@@ -23,7 +23,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let service = LocalService()
     let meetingAudio = SystemAudio()
     let voiceSnapshot = VoiceSnapshot()
-    let locationBridge = LocationBridge()
+    lazy var locationBridge = LocationBridge()
     var workspace: Workspace { service.workspace }
     var window: NSWindow!
     var web: WKWebView!
@@ -115,6 +115,20 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate {
             config.preferences.inactiveSchedulingPolicy = .none
             let diagnostic = """
                     window.desktopErrors = []
+                    // Resolve the fixture coordinates locally, including on cold launch and reload.
+                    const fetchResource = window.fetch.bind(window)
+                    window.fetch = (resource, options) => {
+                        const url = new URL(resource.url || resource, location.href)
+                        if (url.hostname === 'api.bigdatacloud.net') {
+                            return Promise.resolve(Response.json({ city: '测试城市' }))
+                        }
+                        if (url.hostname === 'api.open-meteo.com') {
+                            return Promise.resolve(Response.json({
+                                current: { temperature_2m: 19, weather_code: 0, is_day: 1 }
+                            }))
+                        }
+                        return fetchResource(resource, options)
+                    }
                     window.addEventListener('error', e => desktopErrors.push(e.message || e.target.src || e.target.href || 'resource error'), true)
                     window.addEventListener('unhandledrejection', e => desktopErrors.push(String(e.reason)))
                     const oldError = console.error

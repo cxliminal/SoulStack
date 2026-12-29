@@ -4,6 +4,7 @@ import {
   fetchLiveWeather,
   getWeatherScenario,
   readWeather,
+  requestWeatherLocation,
   scenarioFromCode,
 } from '../client/weather-state.js'
 import { startWeatherCanvas, weatherFps, weatherScale } from '../client/weather-canvas.mjs'
@@ -137,4 +138,93 @@ test('保留零度和真实的零值，缺失气象字段不会伪装成零', as
   assert.equal(data.hourly[1].probability, null)
   current.temperature_2m = null
   await assert.rejects(fetchLiveWeather(location), /没有当地实况/)
+})
+
+function locationFixture(t, postMessage, userAgent = 'SoulStackDesktop/1') {
+  const calls = []
+  const globals = {
+    window: { webkit: { messageHandlers: { soulLocation: postMessage && { postMessage } } } },
+    navigator: {
+      userAgent,
+      geolocation: {
+        getCurrentPosition(success) {
+          calls.push('browser')
+          success({ coords: { latitude: 30, longitude: 120 } })
+        },
+      },
+    },
+  }
+  for (const [name, value] of Object.entries(globals)) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, name)
+    Object.defineProperty(globalThis, name, { configurable: true, value })
+    t.after(() => {
+      if (original) Object.defineProperty(globalThis, name, original)
+      else delete globalThis[name]
+    })
+  }
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    calls.push(url)
+    if (url === '/api/weather/location')
+      return Response.json({ city: '估算城市', latitude: 31, longitude: 121 })
+    if (url.startsWith('https://api.bigdatacloud.net/')) return Response.json({ city: '测试城市' })
+    throw Error('意外请求')
+  })
+  return calls
+}
+
+test('天气组件重挂载或同时刷新时只请求一次定位，结束后允许手动重定位', async (t) => {
+  const requests = []
+  const calls = locationFixture(t, async (request) => {
+    requests.push(request)
+    return { latitude: 30, longitude: 120, accuracy: 1000 }
+  })
+  const results = await Promise.all([requestWeatherLocation(), requestWeatherLocation()])
+  assert.equal(requests.length, 1)
+  assert.equal(calls.length, 1)
+  assert.ok(results.every((location) => location.source === 'native' && location.city === '测试城市'))
+  await requestWeatherLocation(true)
+  assert.deepEqual(
+    requests.map((request) => request.source),
+    ['automatic', 'user'],
+  )
+})
+
+test('桌面定位失败、拒绝、超时或桥接缺失时都不会发起第二次网页授权', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let next
+  const calls = locationFixture(t, () => next())
+  for (const message of ['定位请求正在进行中', '定位响应超时', '定位权限未开启', '系统定位服务未开启']) {
+    next = async () => {
+      throw Error(message)
+    }
+    assert.equal((await requestWeatherLocation()).source, 'ip')
+  }
+  next = () => new Promise(() => {})
+  const pending = requestWeatherLocation()
+  t.mock.timers.tick(30_000)
+  assert.equal((await pending).source, 'ip')
+  delete window.webkit
+  assert.equal((await requestWeatherLocation()).source, 'ip')
+  assert.deepEqual(calls, Array(6).fill('/api/weather/location'))
+})
+
+test('系统清除授权记录时保留再次授权提示，地理编码失败只回退一次', async (t) => {
+  const calls = locationFixture(t, async () => ({ authorizationRequired: true }))
+  const estimated = await requestWeatherLocation()
+  assert.equal(estimated.source, 'ip')
+  assert.equal(estimated.authorizationRequired, true)
+  window.webkit.messageHandlers.soulLocation.postMessage = async () => ({ latitude: 30, longitude: 120 })
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    calls.push(url)
+    throw Error('离线')
+  })
+  await assert.rejects(requestWeatherLocation(true), /城市名称获取失败/)
+  assert.equal(calls.filter((url) => url === '/api/weather/location').length, 2)
+  assert.ok(!calls.includes('browser'))
+})
+
+test('普通网页继续使用浏览器定位', async (t) => {
+  const calls = locationFixture(t, null, 'Mozilla/5.0')
+  assert.equal((await requestWeatherLocation()).source, 'browser')
+  assert.equal(calls[0], 'browser')
 })

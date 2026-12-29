@@ -16,7 +16,7 @@ import {
   SunMedium,
   Wind,
 } from 'lucide-react'
-import { WEATHER_SCENARIOS, getWeatherScenario, useWeather } from './weather-state'
+import { WEATHER_SCENARIOS, getWeatherScenario, locationPermissionHint, useWeather } from './weather-state'
 
 const weatherIcons = {
   location: LocateFixed,
@@ -145,7 +145,9 @@ export function WeatherCard() {
   const estimated = location?.approximate || location?.source === 'ip'
   const stale = controls.status === 'stale'
   const compactStatus = stale ? '缓存' : estimated ? '估算' : ''
-  const summary = [locationLabel, statusLabel, hasReading && display.label, controls.error]
+  const permissionHint = location?.authorizationRequired ? locationPermissionHint : ''
+  const retryLabel = controls.error && location && !permissionHint ? '重试' : '重新定位'
+  const summary = [locationLabel, statusLabel, hasReading && display.label, permissionHint, controls.error]
     .filter(Boolean)
     .join(' · ')
   return (
@@ -214,15 +216,17 @@ export function WeatherCard() {
         <button
           type="button"
           className="weather-refresh"
+          title={permissionHint || controls.error || retryLabel}
+          aria-label={retryLabel}
           onClick={retry}
           disabled={controls.status === 'loading'}
         >
-          <LocateFixed size={13} /> {controls.error && location ? '重试' : '重新定位'}
+          <LocateFixed size={13} /> {retryLabel}
         </button>
       </div>
       <div id="weather-details" className="weather-details weather-details-open">
         <div className="weather-detail-head">
-          <p>{controls.error || display.hint}</p>
+          <p>{controls.error || permissionHint || display.hint}</p>
           {controls.error && (
             <button type="button" className="weather-retry" onClick={retry}>
               <RefreshCw size={13} /> 重试

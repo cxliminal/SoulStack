@@ -283,6 +283,47 @@ try {
     assert.equal(await page.locator('.widget-item').count(), 7)
   }
   assert.equal(writes.length, beforeReset, '空布局不能触发浏览器回写')
+
+  // After a permission reset, automatic refresh should explain the estimate.
+  // Only an explicit retry asks the native bridge for permission again.
+  await page.evaluate(() => localStorage.removeItem('soulstack.weather.live.v2'))
+  await page.addInitScript(() => {
+    window.locationCalls = []
+    navigator.geolocation.getCurrentPosition = () => window.locationCalls.push('browser')
+    const soulLocation = {
+      async postMessage({ source }) {
+        window.locationCalls.push(source)
+        if (source === 'user') sessionStorage.setItem('granted', 'yes')
+        return sessionStorage.getItem('granted')
+          ? { latitude: 30, longitude: 120 }
+          : { authorizationRequired: true }
+      },
+    }
+    window.webkit = { messageHandlers: { soulLocation } }
+  })
+  await page.route('https://api.bigdatacloud.net/**', (route) =>
+    route.fulfill({ json: { city: '授权城市' } }),
+  )
+  await page.reload()
+  const relocate = page.getByRole('button', { name: '重新定位', exact: true })
+  await page.locator('.weather-hourly-chart').waitFor()
+  assert.match(await relocate.getAttribute('title'), /macOS.*定位权限/)
+  assert.match(await card(page, 'weather').innerText(), /网络推测/)
+  const estimate = await page.evaluate(() => JSON.parse(localStorage.getItem('soulstack.weather.live.v2')))
+  await relocate.click()
+  await card(page, 'weather').getByText('授权城市', { exact: true }).waitFor()
+  assert.doesNotMatch(await relocate.getAttribute('title'), /定位权限/)
+  assert.deepEqual(await page.evaluate(() => window.locationCalls), ['automatic', 'user'])
+  await page.reload()
+  await card(page, 'weather').getByText('授权城市', { exact: true }).waitFor()
+  assert.deepEqual(await page.evaluate(() => window.locationCalls), [])
+  // A late grant should replace a stale network estimate automatically.
+  await page.evaluate((old) => {
+    localStorage.setItem('soulstack.weather.live.v2', JSON.stringify({ ...old, fetchedAt: 0 }))
+  }, estimate)
+  await page.reload()
+  await card(page, 'weather').getByText('授权城市', { exact: true }).waitFor()
+  assert.deepEqual(await page.evaluate(() => window.locationCalls), ['automatic'])
   assert.deepEqual(errors, [])
   console.log(
     '首页组件通过双设备读写、城市回退、24 小时实况、横屏、鼠标拖拽与撤销、碰撞、自动排版、键盘缩放、隐藏状态、尺寸、富文本/图片/快捷操作、刷新、静默读取和关联待办专注检查',

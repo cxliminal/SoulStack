@@ -19,10 +19,13 @@ export {
 
 const weatherApi = 'https://api.open-meteo.com/v1/forecast'
 const geolocationTimeout = 9000
-const nativeLocationTimeout = 24000
+// Leave time for the two 12 s native phases and the WebKit reply.
+const nativeLocationTimeout = 26000
 const reverseGeocodeTimeout = 6000
 const ipLocationTimeout = 8000
 const cacheTtl = 15 * 60 * 1000
+export const locationPermissionHint =
+  'macOS 未确认上次的定位权限，可能是授权超时或权限已重置。点「重新定位」可再次申请。'
 
 const numberOr = (value, fallback = 0) =>
   value != null && value !== '' && Number.isFinite(Number(value)) ? Number(value) : fallback
@@ -51,22 +54,30 @@ function normalizeLocation(latitude, longitude, extra = {}) {
   }
 }
 
-async function getNativeLocation() {
-  const handler = typeof window !== 'undefined' ? window.webkit?.messageHandlers?.soulLocation : null
+function usesNativeLocation() {
+  return (
+    typeof globalThis.window?.webkit?.messageHandlers?.soulLocation?.postMessage === 'function' ||
+    globalThis.navigator?.userAgent?.includes('SoulStackDesktop/')
+  )
+}
+
+async function getNativeLocation(userInitiated) {
+  const handler = globalThis.window?.webkit?.messageHandlers?.soulLocation
   if (!handler?.postMessage) throw new Error('当前环境不支持原生定位')
-  let result
+  let result, timer
   try {
     result = await Promise.race([
-      handler.postMessage({ action: 'request' }),
-      new Promise((_, reject) =>
-        setTimeout(() => reject(new Error('原生定位响应超时')), nativeLocationTimeout),
-      ),
+      handler.postMessage({ action: 'request', source: userInitiated ? 'user' : 'automatic' }),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('原生定位响应超时')), nativeLocationTimeout)
+      }),
     ])
-  } catch (error) {
-    if (/权限未开启|系统设置/.test(error?.message || '')) error.code = 'permission-denied'
-    throw error
+  } finally {
+    clearTimeout(timer)
   }
-  if (!Number.isFinite(Number(result?.latitude)) || !Number.isFinite(Number(result?.longitude)))
+  if (result?.authorizationRequired)
+    throw Object.assign(new Error(locationPermissionHint), { authorizationRequired: true })
+  if (!Number.isFinite(result?.latitude) || !Number.isFinite(result?.longitude))
     throw new Error(result?.error || '原生定位失败')
   return normalizeLocation(result.latitude, result.longitude, {
     accuracy: numberOr(result.accuracy),
@@ -158,43 +169,33 @@ async function getIpLocation() {
   }
 }
 
-async function getBrowserLocation() {
-  const reverseOrApproximate = async (location) => {
+async function resolveWeatherLocation(userInitiated) {
+  // A native failure must never start a second permission flow in WKWebView.
+  let coordinates
+  try {
+    coordinates = usesNativeLocation()
+      ? await getNativeLocation(userInitiated)
+      : await getBrowserCoordinates()
+    return await reverseGeocode(coordinates)
+  } catch (error) {
     try {
-      return await reverseGeocode(location)
+      const estimate = await getIpLocation()
+      if (error?.authorizationRequired) estimate.authorizationRequired = true
+      return estimate
     } catch {
-      try {
-        return await getIpLocation()
-      } catch {
-        throw new Error('城市名称获取失败')
-      }
+      if (coordinates) throw new Error('城市名称获取失败')
+      throw error
     }
   }
-  let lastError
-  try {
-    const location = await getNativeLocation()
-    return await reverseOrApproximate(location)
-  } catch (error) {
-    lastError = error
-  }
-  if (lastError?.code === 'permission-denied') {
-    try {
-      return await getIpLocation()
-    } catch {
-      throw lastError
-    }
-  }
-  try {
-    const location = await getBrowserCoordinates()
-    return await reverseOrApproximate(location)
-  } catch (error) {
-    lastError = error
-  }
-  try {
-    return await getIpLocation()
-  } catch {
-    throw lastError || new Error('暂时无法获取位置')
-  }
+}
+
+// A card may remount while the system permission sheet is still visible.
+let locationInFlight
+export function requestWeatherLocation(userInitiated = false) {
+  locationInFlight ??= resolveWeatherLocation(userInitiated).finally(() => {
+    locationInFlight = null
+  })
+  return locationInFlight
 }
 
 function nearestHourIndex(times, currentTime) {
@@ -290,7 +291,7 @@ export async function fetchLiveWeather(location, signal) {
   return weather
 }
 
-async function requestLiveWeather(previous) {
+async function requestLiveWeather(previous, forceLocation) {
   const controller = new AbortController()
   const timeout = setTimeout(
     () => controller.abort(),
@@ -302,8 +303,11 @@ async function requestLiveWeather(previous) {
       Number.isFinite(previousLocation?.latitude) &&
       Number.isFinite(previousLocation?.longitude) &&
       previousLocation?.label &&
+      // A grant may arrive after a timeout. At the next weather update, check
+      // native status again instead of keeping the approximate city forever.
+      !(previousLocation.approximate && usesNativeLocation()) &&
       !['当前位置', '定位不可用'].includes(previousLocation.label)
-    const location = reusable ? previousLocation : await getBrowserLocation()
+    const location = reusable ? previousLocation : await requestWeatherLocation(forceLocation)
     try {
       return await fetchLiveWeather(location, controller.signal)
     } catch (cause) {
@@ -337,7 +341,7 @@ export function useWeather() {
       setStatus('loading')
       setError('')
       setPendingLocation(null)
-      const task = requestLiveWeather(previous)
+      const task = requestLiveWeather(previous, forceLocation)
         .then((next) => {
           if (!mounted.current) return next
           setWeather(next)

@@ -436,6 +436,15 @@
                 "navigator.userAgent.includes('SoulStackDesktop/') && document.documentElement.dataset.scene==='lake'"
             )
             try await until("document.querySelector('.dock .today.active')")
+            note("weather uses the test location without a system permission prompt")
+            try await until("""
+                (() => {
+                    const weather = JSON.parse(localStorage.getItem('soulstack.weather.live.v2'))
+                    const place = weather?.location
+                    return place?.source === 'native' && place.latitude === 31.2 && place.longitude === 121.4
+                        && place.city === '测试城市' && weather.current.temperature === 19
+                })()
+                """)
             note("clock digits and seconds stay sharp during entry")
             try await until("document.querySelector('.clock-face .second-bubble b')")
             // WebKit can keep a blurred compositing layer even when a later

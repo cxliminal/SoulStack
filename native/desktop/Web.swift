@@ -191,7 +191,7 @@ extension Desktop: WKScriptMessageHandlerWithReply {
                 replyHandler(nil, "无效的定位请求。")
                 return
             }
-            locationBridge.request(replyHandler: replyHandler)
+            locationBridge.request(userInitiated: body["source"] == "user", replyHandler: replyHandler)
             return
         }
         if message.name == "soulVoiceFrame", message.frameInfo.isMainFrame, local(message.frameInfo.securityOrigin),
