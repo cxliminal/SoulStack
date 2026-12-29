@@ -13,6 +13,7 @@
     "build": "vite build",
     "build:folia": "node scripts/folia-stage/rebuild.mjs",
     "browser:home-widgets": "npm run build && bash scripts/db.sh && node scripts/check-home-widgets.mjs",
+    "browser:home-appearance": "npm run build && bash scripts/db.sh && node scripts/check-home-appearance.mjs",
     "browser:chat-parity": "npm run build && bash scripts/db.sh && node scripts/check-chat-parity.mjs",
     "browser:folia-modes": "npm run build && node scripts/check-folia-modes.mjs",
     "browser:music-player": "npm run build && bash scripts/db.sh && node scripts/check-music-player.mjs",

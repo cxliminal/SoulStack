@@ -54,7 +54,9 @@ html[data-history-swipe='forward'] #root::after {
   transition: transform 0.62s var(--spring);
 }
 html[data-tone='dark'] .wordmark img {
-  filter: grayscale(1) contrast(0.55) brightness(1.88) drop-shadow(0 3px 7px #0017374a);
+  padding: 2px;
+  border-radius: 26%;
+  background: rgb(255 255 255 / 0.92);
 }
 .wordmark:hover {
   color: inherit;

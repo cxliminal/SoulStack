@@ -71,7 +71,7 @@ fi
 # Opt-in audio fixtures belong to the real engine tests above. UI tests use
 # their own audio devices and transcript fixtures under the isolated SOUL_HOME.
 unset SOULSTACK_TEST_FIXTURES SOULSTACK_SPEECH_DIR
-flows=(home home-widgets today workspace-flow route-recovery mobile-app mobile-remote models agent-modes chat-start chat-parity navigation notes note-tree note-fullscreen note-live note-chat attachments task-attachments project-attachments chat-project-files thread-sidebar recurring
+flows=(home home-widgets home-appearance today workspace-flow route-recovery mobile-app mobile-remote models agent-modes chat-start chat-parity navigation notes note-tree note-fullscreen note-live note-chat attachments task-attachments project-attachments chat-project-files thread-sidebar recurring
   learning-phase2 learning focus-audio focus-modes automations people relation-types typed-fields person-fields birthdays
   observations voice approval-settings batch-decisions proposal-feedback notifications sounds meetings meeting-history project-meeting-sync meeting-recovery memory-v2 productivity planning task-calendar task-delay task-sort auto-reminders
   modules music-player music-paired media-downloads github-stars dbstudio project-views

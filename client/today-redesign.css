@@ -989,15 +989,24 @@
   min-width: 0;
   align-items: baseline;
   gap: 12px;
+  padding: 3px 12px;
+  border-radius: 18px;
+  line-height: 1.25;
+  background: rgb(var(--opal) / 0.78);
+  -webkit-backdrop-filter: var(--glass);
+  backdrop-filter: var(--glass);
+  color: var(--lens-ink);
+}
+html[data-tone='dark'] .shell .page-today .widget-board-title {
+  background: rgb(var(--tint) / 0.7);
 }
 .shell .page-today .widget-board-title > span {
-  color: rgb(7 53 57 / 0.92);
   font-size: clamp(22px, 2vw, 30px);
   font-weight: 760;
   letter-spacing: -0.06em;
 }
 .shell .page-today .widget-board-title > small {
-  color: rgb(18 74 76 / 0.62);
+  color: var(--lens-muted);
   font-size: 12px;
   font-weight: 650;
 }
@@ -1296,7 +1305,6 @@
     align-content: center;
     gap: 3px;
     padding: 6px;
-    border-radius: 16px;
   }
   .shell .page-today .widget-item[data-widget-id='folia'] .folia-home-orb {
     width: 26px;
@@ -2909,7 +2917,12 @@
 /* Folia is intentionally a single-cell launch tile in the top row. It keeps
    the same quiet glass language as the neighboring focus card while making
    the music destination visible without opening the full player. */
+.shell .page-today .widget-item[data-widget-id='folia'] > .widget-content {
+  /* Clip the glass and its hover shadow to the same outline. */
+  border-radius: 22px;
+}
 .shell .page-today .widget-item[data-widget-id='folia'] .folia-home-card {
+  --folia-wash: rgb(var(--opal) / 0.32);
   position: relative;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -2921,17 +2934,27 @@
   min-height: 0;
   padding: 12px;
   overflow: hidden;
-  color: rgb(20 52 58 / 0.92);
-  border: 1px solid rgb(255 255 255 / 0.68);
-  border-radius: 22px;
+  color: var(--lens-ink);
+  border: 1px solid var(--widget-border);
+  border-radius: inherit;
   background:
-    radial-gradient(circle at 24% 20%, rgb(255 214 151 / 0.42), transparent 42%),
-    linear-gradient(145deg, rgb(30 39 73 / 0.90), rgb(20 104 107 / 0.82));
-  box-shadow:
-    inset 0 1px 1px rgb(255 255 255 / 0.36),
-    0 18px 32px -20px rgb(6 44 58 / 0.76);
+    radial-gradient(ellipse at 15% 25%, #efcc862b, transparent 66%),
+    linear-gradient(var(--folia-wash) 0 100%),
+    var(--widget-surface);
+  box-shadow: var(--widget-shadow);
   cursor: pointer;
-  transition: transform 180ms ease, box-shadow 180ms ease, filter 180ms ease;
+  transition: box-shadow 180ms ease, border-color 180ms ease;
+}
+html[data-tone='dark'] .shell .page-today .widget-item[data-widget-id='folia'] .folia-home-card {
+  --folia-wash: rgb(var(--tint) / 0.24);
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  html[data-tone] .shell .page-today .widget-board-title,
+  html[data-tone] .shell .page-today .widget-item[data-widget-id='folia'] .folia-home-card {
+    background: white;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 .shell .page-today .widget-item[data-widget-id='folia'] .folia-home-card::after {
   content: '';
@@ -2947,12 +2970,12 @@
 }
 .shell .page-today .widget-item[data-widget-id='folia'] .folia-home-card:hover,
 .shell .page-today .widget-item[data-widget-id='folia'] .folia-home-card:focus-visible {
-  transform: translateY(-2px);
-  filter: saturate(1.08);
-  box-shadow:
-    inset 0 1px 1px rgb(255 255 255 / 0.48),
-    0 22px 38px -20px rgb(6 44 58 / 0.84);
-  outline: none;
+  border-color: var(--lens-line);
+  box-shadow: var(--widget-shadow), inset 0 0 24px rgb(255 255 255 / 0.2);
+}
+.shell .page-today .widget-item[data-widget-id='folia'] .folia-home-card:focus-visible {
+  outline: 2px solid var(--lens-ink);
+  outline-offset: -4px;
 }
 .folia-home-orb {
   position: relative;
@@ -2973,10 +2996,10 @@
   min-width: 0;
   display: grid;
   gap: 2px;
-  color: rgb(244 239 230 / 0.94);
+  white-space: nowrap;
 }
 .folia-home-copy span {
-  color: rgb(218 179 112 / 0.94);
+  color: var(--lens-muted);
   font-size: 9px;
   font-weight: 800;
   letter-spacing: .16em;
@@ -2990,7 +3013,7 @@
   white-space: nowrap;
 }
 .folia-home-copy small {
-  color: rgb(226 231 232 / 0.64);
+  color: var(--lens-muted);
   font-size: 10px;
   white-space: nowrap;
 }
@@ -3002,8 +3025,8 @@
   display: grid;
   place-items: center;
   flex: 0 0 auto;
-  color: rgb(245 241 233 / 0.82);
-  border: 1px solid rgb(255 255 255 / 0.22);
+  color: var(--lens-ink);
+  border: 1px solid var(--lens-line);
   border-radius: 50%;
   background: rgb(255 255 255 / 0.08);
   cursor: pointer;
@@ -3253,19 +3276,6 @@ html[data-tone='dark'] .shell .page-today .widget-board.overview.today-layout {
   height: 100%;
   box-sizing: border-box;
 }
-.shell .page-today .widget-item[data-widget-id='folia'] .folia-home-card {
-  border-color: var(--widget-border);
-  background: radial-gradient(ellipse at 15% 25%, #efcc862b, transparent 66%), var(--widget-surface);
-  color: var(--lens-ink);
-  box-shadow: var(--widget-shadow);
-}
-.shell .page-today .widget-item[data-widget-id='folia'] .folia-home-copy :is(strong, small) {
-  color: inherit;
-  white-space: nowrap;
-}
-.shell .page-today .widget-item[data-widget-id='folia'] .folia-home-copy span {
-  color: var(--lens-muted);
-}
 .shell .page-today .widget-item[data-widget-id='weather'] .weather-metrics[data-unavailable] > span {
   display: none;
 }
@@ -3400,7 +3410,6 @@ html[data-tone='dark'] .shell .page-today .widget-board.overview.today-layout {
     justify-content: center;
     padding: 4px;
     gap: 5px;
-    border-radius: 18px;
   }
   .shell .page-today .widget-item[data-widget-id='folia'] .folia-home-copy { text-align: center; }
   .shell .page-today .widget-item[data-widget-id='folia'] .folia-home-copy small,
@@ -3832,12 +3841,11 @@ html[data-tone='dark'] .shell .page-today .day-list .day-meta .danger {
 /* A summary and ordering control that fit the tile, including custom layouts. */
 .shell .page-today .widget-board:not(.is-editing) .widget-board-title {
   min-width: 0;
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   gap: 10px;
   white-space: nowrap;
 }
 .shell .page-today .widget-board:not(.is-editing) .widget-board-title > small {
-  color: inherit;
   font-size: 13px;
   font-weight: 550;
   overflow: hidden;
@@ -3929,7 +3937,6 @@ html[data-tone='dark'] .shell .page-today .today-tasks .day-urgency.is-late {
 @media (max-width: 860px) {
   .shell .page-today .widget-board:not(.is-editing) .widget-board-title > small {
     display: block;
-    color: inherit;
     font-size: 12px;
   }
   .shell .page-today .widget-item[data-widget-id='tasks'] .today-tasks {
@@ -3963,7 +3970,8 @@ html[data-tone='dark'] .shell .page-today .today-tasks .day-urgency.is-late {
 }
 @media (max-width: 360px) {
   .shell .page-today .widget-board:not(.is-editing) .widget-board-title {
-    gap: 6px;
+    gap: 4px;
+    padding-inline: 6px;
   }
   .shell .page-today .widget-board:not(.is-editing) .widget-board-title > small {
     font-size: 11px;
