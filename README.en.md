@@ -1931,6 +1931,8 @@ open .local/desktop/SoulStack.app
 
 This creates a locally signed, unnotarized build. The desktop app reuses an existing local service when available.
 
+You can skip `npm run mac:test` for everyday installation and use. This developer check launches a separate SoulStackQA app with simulated location and weather. The script checks the signature before reusing the same build. macOS may show “Verifying SoulStackQA” on first use, after a rebuild or after the cache is cleared.
+
 ## Privacy and scope
 
 Personal data defaults to `~/.local/share/soulstack/`. The service is for a single user on a trusted Mac. Keep it on loopback. Back up before upgrades and keep backups private.

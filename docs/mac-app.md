@@ -150,4 +150,10 @@ AI 仍需要您配置的本机模型工具和登录状态。使用麦克风时�
 
 ## 从源码构建
 
-构建机需要 Node.js 24、Xcode 命令行工具与 Postgres.app 的 17 版。运行 npm ci 后执行 npm run mac:build。产物位于 .local/desktop/SoulStack.app。npm run mac:install 安装最近一次构建，npm run mac:dmg 生成磁盘映像。npm run mac:test 在隔离工作区验证窗口、内置服务和文件导出。
+构建机需要 Node.js 24、Xcode 命令行工具与 Postgres.app 的 17 版。运行 `npm ci` 后执行 `npm run mac:build`。产物位于 `.local/desktop/SoulStack.app`。`npm run mac:install` 安装最近一次构建，`npm run mac:dmg` 生成磁盘映像。日常使用只需打开 SoulStack。
+
+### 开发者验收
+
+`npm run mac:test` 会启动名为 SoulStackQA 的测试副本，依次检查共用服务、独立冷启动和重新打开工作区。副本使用模拟位置和天气，每轮使用新的临时数据库、端口和网页存储。它不会申请真实定位权限，也不会替换「应用程序」里的 SoulStack。
+
+脚本在当前用户的系统缓存目录中为每个源码目录保留一份测试副本。相同构建再次验收时，脚本会核对输入和签名后复用。构建、测试代码或工具链变化，缓存被清理或校验失败时会重新准备。macOS 可能显示「正在验证 SoulStackQA」，具体次数由系统决定。保留系统安全检查即可。

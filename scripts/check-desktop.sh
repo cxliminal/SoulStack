@@ -1,12 +1,35 @@
 #!/bin/bash
-# Exercise a fresh copy of the signed app in a directory with no checkout,
-# separate ports, two private PostgreSQL clusters and an ephemeral web store.
+# Reuse only the signed QA application. Each run gets independent ports,
+# PostgreSQL clusters, audio, downloads and a nonpersistent WebKit store.
 set -euo pipefail
 umask 077
-cd "$(dirname "$0")/.."
+cd -P "$(dirname "$0")/.."
 repo="$PWD"
+unset NODE_PATH NODE_OPTIONS
+
+# Keep the executable outside the checkout so missing packaged dependencies
+# cannot be resolved from node_modules in the source tree. Serialize runs per
+# checkout until the last QA process has exited, including on macOS 14.
+checkout="$(printf '%s' "$repo" | shasum -a 256 | cut -c1-20)"
+cacheRoot="$(getconf DARWIN_USER_CACHE_DIR)"
+[[ "$cacheRoot" == /* && -d "$cacheRoot" ]]
+cache="${cacheRoot%/}/local.soulstack.desktop.tests/$checkout"
+mkdir -p "$cache"
+[[ -O "$cache" && ! -L "$cache" && ! -L "$cache/qa.lock" ]]
+cache="$(cd "$cache" && pwd -P)"
+exec 9>>"$cache/qa.lock"
+/usr/bin/perl -e 'flock(STDIN, 2) or die "flock: $!"' <&9
+
 sourceApp="$repo/.local/desktop/SoulStack.app"
-if [[ ! -d "$sourceApp" ]] || [[ -n "$(find client public server shared native/desktop native/*.swift native/*.plist native/build*.sh native/build-sounds.mjs scripts/{db,desktop-start}.sh scripts/package-desktop.mjs scripts/folia-stage/release.zip -type f ! -path 'native/desktop/Tests/*' -newer "$sourceApp/Contents/_CodeSignature/CodeResources" -print -quit)" ]]; then
+seal="$sourceApp/Contents/_CodeSignature/CodeResources"
+sources=(
+  index.html package.json package-lock.json vite.config.mjs docs/mac-app.md client public server shared
+  native/desktop native/*.swift native/*.plist native/build*.sh native/build-sounds.mjs
+  scripts/{db,desktop-start}.sh scripts/{package-desktop,client-assets,publish-client}.mjs
+  scripts/folia-stage/{archive.mjs,release.zip}
+)
+if [[ ! -f "$seal" ]] || [[ -n "$(find "${sources[@]}" -type f ! -path 'native/desktop/Tests/*' \
+       ! -name .DS_Store ! -path '*/__pycache__/*' -newer "$seal" -print -quit)" ]]; then
   bash native/build-desktop.sh
 fi
 codesign --verify --deep --strict "$sourceApp"
@@ -15,42 +38,51 @@ notifier="$resources/runtime/native/build/Soul Stack.app/Contents"
 icon="$(plutil -extract CFBundleIconFile raw "$sourceApp/Contents/Info.plist")"
 [[ "$(plutil -extract CFBundleIconFile raw "$notifier/Info.plist")" == "$icon" ]]
 cmp "$resources/$icon" "$notifier/Resources/$icon"
-scratch="$(mktemp -d /tmp/soulstack-desktop.XXXXXX)"
-scratch="$(cd "$scratch" && pwd -P)"
-app="$scratch/SoulStackQA.app"
-runtime="$app/Contents/Resources/runtime"
-export SOULSTACK_PG_BIN="$runtime/pg/bin"
-export SOULSTACK_DEFAULT_WORKSPACE_DIR=''
-export SOULSTACK_MEETING_AUDIO_DIR="$scratch/audio"
-unset SOUL_STACK_URL SOULSTACK_TEST_NOTIFY LIVE_CODEX SOULSTACK_LIVE_ATTACHMENTS
-unset SOULSTACK_BACKUP_DIR SOULSTACK_DBSTUDIO_KEY_FILE PGDATABASE PGUSER PGPASSWORD PGSERVICE PGOPTIONS
-unset NODE_PATH NODE_OPTIONS DESKTOP_TEST_COLD DESKTOP_TEST_REOPEN DESKTOP_TEST_PORT DESKTOP_TEST_HOME
-cleanup() {
-  local folder
-  for folder in "$scratch/web-fixture" "$scratch/desktop-fixture"; do
-    if [[ -f "$folder/pg/postmaster.pid" ]]; then
-      SOUL_HOME="$folder" bash "$runtime/scripts/db.sh" stop || { echo "保留临时工作区 $scratch 以便停止数据库。" >&2; return 1; }
-    fi
-  done
-  cd "$repo"
-  rm -rf "$scratch"
+
+# The verified executable and resource seal identify the source build.
+# Include everything added or compiled only for the QA variant as well.
+inputs="$(
+  {
+    uname -m
+    xcrun swiftc --version 2>&1
+    xcrun --sdk macosx --show-sdk-build-version
+    shasum -a 256 "$sourceApp"/Contents/{MacOS/SoulStack,Info.plist,_CodeSignature/CodeResources} \
+      native/DesktopLinks.swift native/desktop/*.swift native/desktop/Tests/*.swift \
+      tests/fixture.mjs scripts/check-desktop.{sh,mjs}
+  } | shasum -a 256 | cut -d ' ' -f 1
+)"
+app="$cache/SoulStackQA.app"
+stamp="$cache/build.sha256"
+qa_fingerprint() {
+  printf '%s\n' "$inputs"
+  (cd "$1" && shasum -a 256 Contents/{MacOS/SoulStack,Info.plist,_CodeSignature/CodeResources})
 }
-trap cleanup EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM HUP
-ditto "$sourceApp" "$app"
-plutil -replace CFBundleIdentifier -string local.soulstack.desktop.tests "$app/Contents/Info.plist"
-plutil -remove CFBundleURLTypes "$app/Contents/Info.plist"
-xcrun swiftc -parse-as-library -D DESKTOP_TEST -target "$(uname -m)-apple-macosx14.5" \
-   -framework WebKit -framework AppKit native/DesktopLinks.swift native/desktop/*.swift \
-   native/desktop/Tests/*.swift -o "$app/Contents/MacOS/SoulStack"
-mkdir -p "$runtime/tests" "$scratch/desktop-fixture" "$scratch/audio"
-cp tests/fixture.mjs "$runtime/tests/"
-cp scripts/check-desktop.mjs "$runtime/scripts/"
-cd "$runtime"
-# Change only the private clone's listening port. Workers and notification
-# checks stay disconnected from the user's accounts and Notification Center.
-"$runtime/bin/node" --input-type=module <<'JS'
+qa_reusable() {
+  [[ -d "$app" && ! -L "$app" && -O "$app" && -x "$app/Contents/MacOS/SoulStack" &&
+     -f "$stamp" && ! -L "$stamp" && "$(cat "$stamp")" == "$(qa_fingerprint "$app")" ]] &&
+    [[ "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" == local.soulstack.desktop.tests ]] &&
+    codesign --verify --deep --strict "$app"
+}
+
+prepare_qa() (
+  local stage app runtime
+  stage="$(mktemp -d "$cache/.build.XXXXXX")"
+  trap 'rm -rf "$stage"' EXIT
+  app="$stage/SoulStackQA.app"
+  runtime="$app/Contents/Resources/runtime"
+  ditto "$sourceApp" "$app"
+  plutil -replace CFBundleIdentifier -string local.soulstack.desktop.tests "$app/Contents/Info.plist"
+  plutil -remove CFBundleURLTypes "$app/Contents/Info.plist"
+  xcrun swiftc -parse-as-library -D DESKTOP_TEST -target "$(uname -m)-apple-macosx14.5" \
+     -framework WebKit -framework AppKit native/DesktopLinks.swift native/desktop/*.swift \
+     native/desktop/Tests/*.swift -o "$app/Contents/MacOS/SoulStack"
+  mkdir -p "$runtime/tests"
+  cp tests/fixture.mjs "$runtime/tests/"
+  cp scripts/check-desktop.mjs "$runtime/scripts/"
+  cd "$runtime"
+  # Change only the private clone's listening port. Workers and notification
+  # checks stay disconnected from the user's accounts and Notification Center.
+  "$runtime/bin/node" --input-type=module <<'JS'
 import assert from 'node:assert/strict'
 import { readFileSync,writeFileSync } from 'node:fs'
 assert.ok(process.cwd().includes('/SoulStackQA.app/Contents/Resources/runtime'))
@@ -65,8 +97,53 @@ if(!Number.isInteger(port)||port<1024||port===4761)throw Error('需要临时端�
 const service = await startService(pool,{port,start:()=>()=>{}})`)
 replace('server/service.mjs','appFor(pool, { workerControl })',"appFor(pool, {workerControl,permissions:async()=>({status:'granted'})})")
 JS
-codesign --force --sign - "$app"
-codesign --verify --deep --strict "$app"
+  codesign --force --sign - "$app"
+  codesign --verify --deep --strict "$app"
+  cd "$repo"
+  qa_fingerprint "$app" > "$stage/build.sha256"
+  # Publish only a complete, verified bundle, never modify a running copy.
+  if [[ -e "$cache/SoulStackQA.app" || -L "$cache/SoulStackQA.app" ]]; then
+    [[ -d "$cache/SoulStackQA.app" && ! -L "$cache/SoulStackQA.app" && -O "$cache/SoulStackQA.app" ]]
+    mv "$cache/SoulStackQA.app" "$stage/previous.app"
+  fi
+  if ! mv "$app" "$cache/SoulStackQA.app"; then
+    [[ ! -d "$stage/previous.app" ]] || mv "$stage/previous.app" "$cache/SoulStackQA.app"
+    exit 1
+  fi
+  mv "$stage/build.sha256" "$stamp"
+)
+
+if qa_reusable; then
+  echo "复用已通过签名校验的 SoulStackQA"
+else
+  echo "正在准备独立验收副本 SoulStackQA，macOS 可能显示验证进度。"
+  prepare_qa
+fi
+
+scratch="$(mktemp -d /tmp/soulstack-desktop.XXXXXX)"
+scratch="$(cd "$scratch" && pwd -P)"
+runtime="$app/Contents/Resources/runtime"
+export SOULSTACK_PG_BIN="$runtime/pg/bin"
+export SOULSTACK_DEFAULT_WORKSPACE_DIR=''
+export SOULSTACK_MEETING_AUDIO_DIR="$scratch/audio"
+unset SOUL_STACK_URL SOULSTACK_TEST_NOTIFY LIVE_CODEX SOULSTACK_LIVE_ATTACHMENTS
+unset SOULSTACK_BACKUP_DIR SOULSTACK_DBSTUDIO_KEY_FILE PGDATABASE PGUSER PGPASSWORD PGSERVICE PGOPTIONS
+unset DESKTOP_TEST_COLD DESKTOP_TEST_REOPEN DESKTOP_TEST_PORT DESKTOP_TEST_HOME
+cleanup() {
+  local folder
+  for folder in "$scratch/web-fixture" "$scratch/desktop-fixture"; do
+    if [[ -f "$folder/pg/postmaster.pid" ]]; then
+      SOUL_HOME="$folder" bash "$runtime/scripts/db.sh" stop || { echo "保留临时工作区 $scratch 以便停止数据库。" >&2; return 1; }
+    fi
+  done
+  cd "$repo"
+  rm -rf "$scratch"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
+mkdir -p "$scratch/desktop-fixture" "$scratch/audio"
+cd "$runtime"
 export SOUL_HOME="$scratch/web-fixture"
 bash scripts/db.sh > "$scratch/db.log"
 unset DESKTOP_TEST_AUDIO

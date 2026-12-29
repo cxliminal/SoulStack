@@ -1493,6 +1493,8 @@ open .local/desktop/SoulStack.app
 
 生成的 App 供本机使用，采用临时签名，未做 Apple 公证。已在运行的本地服务会被优先复用。要安装到「应用程序」，请先退出 App 再运行 `npm run mac:install`。详见[桌面指南](docs/mac-app.md)。
 
+日常安装和启动无需运行 `npm run mac:test`。这个命令供开发者验收，会启动使用模拟定位的独立副本 SoulStackQA。同一构建通过签名校验后会复用副本。首次准备、构建更新或缓存被清理时，macOS 可能显示「正在验证 SoulStackQA」。详见[开发者验收](docs/mac-app.md#开发者验收)。
+
 ## 数据与权限
 
 - 业务数据默认位于 `~/.local/share/soulstack/`。数据库使用本地 Unix 套接字，网页服务面向单人本机使用。请勿把 4761 端口暴露给局域网或公网。
