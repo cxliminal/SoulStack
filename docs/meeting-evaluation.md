@@ -1,5 +1,7 @@
 # 中文会议转写与说话人分组复测
 
+新版实时字幕和会后逐字稿的分组数据见[本地会议识别首轮对照](meeting-pilot.md)。下文保留 2026 年 12 月 23 日使用旧流程得到的结果。
+
 2026-12-23 在本机独立运行 SoulStack 的转写进程，未使用个人会议、Agent 或云端转写。录音来自北京希尔贝壳科技的 [AISHELL-4 公开会议语料](https://www.openslr.org/111/)，取自 [AISHELL 发布的测试录音](https://huggingface.co/datasets/AISHELL/AISHELL-4/tree/main/test/wav) 和[配套人工标注](https://huggingface.co/datasets/AISHELL/AISHELL-4/tree/main/test/TextGrid)。本仓库只记录计算结果和复测方法，原音和参考稿不随应用分发。
 
 ## 怎样读这组结果

@@ -95,15 +95,77 @@ function overlaps(a, b) {
   return a.some((t) => b.some((u) => Math.min(t.end, u.end) - Math.max(t.start, u.start) > 0.12))
 }
 
+// Avoid chaining similar voices together. The strongest eligible pair
+// makes a proposal. Every cross-pair has to be compatible, including
+// negative evidence from simultaneous speech in the same window.
+function automaticSpeakers(profiles, multipleWindows) {
+  // Bound the comparisons for very long recordings and retain the
+  // original, incremental grouping there.
+  if (profiles.length > 128) return multipleWindows ? groupWindows(profiles, 0) : null
+  const people = profiles.toSorted((a, b) => a.id - b.id)
+  const n = people.length
+  const scores = Array.from({ length: n }, () => new Float32Array(n).fill(-1))
+  const pairs = []
+  const groups = people.map((_, i) => [i])
+  for (const [i, a] of people.entries()) {
+    if (!a.v || a.seconds < 1.5) continue
+    for (let j = 0; j < i; j++) {
+      const b = people[j]
+      if (!b.v || b.seconds < 1.5 || (a.block === b.block && overlaps(a.turns, b.turns))) continue
+      const score = a.v.reduce((s, t, k) => s + t * b.v[k], 0)
+      if (!Number.isFinite(score)) continue
+      scores[i][j] = scores[j][i] = score
+      if (score >= 0.56) pairs.push({ i, j, score })
+    }
+  }
+  for (const { i, j } of pairs.sort((a, b) => b.score - a.score)) {
+    const a = groups[i],
+      b = groups[j]
+    if (a === b || a.some((x) => b.some((y) => scores[x][y] < 0.42))) continue
+    const together = a.concat(b)
+    for (const index of together) groups[index] = together
+  }
+  // Retain the strongest voices if an unusually long meeting reaches
+  // the speaker limit. No missing feature can take somebody else's seat.
+  const totals = new Map()
+  for (const [i, profile] of people.entries()) {
+    if (!profile.v && multipleWindows) continue
+    const members = groups[i]
+    totals.set(members, (totals.get(members) || 0) + profile.seconds)
+  }
+  const ranked = Array.from(totals.keys()).sort((a, b) => totals.get(b) - totals.get(a))
+  const assigned = new Map(ranked.slice(0, multipleWindows ? 32 : n).map((members, i) => [members, i]))
+  const labels = new Map()
+  for (const [i, profile] of people.entries()) {
+    const members = groups[i]
+    const speaker = assigned.get(members) ?? -1
+    const leader = members.reduce((a, b) => (people[a].seconds >= people[b].seconds ? a : b))
+    const best = Math.max(...members.map((k) => scores[i][k]))
+    const competing = scores[i].some((v, k) => v >= Math.max(0.42, best - 0.07) && groups[k] !== members)
+    // Flag contested assignments without flagging the full monologue
+    // that served as the reference for a less certain fragment.
+    const uncertain =
+      speaker < 0 ||
+      (multipleWindows && profile.seconds < 1.4) ||
+      (leader !== i && (competing || best < 0.6)) ||
+      (multipleWindows && members.length === 1 && competing)
+    labels.set(profile.id, { speaker, uncertain })
+  }
+  return labels
+}
+
 // Keep separate captures independent, including coincident local cluster
 // numbers on the left microphone and right system-audio channels.
 export function assignSpeakers(segments, profiles, count, multipleWindows) {
-  const labelMaps = multipleWindows && count !== 1 ? profiles.map((p) => groupWindows(p, count)) : null
+  const labelMaps = profiles.map((p) => {
+    if (!count && p.length) return automaticSpeakers(p, multipleWindows)
+    return multipleWindows && count !== 1 ? groupWindows(p, count) : null
+  })
   const labels = new Map()
   for (const part of segments) {
     if (part.speaker < 0) continue
     const index = part.inputChannel === 'system' ? 1 : 0
-    if (labelMaps) {
+    if (labelMaps[index]) {
       const label = labelMaps[index].get(part.speaker)
       part.speaker = label?.speaker ?? -1
       if (!label || label.uncertain) {

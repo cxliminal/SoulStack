@@ -23,6 +23,7 @@ import { ProjectFiles } from './attachments'
 import { FolderMark, ProgressDial, progressLabel, ProjectMenuButton } from './project-marks'
 import { ProjectPinButton } from './project-order'
 import { MEETING_STATUS_LABELS } from '../shared/meeting-status.mjs'
+import { meetingOrigin } from '../shared/meetings.mjs'
 import { TASK_VIEWS, ViewSwitcher, useSavedView } from './view-switcher'
 import { DetailHeading } from './list-controls'
 import { TaskRow, QuickTask } from './task-row'
@@ -74,6 +75,8 @@ export function Project({ id, returnToList, memory }) {
     related = tasks.filter((r) => r.projectId === id),
     milestones = live.filter((r) => r.kind === 'milestone' && r.projectId === id)
   const relatedMeetings = (data.meetings || []).filter((m) => !m.deletedAt && m.projectId === id)
+  const origin = meetingOrigin(data, id)
+  const showOrigin = origin && !relatedMeetings.some((m) => m.id === origin.id)
   const sort = useTaskSort(related, view, id)
   const done = related.filter((r) => r.status === 'completed').length
   const back = (
@@ -178,9 +181,15 @@ export function Project({ id, returnToList, memory }) {
         <aside className="project-resources">
           <ProjectThreads key={id} projectId={id} />
           <section className="work-sheet project-threads project-meetings" data-lens="">
-            <DetailHeading title="关联会议" icon={Mic} count={relatedMeetings.length}>
+            <DetailHeading title="关联会议" icon={Mic} count={relatedMeetings.length + (showOrigin ? 1 : 0)}>
               <SmallAdd label="发起会议" onClick={() => setMeetingModalMode('recording')} />
             </DetailHeading>
+            {showOrigin && (
+              <button type="button" onClick={() => go(origin.route)}>
+                <span className="truncate">来源会议 · {origin.title}</span>
+                <small>回看行动项原话</small>
+              </button>
+            )}
             {relatedMeetings.length ? (
               relatedMeetings.slice(0, 5).map((meeting) => (
                 <button type="button" key={meeting.id} onClick={() => go('meetings/' + meeting.id)}>
@@ -189,7 +198,7 @@ export function Project({ id, returnToList, memory }) {
                   {meeting.summary?.overview && <p className="meta">{meeting.summary.overview}</p>}
                 </button>
               ))
-            ) : (
+            ) : showOrigin ? null : (
               <p className="meta">项目会议会集中显示在这里。</p>
             )}
           </section>

@@ -92,8 +92,8 @@ export async function summarizeTranscript(detail, model, selection, dt, zone) {
     provider: selection.provider,
   }
   if (uncertain.length) {
-    overviews.push(uncertain.length + ' 段数字识别有分歧，暂未纳入纪要与行动。校对后可重新生成。')
-    summary.openQuestions.push({ question: '请听原声核对时间或数量', segmentIds: uncertain.map((s) => s.id) })
+    overviews.push(uncertain.length + ' 段识别有分歧，暂未纳入纪要与行动。校对后可重新生成。')
+    summary.openQuestions.push({ question: '请听原声核对有分歧的发言', segmentIds: uncertain.map((s) => s.id) })
   }
   let unmatched = 0
   for (const [i, batch] of batches.entries()) {
@@ -145,7 +145,16 @@ export async function summarizeTranscript(detail, model, selection, dt, zone) {
       }
       const key = identity(item)
       if (items.has(key)) continue
-      const old = previous.get(key)
+      let old = previous.get(key)
+      const proposal = old?.proposalId && detail.proposals?.find((p) => p.id === old.proposalId)
+      if (
+        proposal?.guards.meeting?.destination &&
+        proposal.status === 'pending' &&
+        (old.detail !== item.detail ||
+          old.ownerSpeaker !== item.ownerSpeaker ||
+          proposal.guards.meeting.speakerName !== byId.get(item.segmentIds[0]).speakerName)
+      )
+        old = null
       // A repeated summary must not turn an already confirmed action back
       // into a new one. Only the database can supply a prior sync result.
       delete item.linkedRecord

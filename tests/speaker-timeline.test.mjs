@@ -121,3 +121,83 @@ test('双声道同号的说话人不会串线，单人模式只按声道归组',
     )
   }
 })
+
+test('自动人数在短会议里也能把分散的同一位发言人归回一起，手动指定人数保持原分组', () => {
+  const profiles = [
+    sample(0, 0, [1, 0], 0, 14),
+    sample(0, 1, [0, 1], 8, 22),
+    sample(0, 2, [0.85, -0.5268], 29, 48),
+    sample(0, 3, null, 51, 51.3),
+  ]
+  const original = profiles.map(({ id }) => ({ speaker: id, text: '发言' + id, reviewReason: '数字待复核' }))
+  for (const count of [0, 3]) {
+    const rows = structuredClone(original)
+    assignSpeakers(rows, [profiles], count, false)
+    assert.deepEqual(
+      rows.map((r) => r.speaker),
+      count ? [0, 1, 2, 3] : [0, 1, 0, 2],
+    )
+    for (const [i, r] of rows.entries()) {
+      assert.equal(r.text, original[i].text)
+      assert.match(r.reviewReason, /数字待复核/u)
+    }
+  }
+})
+test('多人同时发言不能通过中间的第三次发言间接合并，也不靠过短的声音认人', () => {
+  const profiles = [
+    sample(0, 0, [1, 0], 0, 23),
+    sample(0, 1, [0.97, 0.243], 30, 47),
+    sample(0, 2, [0.98, -0.199], 17, 29),
+    sample(0, 3, [1, 0], 56, 56.4),
+  ]
+  const rows = profiles.map(({ id }) => ({ speaker: id, reviewReason: '' }))
+  assignSpeakers(rows, [profiles], 0, false)
+  assert.notEqual(rows[0].speaker, rows[2].speaker)
+  assert.equal(new Set(rows.map((r) => r.speaker)).size, 3)
+  assert.ok(rows.slice(0, 3).every((r) => r.speaker !== rows[3].speaker))
+})
+test('声音只在本场内比较，分段次序对强匹配没影响，不会跨设备或对带矛盾的整组强行归并', () => {
+  const profiles = [
+    sample(0, 0, [1, 0], 0, 18),
+    sample(1, 1, [0.8, 0.6], 0, 10),
+    sample(2, 2, [0.28, 0.96], 0, 20),
+  ]
+  for (const people of [profiles, profiles.toReversed()]) {
+    const rows = profiles.map(({ id }) => ({ speaker: id, inputChannel: 'mic' }))
+    rows.push({ speaker: 0, inputChannel: 'system' })
+    assignSpeakers(rows, [people, [profiles[0]]], 0, true)
+    assert.notEqual(rows[0].speaker, rows[2].speaker)
+    assert.notEqual(rows[0].speaker, rows[3].speaker)
+    assert.equal(new Set(rows.map((r) => r.speaker)).size, 3)
+  }
+})
+
+test('说话人警告聚焦归属有分歧的短簇，不把独立稳定的主讲人整段标上警告', () => {
+  const profiles = [sample(0, 0, [1, 0], 0, 40), sample(0, 1, [0.48, 0.8773], 44, 56)]
+  const rows = profiles.map(({ id }) => ({ speaker: id, text: '还有一点', reviewReason: '' }))
+  assignSpeakers(rows, [profiles], 0, false)
+  assert.deepEqual(
+    rows.map((r) => r.reviewReason),
+    ['', ''],
+  )
+  profiles[1].v = [0.57, 0.8216]
+  assignSpeakers(rows, [profiles], 0, false)
+  assert.equal(rows[0].speaker, rows[1].speaker)
+  assert.deepEqual(
+    rows.map((r) => r.reviewReason),
+    ['', '说话人待核对'],
+  )
+})
+
+test('长会议里不能让没有声纹的早期碎片挤掉后来有充分证据的发言人', () => {
+  const profiles = Array.from({ length: 35 }, (_, i) => sample(i, i, null, 0, 0.21))
+  profiles.push(sample(36, 35, [1, 0], 3, 78))
+  const parts = [
+    { speaker: 0, reviewReason: '' },
+    { speaker: 35, reviewReason: '' },
+  ]
+  assignSpeakers(parts, [profiles], 0, true)
+  assert.equal(parts[0].speaker, -1)
+  assert.equal(parts[1].speaker, 0)
+  assert.equal(parts[1].reviewReason, '')
+})

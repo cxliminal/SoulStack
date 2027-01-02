@@ -1,0 +1,173 @@
+[
+  {
+    "name": "L_R003S01C02",
+    "key": "dense-L_R003S01C02",
+    "group": "dense",
+    "start": 1650.553,
+    "end": 1725.565,
+    "sha256PCM": "d4801d89b2d5e757dc3d4c6a0e17445f6822f9b8642445717c8c0a8258241b49",
+    "sha256Labels": "70ed5f17fcd08d9c61ff29aea857204631c6ede9ceea444d91519d48b2314f3a"
+  },
+  {
+    "name": "L_R003S02C02",
+    "key": "dense-L_R003S02C02",
+    "group": "dense",
+    "start": 1678.963,
+    "end": 1763.661,
+    "sha256PCM": "8bd9dda915c8004b8f08f1f8395b3869f66b3411bc0a31ac28d4d6660d37f36f",
+    "sha256Labels": "39e25d8319e98d9a5be953b6ce4cc2b3f344dcf58055d2ffeacef72176a102da"
+  },
+  {
+    "name": "L_R003S03C02",
+    "key": "dense-L_R003S03C02",
+    "group": "dense",
+    "start": 1382.057,
+    "end": 1458.854,
+    "sha256PCM": "2c02e8489e01106dbd91a607ee3302cc608f49c045b7f402cb1e8e763741475c",
+    "sha256Labels": "a086616040080fd49a93facff2a65823f87a53248054278243ebba4657a6d62d"
+  },
+  {
+    "name": "L_R003S04C02",
+    "key": "dense-L_R003S04C02",
+    "group": "dense",
+    "start": 1351.698,
+    "end": 1427.95,
+    "sha256PCM": "5a90d2ccc021cddb6cfa836ab6d14b61188fab471d63442ce558cc30d3519af2",
+    "sha256Labels": "b30c2f0cda1024535c1eabc82bef8c93a6731a74a5476d077d4f1688dd25a142"
+  },
+  {
+    "name": "L_R004S01C01",
+    "key": "dense-L_R004S01C01",
+    "group": "dense",
+    "start": 1609.506,
+    "end": 1689.124,
+    "sha256PCM": "7ee3ca299f238cc245b926263fb44d4efe6ca7316c5154e8ad5c32c08f6e5073",
+    "sha256Labels": "0f7e5aaee9c7299ab5e0e21a4ccb7545955d12f56468e09a79310f37e82900ed"
+  },
+  {
+    "name": "L_R004S02C01",
+    "key": "dense-L_R004S02C01",
+    "group": "dense",
+    "start": 1265.86,
+    "end": 1343.175,
+    "sha256PCM": "bf93bb8cbecd4350c02e823ac986768b3155e774d196d8b8d45fa259da00024d",
+    "sha256Labels": "4b596e18071cc4ea41ede6c468059c3240f24907850cbe7469dd3abf44ac52d6"
+  },
+  {
+    "name": "L_R004S03C01",
+    "key": "dense-L_R004S03C01",
+    "group": "dense",
+    "start": 863.859,
+    "end": 947.65,
+    "sha256PCM": "b658fd9097e913ccf53dbc1f58f413d105a0fc3ca4d09e8bb032b70d4eaaf5ca",
+    "sha256Labels": "58f8818320145a88732ba431875d1846a5d340289185f80cbf4affeb748c3d5a"
+  },
+  {
+    "name": "L_R004S06C01",
+    "key": "dense-L_R004S06C01",
+    "group": "dense",
+    "start": 1689.818,
+    "end": 1768.905,
+    "sha256PCM": "c1b37dac32f97783ab166eb8cbd770da4dd752b62dce564653b1091377a08bc8",
+    "sha256Labels": "ba2b9e747fc6f882ac23c9da34773579239973e32eb89ca6b97ff9921d416a01"
+  },
+  {
+    "name": "M_R003S01C01",
+    "key": "dense-M_R003S01C01",
+    "group": "dense",
+    "start": 1343.971,
+    "end": 1424.467,
+    "sha256PCM": "8c353e76439bb959177a1a13d77b153afdfa03265f6dbceb6fd57c8a4ac97be3",
+    "sha256Labels": "947bb0d6a3b7ae5dde2961b421fda816a12c69005f8038f5bebf977186eef6d8"
+  },
+  {
+    "name": "M_R003S02C01",
+    "key": "dense-M_R003S02C01",
+    "group": "dense",
+    "start": 1288.593,
+    "end": 1372.209,
+    "sha256PCM": "c294e17ae6e94239526865b6c3568f6068b0412020e6088ce0135d16fdbb3176",
+    "sha256Labels": "5f5febc3df4333858d82f2b07649de06241089161c65543d1afa9511ca601968"
+  },
+  {
+    "name": "M_R003S04C01",
+    "key": "dense-M_R003S04C01",
+    "group": "dense",
+    "start": 1097.498,
+    "end": 1175.317,
+    "sha256PCM": "f52f7f8abc9f61f2ec09606a55f2cef154db3ba41cdd2b3bd3d69ca8e3faef81",
+    "sha256Labels": "d5555e2d1a4ab805147823450e40892af3caa8080152aa96bd59edab1f451c77"
+  },
+  {
+    "name": "M_R003S05C01",
+    "key": "dense-M_R003S05C01",
+    "group": "dense",
+    "start": 855.651,
+    "end": 931.155,
+    "sha256PCM": "0bb34323bff5ec1fa823dae67e22573674521f6254ff356d2617988b4a906fa6",
+    "sha256Labels": "9a12594a12cae7ff3c1dd60422d1499d8c9babc6385b45b3c63726c4e6b30fd9"
+  },
+  {
+    "name": "S_R003S01C01",
+    "key": "dense-S_R003S01C01",
+    "group": "dense",
+    "start": 1679.926,
+    "end": 1763.635,
+    "sha256PCM": "2fa790cf3220293b0ad8635f5edcb6bd18dcd3e1a388efa18829738aded8c865",
+    "sha256Labels": "05eb5508f8fe65bb5f0fede0533e6d49e3f1097a6889ff806e08789cf5e0df5d"
+  },
+  {
+    "name": "S_R003S02C01",
+    "key": "dense-S_R003S02C01",
+    "group": "dense",
+    "start": 1302.936,
+    "end": 1394.659,
+    "sha256PCM": "670bce8b17ed4e3b318196368dc104bd25f64e4625de8c0bfc230880cce9bb49",
+    "sha256Labels": "904bf4639a5c7b3b812387a8591067462eeaaad0f0e52911bc72e6e629689f68"
+  },
+  {
+    "name": "S_R003S03C01",
+    "key": "dense-S_R003S03C01",
+    "group": "dense",
+    "start": 1954.302,
+    "end": 2046.021,
+    "sha256PCM": "112bf1e2389be0268dd7b46bf59bcdcfca5e73fdc73e25240a99f020dfc2459f",
+    "sha256Labels": "de2a69ad7e55865849572da2582e0334da856e7aed8a63ff9bfc63a7f90631c4"
+  },
+  {
+    "name": "S_R003S04C01",
+    "key": "dense-S_R003S04C01",
+    "group": "dense",
+    "start": 963.919,
+    "end": 1039.85,
+    "sha256PCM": "0a90f221e538193b46d701bc5b0aec0d5865682672f83ceaabf2af8c783b4af2",
+    "sha256Labels": "e5f5624abdb8f01eff0bc360bcdbed038b43d09795ea5001f7b98d5ce66487ed"
+  },
+  {
+    "name": "S_R004S01C01",
+    "key": "dense-S_R004S01C01",
+    "group": "dense",
+    "start": 1797.16,
+    "end": 1876.46,
+    "sha256PCM": "d91a8d8349115642fd2b5e2d0d3aabf81602603539254ef45f19d2298a995f8c",
+    "sha256Labels": "0fdb0c99587d149ac80b9ae8d12914ce71e549226269431f7616c885f6725f34"
+  },
+  {
+    "name": "S_R004S02C01",
+    "key": "dense-S_R004S02C01",
+    "group": "dense",
+    "start": 1871.188,
+    "end": 1947.321,
+    "sha256PCM": "30bbb0ce5f1f4c4d144e3eec9c16a0437e17f6f0a05425a25098323a9411a20f",
+    "sha256Labels": "2673a4341c7ecd80353b5d77211f9f7f574ac6ba3141bb4179b233fd8724b5e6"
+  },
+  {
+    "name": "S_R004S04C01",
+    "key": "dense-S_R004S04C01",
+    "group": "dense",
+    "start": 2087.935,
+    "end": 2163.018,
+    "sha256PCM": "40289b878b785431a389fe4a70d129c82dbcf0831da2270759fc2bffcd96826d",
+    "sha256Labels": "3fa0dbc9daec7af20c0f90ab167eea45728adad38313e4023b8702f4100ff758"
+  }
+]

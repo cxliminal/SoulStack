@@ -43,6 +43,7 @@ import { uploadFiles, useAttachmentDraft } from './attachment-draft.mjs'
 import { Recurrence, useRecurrence } from './recurrence'
 import { lazyRoute } from './lazy-route.mjs'
 import { MEETING_STATUS_LABELS } from '../shared/meeting-status.mjs'
+import { meetingOrigin } from '../shared/meetings.mjs'
 import { taskStatus } from '../shared/task-status.mjs'
 import { editableTaskStates, taskStatusFields, TaskDelayHint, TaskStatusBadge } from './task-status'
 import './task-detail.css'
@@ -400,6 +401,9 @@ export function TaskDetail({ id, segmentId, returnToList }) {
   const relatedPeople = details?.people || []
   const focusSessions = completedFocus(data.focus).filter((session) => session.taskId === id)
   const linkedMeetings = details?.meetings || []
+  const origin = meetingOrigin(data, id)
+  const showOrigin = origin && !linkedMeetings.some((m) => m.id === origin.id)
+  const meetingCount = linkedMeetings.length + (showOrigin ? 1 : 0)
   const focusedSeconds = totalFocusSeconds(focusSessions)
   const linkedPersonIds = new Set(relatedPeople.map((p) => p.personId))
   const availablePeople = allPeople.filter((p) => !linkedPersonIds.has(p.id))
@@ -714,10 +718,10 @@ export function TaskDetail({ id, segmentId, returnToList }) {
                   子步骤 {subtaskDone}/{subtasks.length}
                 </span>
               )}
-              {linkedMeetings.length > 0 && (
+              {meetingCount > 0 && (
                 <span className="task-chip">
                   <Mic size={13} />
-                  {linkedMeetings.length} 场会议
+                  {meetingCount} 场会议
                 </span>
               )}
               {focusedSeconds > 0 && (
@@ -1137,7 +1141,7 @@ export function TaskDetail({ id, segmentId, returnToList }) {
               <h2>
                 <Mic size={19} />
                 关联会议
-                <span className="count">{linkedMeetings.length}</span>
+                <span className="count">{meetingCount}</span>
               </h2>
               <div className="row">
                 {unlinkedMeetings.length > 0 && (
@@ -1177,12 +1181,20 @@ export function TaskDetail({ id, segmentId, returnToList }) {
                 </div>
               </form>
             )}
-            {!linkedMeetings.length && !showLinkMeeting ? (
+            {!meetingCount && !showLinkMeeting ? (
               <p className="meta">
                 如果这项待办需要开会讨论，点「发起会议」即可创建绑定本待办的会议录音或纪要。
               </p>
             ) : (
               <div className="task-meeting-list">
+                {showOrigin && (
+                  <div className="task-meeting-row">
+                    <button type="button" className="task-meeting-open" onClick={() => go(origin.route)}>
+                      <strong>来源会议 · {origin.title}</strong>
+                      <small>回看行动项原话</small>
+                    </button>
+                  </div>
+                )}
                 {linkedMeetings.map((m) => (
                   <div key={m.id} className="task-meeting-row">
                     <button

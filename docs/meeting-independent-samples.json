@@ -1,0 +1,164 @@
+[
+  {
+    "group": "independent",
+    "key": "independent-20200707_L_R001S05C01",
+    "name": "20200707_L_R001S05C01",
+    "start": 44.903,
+    "end": 196.343,
+    "sha256PCM": "d46f984f1810da393fd3acdccce84885dffbb5dbb80d9b1754718712412ff169",
+    "sha256Labels": "0e0bee9ee81ef48630a1d91aa654aa63cd6b4ff2ce9cd2a911d3b15de0aebaea"
+  },
+  {
+    "group": "independent",
+    "key": "independent-20200618_M_R001S04C01",
+    "name": "20200618_M_R001S04C01",
+    "start": 34.323,
+    "end": 183.739,
+    "sha256PCM": "42574bd749a1a3b521f817e571ee3a03e87dfce8e302576128096528c3913bdc",
+    "sha256Labels": "fbea0b8e18f64f214163e97bb8a423cd07c508624bf89f88d32af17a93192a1e"
+  },
+  {
+    "group": "independent",
+    "key": "independent-20200805_S_R001S08C01",
+    "name": "20200805_S_R001S08C01",
+    "start": 33.626,
+    "end": 187.78,
+    "sha256PCM": "9b31a35065d851ac75d8fde8777729046fa215dd05f8bec00999a1b60168a5af",
+    "sha256Labels": "63d5fd56bfc9a778a66a042159ae56a850058927034ea9b818fa1b0ac043a7b9"
+  },
+  {
+    "group": "independent",
+    "key": "independent-20200709_L_R002S07C01",
+    "name": "20200709_L_R002S07C01",
+    "start": 34.233,
+    "end": 175.248,
+    "sha256PCM": "9266ec70f733e32e97776e7e1776635b285390b861b65b25b6b080893edf1a63",
+    "sha256Labels": "5309ba1ff4e59afdee62a4c0cf8b4a72da62c2c17045f54f48ec39f079d63f40"
+  },
+  {
+    "group": "independent",
+    "key": "independent-20200617_M_R001S04C01",
+    "name": "20200617_M_R001S04C01",
+    "start": 33.574,
+    "end": 178.218,
+    "sha256PCM": "645f6ff08ebe1a39aac03e0e645b368813d02fe25260eee3ab1f88cd6af90cbd",
+    "sha256Labels": "327686c0161fce40ae53f9185356ceba21a28a4c265c07e1a2359c068f46be8b"
+  },
+  {
+    "group": "independent",
+    "key": "independent-20200624_S_R001S02C01",
+    "name": "20200624_S_R001S02C01",
+    "start": 36.218,
+    "end": 186.349,
+    "sha256PCM": "9c17cbfa248ba000bae2bd41e316cbb027d45dc013d3e3e46838c69ec339ad4b",
+    "sha256Labels": "d5e1e9354c5a9fdbf79c58d8d4cd3dbd102f59b2e5565c807ad67c386653663b"
+  },
+  {
+    "group": "independent",
+    "key": "independent-20200708_L_R002S08C01",
+    "name": "20200708_L_R002S08C01",
+    "start": 23.013,
+    "end": 173.287,
+    "sha256PCM": "604e38d03dd8ed32c413db0649dfa5da9a15b2d04493c2e56adb8706637f08e6",
+    "sha256Labels": "8599bfd1743513f1e9fbc3b4c620f2e96b9f3e187c252f09b1610847341e7f4a"
+  },
+  {
+    "group": "independent",
+    "key": "independent-20200621_M_R002S07C01",
+    "name": "20200621_M_R002S07C01",
+    "start": 39.86,
+    "end": 186.578,
+    "sha256PCM": "84905fdf2418c8db005572563f501c9c4480d1a855715e27a6bc2c4b74446f79",
+    "sha256Labels": "e4fce1a4c0f2790317b676bc5614bf57ea3c873aa57dc10828a39dc8e9db9f93"
+  },
+  {
+    "group": "independent",
+    "key": "independent-20200623_S_R001S02C01",
+    "name": "20200623_S_R001S02C01",
+    "start": 35.185,
+    "end": 181.309,
+    "sha256PCM": "7b616f22eeedbc94b568d58664368c4fdeb43e4e0f899317d792d59cf6852ef8",
+    "sha256Labels": "9c8a73d75323834f71b4bbbac68edcaf827c7a383e32c1a4ac4e8dd7070f3752"
+  },
+  {
+    "group": "independent",
+    "key": "independent-20200706_L_R001S01C01",
+    "name": "20200706_L_R001S01C01",
+    "start": 36.022,
+    "end": 181.409,
+    "sha256PCM": "6b6d7a5ceeab99ed72e928a5adad25e4f8383ccf5420c5ec2cbf83e46fe92766",
+    "sha256Labels": "4e31997b11d2b857917f8837122791c5d0d2746a5bf3731b0225d04d2368b4ec"
+  },
+  {
+    "group": "independent",
+    "key": "independent-20200703_M_R002S03C01",
+    "name": "20200703_M_R002S03C01",
+    "start": 32.711,
+    "end": 179.744,
+    "sha256PCM": "ec18ae4cf9b63306b38cdbc9a6c3f8158bd0d7de3bb59d96ca63f103e17d3953",
+    "sha256Labels": "8bf2ebde6023bf9ed6af69e9dc803df0d8dff11b4dcb596c4e3a56357d327a41"
+  },
+  {
+    "group": "independent",
+    "key": "independent-20200702_S_R001S08C01",
+    "name": "20200702_S_R001S08C01",
+    "start": 36.023,
+    "end": 185.981,
+    "sha256PCM": "92029390fd6c7f75477888e1609b09a4d98f092a8eaf8dfb5581c4de7350b9ed",
+    "sha256Labels": "c9ed39d6fc1bbdf23cc34cd58ede3111a5e777693478cfa820dad3ec73f4aa23"
+  },
+  {
+    "group": "independent",
+    "key": "independent-20200707_L_R001S07C01",
+    "name": "20200707_L_R001S07C01",
+    "start": 46.665,
+    "end": 196.058,
+    "sha256PCM": "f5f5096955b13c9197158e12bc640367a85be206089b74d128ca1512e461ada6",
+    "sha256Labels": "ac6858f937395ccd754c7e31a35ec5722717afa87468ecfb32cb6703848f4fdf"
+  },
+  {
+    "group": "independent",
+    "key": "independent-20200616_M_R001S08C01",
+    "name": "20200616_M_R001S08C01",
+    "start": 31.917,
+    "end": 180.484,
+    "sha256PCM": "992eab28fd729c44a02775acad7c5559a4c6386176207e75a348e016a9845183",
+    "sha256Labels": "f2cf04cf702cfb525314a13bfc106b4b097ff171ba43043167c254624e94ad8e"
+  },
+  {
+    "group": "independent",
+    "key": "independent-20200807_S_R001S04C01",
+    "name": "20200807_S_R001S04C01",
+    "start": 33.265,
+    "end": 176.19,
+    "sha256PCM": "57527a6a82bc06683c5596a1769a77c72b4a03784f8591605780bcf6fdce9844",
+    "sha256Labels": "20cc49d56253760ffa310413974d651c9cd74ab4973beb26c51d501c82f5eb17"
+  },
+  {
+    "group": "independent",
+    "key": "independent-20200709_L_R002S04C01",
+    "name": "20200709_L_R002S04C01",
+    "start": 38.752,
+    "end": 184.432,
+    "sha256PCM": "8ac18c1fe9b40a74c5f6bdf86a3ade376b0f22fb88835fca7ac93885d8228eb7",
+    "sha256Labels": "04d88d13d2acace9eed6be58fc9ba29139d8b562cc928a51779f950b8981780a"
+  },
+  {
+    "group": "independent",
+    "key": "independent-20200620_M_R002S04C01",
+    "name": "20200620_M_R002S04C01",
+    "start": 35.298,
+    "end": 185.316,
+    "sha256PCM": "7f1a963d33853c3063d84937e98427523f6bfc859a99dfeb443b7ed7257d2700",
+    "sha256Labels": "e5e7d7f4c84a5c59aed12c81e6379acaa4a29ba3c70198800faf8c14449ac90a"
+  },
+  {
+    "group": "independent",
+    "key": "independent-20200701_S_R001S02C01",
+    "name": "20200701_S_R001S02C01",
+    "start": 32.775,
+    "end": 180.23,
+    "sha256PCM": "8e3fb14a78b5db9ac4530cf64ba499b381f830ed1b2d1f8473759be3a2a33928",
+    "sha256Labels": "4a3013c5d3ef010ca414c27fd82a88c7f1865b37fd27042c47aaecaede522ffc"
+  }
+]

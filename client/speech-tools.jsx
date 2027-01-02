@@ -25,9 +25,11 @@ export function SpeechStatus({ speech, onChange, meeting = false }) {
   const [pending, setPending] = useState('')
   const { toast } = useStack()
   const downloading = pending === 'precision' || speech?.precisionProgress != null
-  const busy = !!pending || downloading || speech?.installing
+  const chineseDownload = pending === 'fire-red' || speech?.fireRedProgress != null
+  const speakerDownload = pending === 'speaker-review' || speech?.speakerReviewProgress != null
+  const busy = !!pending || downloading || chineseDownload || speakerDownload || speech?.installing
   useEffect(() => {
-    if (!downloading) return
+    if (!downloading && !chineseDownload && !speakerDownload) return
     const controller = new AbortController()
     const tick = setInterval(async () => {
       const result = await api('speech', undefined, { signal:controller.signal }).catch(()=>null)
@@ -35,14 +37,23 @@ export function SpeechStatus({ speech, onChange, meeting = false }) {
       window.dispatchEvent(new CustomEvent('soul-speech-update', {detail:result}))
     }, 1800)
     return () => {controller.abort(); clearInterval(tick)}
-  }, [downloading])
+  }, [downloading, chineseDownload, speakerDownload])
   async function check(op) {
     setPending(op || 'refresh')
     try {
-      const result = await api('speech', op ? { op, ...(op === 'precision-mode' && {enabled:!speech.precision}) } : undefined)
+      const result = await api('speech', op ? {
+        op,
+        ...(op === 'precision-mode' && { enabled: !speech.precision }),
+        ...(op === 'sounds-mode' && { enabled: !speech.events }),
+        ...(op === 'speaker-review-mode' && { enabled: !speech.speakerReview }),
+        ...(op === 'fire-red-mode' && { enabled: !speech.fireRed }),
+      } : undefined)
       onChange?.(result)
       window.dispatchEvent(new CustomEvent('soul-speech-update', { detail: result }))
-      if (result.ready) toast(result.precision ? '高精度识别已启用' : '本机语音模型已就绪')
+      if (op?.startsWith('fire-red')) toast(result.fireRed ? '中文会议精听已启用' : '中文会议精听已关闭')
+      else if (op?.startsWith('speaker-review')) toast(result.speakerReview ? '已开启说话人复核' : '已关闭说话人复核')
+      else if (op?.startsWith('sounds')) toast(result.events ? '已启用环境声复核' : '已关闭环境声复核')
+      else if (result.ready) toast(result.precision ? '高精度识别已启用' : '本机语音模型已就绪')
     } catch (error) {
       toast(error.message)
     } finally {
@@ -64,7 +75,9 @@ export function SpeechStatus({ speech, onChange, meeting = false }) {
                 : '尚未安装本机语音模型'}
         </strong>
         <p className="meta">
-          {downloading
+          {chineseDownload
+            ? '正在准备中文会议模型，期间可使用已安装的本机模型。'
+            : downloading
             ? '正在准备高精度模型，期间可继续使用快速识别。'
             : busy ? '正在准备，请稍候…'
             : good
@@ -80,7 +93,7 @@ export function SpeechStatus({ speech, onChange, meeting = false }) {
         {speech?.ready && (
           <div className="precision-settings">
             <strong>{speech.precision ? '高精度 · Qwen3-ASR 1.7B' : '快速 · SenseVoice Small'}</strong>
-            {speech.precision && <p className="meta">快速字幕由 SenseVoice 提供，完整发言交给本机 Qwen3-ASR 识别。</p>}
+            {speech.precision && <p className="meta">SenseVoice 先出字幕，Qwen3-ASR 在本机复听，支持中英混说和术语提示。</p>}
             {downloading ? (
               <div role="status">
                 <progress max="100" value={speech.precisionProgress ?? 0} aria-label="高精度模型下载进度"/>
@@ -95,6 +108,75 @@ export function SpeechStatus({ speech, onChange, meeting = false }) {
                 </button>
               </>
             )}
+          </div>
+        )}
+        {speech?.ready &&
+          meeting && (speech.fireRedInstalled || speech.canInstall) && (
+            <div className="precision-settings">
+              <strong>中文会议精听 · FireRedASR2</strong>
+              <p className="meta">
+                {speech.fireRed
+                  ? '已启用，中文发言会在本机多识别一遍。长句定稿可能多等几秒。'
+                  : '适用于普通话和中英自动模式。已安装的模型可离线使用。'}
+              </p>
+              {chineseDownload ? (
+                <div role="status">
+                  <progress max="100" value={speech.fireRedProgress ?? 0} aria-label="中文会议模型下载进度" />
+                  <span>{speech.fireRedProgress ?? 0}%</span>
+                </div>
+              ) : speech.canInstall && (
+                <>
+                  {speech.fireRedError && <p role="alert">{speech.fireRedError}</p>}
+                  <button type="button" className="link" disabled={busy}
+                    onClick={() => check(speech.fireRedInstalled ? 'fire-red-mode' : 'fire-red')}>
+                    {speech.fireRedInstalled
+                      ? (speech.fireRed ? '关闭中文会议精听' : '开启中文会议精听')
+                      : (speech.fireRedError ? '继续下载中文会议模型' : '下载中文会议模型 · 约 839 MB')}
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+        {meeting && speech?.ready && speech.precisionSupported && (speech.speakerReviewInstalled || speech.canInstall) && (
+          <div className="precision-settings">
+            <strong>说话人复核 · MOSS</strong>
+            <p className="meta">
+              {speech.precision
+                ? '会后在本机再听一遍中文多人录音，复核自动分配的说话人。适用于单轨录音，会增加处理时间。'
+                : '需先开启高精度识别，建议使用内存 16 GB 及以上的 Mac。'}
+            </p>
+            {speakerDownload ? (
+              <div role="status">
+                <progress max="100" value={speech.speakerReviewProgress ?? 0} aria-label="说话人复核模型下载进度" />
+                <span>{speech.speakerReviewProgress ?? 0}%</span>
+              </div>
+            ) : speech.canInstall && speech.precision ? (
+              <>
+                {speech.speakerReviewError && <p role="alert">{speech.speakerReviewError}</p>}
+                <button type="button" className="link" disabled={busy}
+                  onClick={() => check(speech.speakerReviewInstalled ? 'speaker-review-mode' : 'speaker-review')}>
+                  {speech.speakerReviewInstalled
+                    ? (speech.speakerReview ? '关闭说话人复核' : '开启说话人复核')
+                    : (speech.speakerReviewError ? '继续下载说话人复核模型' : '下载说话人复核模型 · 约 1.82 GB')}
+                </button>
+              </>
+            ) : speech.speakerReviewInstalled && (
+              <p className="meta">{speech.speakerReview ? '已启用' : '未启用'}</p>
+            )}
+          </div>
+        )}
+        {meeting && speech?.ready && (speech.eventsInstalled || speech.canInstall) && (
+          <div className="precision-settings">
+            <strong>环境声复核 · Zipformer</strong>
+            <p className="meta">在本机检查孤立短词，减少把喷嚏、时钟和机械声写进会议的情况。</p>
+            {speech.canInstall ? (
+              <button type="button" className="link" disabled={busy}
+                onClick={() => check(speech.eventsInstalled ? 'sounds-mode' : 'sounds')}>
+                {pending === 'sounds' ? '正在安装环境声复核…'
+                  : !speech.eventsInstalled ? '安装环境声复核 · 约 27 MB'
+                  : speech.events ? '关闭环境声复核' : '开启环境声复核'}
+              </button>
+            ) : <p className="meta">{speech.events ? '已启用' : '已关闭'}</p>}
           </div>
         )}
         {speech?.ready &&

@@ -26,7 +26,7 @@ async function exchange(rpc, call) {
       params: {
         protocolVersion: MCP_PROTOCOL_VERSION,
         capabilities: {},
-        clientInfo: { name: call ? 'soul-stack-work' : 'soul-stack-probe', version: '0.2.0' },
+        clientInfo: { name: call ? 'soul-stack-work' : 'soul-stack-probe', version: '0.3.0' },
       },
     }),
     1,

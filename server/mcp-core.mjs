@@ -1644,7 +1644,7 @@ export async function handleMcpRequest(
           resources: { subscribe: false, listChanged: false },
           prompts: { listChanged: false },
         },
-        serverInfo: { name: 'soul-stack', version: '0.2.0' },
+        serverInfo: { name: 'soul-stack', version: '0.3.0' },
         instructions:
           'Soul Stack 是本机个人任务、项目、人脉、记忆与学习管理系统。请优先使用只读工具获取准确数据；写入工具默认会生成待审批提案，除非用户开启直接写入模式。',
       },

@@ -6,6 +6,12 @@ import { extract } from './extract.mjs'
 import { parseNote } from '../shared/note-document.mjs'
 import { agentNote, agentMarkdown, pickerIds } from './note-retrieval.mjs'
 
+// SQL counterpart of meetingLocalOnly. Check both the picker and the final
+// source lookup, even when a caller already has a valid segment UUID.
+const agentMeeting = `(m."speechOptions"->'localOnly'='false'::jsonb OR (
+  NOT (m."speechOptions" ? 'localOnly') AND m.status NOT IN ('recording', 'paused')
+  AND NOT EXISTS (SELECT 1 FROM meeting_audios a WHERE a."meetingId"=m.id)
+))`
 const conflict = '资料、版本或授权已变化。请重新选择来源后再提问。'
 const confidential = '所选资料可能含敏感信息，已阻止发送。'
 const ver = z.int().positive()
@@ -82,7 +88,7 @@ export async function choices(db, body) {
     type === 'segment'
       ? `SELECT s.id,m.id as "meetingId",m.version,m.title,s."startMs",left(s.text,80) AS quote
     FROM meeting_segments s JOIN meetings m ON m.id=s."meetingId"
-    WHERE m."deletedAt" IS NULL AND (strpos(lower(m.title),lower($1))>0 OR strpos(lower(s.text),lower($1))>0)
+    WHERE m."deletedAt" IS NULL AND ${agentMeeting} AND (strpos(lower(m.title),lower($1))>0 OR strpos(lower(s.text),lower($1))>0)
     ORDER BY m."startedAt" DESC,s."startMs",s.id`
       : `SELECT id,title,version FROM ${type === 'project' ? 'projects' : 'tasks'}
      WHERE "deletedAt" IS NULL AND strpos(lower(title),lower($1))>0 ORDER BY "updatedAt" DESC,id`
@@ -142,7 +148,7 @@ async function readSource(db, spec, full) {
       db,
       `SELECT m.id,m.title,m.version,s.text,s."startMs",s."updatedAt"
        FROM meeting_segments s JOIN meetings m ON m.id=s."meetingId"
-       WHERE s.id=$1 AND m."deletedAt" IS NULL`,
+       WHERE s.id=$1 AND m."deletedAt" IS NULL AND ${agentMeeting}`,
       [id],
     )
     check(row?.version === version, conflict, 409)

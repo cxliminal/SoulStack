@@ -36,7 +36,11 @@ export function LiveLines({ lines, partial, paused }) {
         {lines.slice(-400).map((line) => (
           <div key={line.id}>
             <time>{formatTimestampMs(line.startMs)}</time>
-            <span>{line.text}</span>
+            <span>
+              {line.inputChannel && (line.inputChannel === 'mic' ? '麦克风 · ' : '系统声 · ')}
+              {line.text}
+              {line.reviewReason && <small className="meta"> · {line.reviewReason}</small>}
+            </span>
           </div>
         ))}
         {partial && (
@@ -64,7 +68,12 @@ export function LiveAssistant({ lines, meeting, onEdit, elapsedNow, active }) {
   currentLines.current = lines
   useEffect(() => () => controller.current?.abort(), [])
   useEffect(() => {
-    if (!enabled || !active || cursor.current >= lines.length) return
+    if (!active) {
+      controller.current?.abort()
+      setEnabled(false)
+      return
+    }
+    if (!enabled || cursor.current >= lines.length) return
     if (controller.current) return
     const ac = new AbortController()
     controller.current = ac
@@ -73,7 +82,7 @@ export function LiveAssistant({ lines, meeting, onEdit, elapsedNow, active }) {
         while (!ac.signal.aborted && cursor.current < currentLines.current.length) {
           const row = currentLines.current[cursor.current]
           const result = await api(
-            'voice/assist',
+            'meetings/' + meeting.id + '/assist',
             { role: 'interpret', text: row.text, target },
             { signal: ac.signal },
           )
@@ -91,7 +100,7 @@ export function LiveAssistant({ lines, meeting, onEdit, elapsedNow, active }) {
       }
     }
     void translate()
-  }, [enabled, lines.length, target, active])
+  }, [enabled, lines.length, target, active, meeting.id])
   function toggle() {
     setFault('')
     if (!enabled) cursor.current = lines.length
@@ -109,7 +118,7 @@ export function LiveAssistant({ lines, meeting, onEdit, elapsedNow, active }) {
         .map((l) => l.text)
         .join('\n')
         .slice(-13500)
-      const result = await api('voice/assist', { role: 'recap', text })
+      const result = await api('meetings/' + meeting.id + '/assist', { role: 'recap', text })
       setRecap(result.text)
     } catch (err) {
       toast(err.message)
@@ -234,7 +243,7 @@ export function Questions({ detail, onJump }) {
       <h3>问这场会议</h3>
       <p className="meta">仅使用本场逐字稿。提问后将相关文字交给当前 Agent，可能联网。点击引文回看原话。</p>
       {detail.segments.some((s) => s.alternativeText) && (
-        <p className="meta">数字有分歧的段落暂不参与回答，校对后即可引用。</p>
+        <p className="meta">识别有分歧的段落暂不参与回答，校对后即可引用。</p>
       )}
       <select
         aria-label="问答范围"

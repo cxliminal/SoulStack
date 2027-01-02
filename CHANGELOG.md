@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0 — 2027-01-02 · 源码预览 / Source preview
+
+- **本机会议识别**　新会议默认仅在本机处理。实时字幕逐句更新，会后从原音独立转写。没有语音包时先保存录音。中文会议可加装 FireRedASR2、Paraformer 和 Qwen3-ASR 1.7B。可选的说话人复核用于调整分组和发言边界。[模型与设备](docs/voice-meetings.md)
+- **分轨和校对**　支持分轨时，麦克风和系统声音可以分开回听。改进回声处理、轻声接话、暂停和停止时的句尾保留。出现编号、金额或否定词分歧时，可按时间戳核对原音。
+- **会后跟进**　使用纪要、问答或翻译需要另行允许 Agent。会议页和总结对话共用待审行动，逐项批准时检查来源和重复项。可选择项目待办、待办子项、新项目或独立待办。[审批和笔记同步](docs/meeting-integrations.md)
+- **工作区与 Mac**　改善深色主题下的标志与日期对比度、首页月历选中效果和 Folia 卡片显示。合并重复的定位请求，桌面验收可复用已校验的 SoulStackQA 构建。并发首次保存工作区密钥时采用原子写入。
+- **评测范围**　提供[公开会议首轮对照和复测方法](docs/meeting-pilot.md)。首轮包含开发样本，最终版本独立盲测尚未完成。源码包不含模型权重、会议原音或安装包。
+
+New meetings default to local transcription. Review individual audio tracks and disputed phrases, then optionally enable an Agent for minutes and approve actions one at a time. This preview also improves calendar readability and desktop startup checks. [Build from source](README.en.md#run-from-source) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+
 ## 0.2.0 — 2026-12-28 · 源码预览 / Source preview
 
 - **今天与排程**　拖动和缩放首页卡片，查看月历、天气和未来 24 小时气温。只读对话可以在本机回答「今天先做什么？」和「明天先做什么？」。排程支持预览、确认和整批撤销。重复待办可以按 1 到 168 个整小时设置间隔和结束时间。

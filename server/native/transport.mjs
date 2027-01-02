@@ -12,7 +12,7 @@ const commands = {
   dsh: ['acp'],
   doubao: ['acp', 'serve'],
 }
-const clientInfo = { name: 'soulstack', title: 'Soul Stack', version: '0.2.0' }
+const clientInfo = { name: 'soulstack', title: 'Soul Stack', version: '0.3.0' }
 const error = (message, code) => Object.assign(new Error(message), { status: 502, code })
 export const stopped = () => error('已停止本轮。已完成的操作不会自动撤销。', 'cancelled')
 

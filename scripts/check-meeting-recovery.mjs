@@ -25,6 +25,7 @@ try {
     }),
   )
   server = appFor(pool, {
+    clientRoot: process.env.SS_TEST_DIST || undefined,
     listModels: async () => [],
     permissions: async () => ({ status: 'denied' }),
   }).listen(0, '127.0.0.1')
@@ -231,7 +232,7 @@ try {
   await page.waitForTimeout(2600)
   assert.ok((await journalSize()) >= 2)
   const attempts = await page.evaluate(() => window.connectionAttempts)
-  assert.ok(attempts >= 2 && attempts <= 4, '转写连接尝试次数 ' + attempts)
+  assert.equal(attempts, 0, '旧会议也不能触发可能联网的浏览器识别')
   page.once('dialog', (dialog) => dialog.accept())
   await page.reload()
   await page.getByText('已恢复并保存本机暂存的录音', { exact: true }).first().waitFor()
@@ -245,7 +246,7 @@ try {
   assert.equal(await journalSize(), 0)
   assert.equal(await page.evaluate(() => window.audioStreams.length), 0)
   assert.deepEqual(errors, [])
-  console.log('✓ 转写服务断线时限制重连，录制中刷新可恢复完整分段，不自动重开麦克风')
+  console.log('✓ 无本机模型时保持离线，录制中刷新可恢复完整分段，不自动重开麦克风')
 
   // The OS permission sheet may outlive the studio route. A pending session
   // must be visible, cancellable by the OS, and still finish exactly once.

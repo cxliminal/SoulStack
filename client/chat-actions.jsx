@@ -1,4 +1,5 @@
 import { NoteProposalPreview, NoteProposalReview } from './note-proposal'
+import { MeetingProposalReview } from './meeting-proposal'
 import React, { useEffect, useLayoutEffect, useState } from 'react'
 import { ArrowUpRight, Check, ChevronDown } from 'lucide-react'
 import { useStack, go, labels, Badge, Busy, formatDate, api } from './common'
@@ -766,6 +767,12 @@ function relationNames(p) {
 
 function Proposal({ p, selection, proposalIndex }) {
   const { data, lookup, open, decide, deciding } = useStack()
+  const meetingReview = p.guards.meeting?.destination
+  const meetingAction =
+    meetingReview &&
+    data.meetings
+      .find((m) => m.id === p.guards.meeting.meetingId)
+      ?.summary?.actionItems?.find((a) => a.proposalId === p.id)
   const [editingNote, setEditingNote] = useState(false)
   const parent = p.dependsOn && proposalIndex.byId.get(p.dependsOn)
   const coupled = parent?.status === 'pending' && p.kind === 'project' && p.op === 'cancel'
@@ -799,14 +806,18 @@ function Proposal({ p, selection, proposalIndex }) {
           <ApprovalCheck proposal={p} selection={selection} />
         ) : (
           <span className="action-name">
-            {p.kind === 'extension' && p.op === 'create' && p.changes?.autoInstall !== false
-              ? '创建并安装行业扩展'
-              : labels[p.op] + labels[p.kind]}
+            {meetingReview
+              ? '会议行动项'
+              : p.kind === 'extension' && p.op === 'create' && p.changes?.autoInstall !== false
+                ? '创建并安装行业扩展'
+                : labels[p.op] + labels[p.kind]}
           </span>
         )}
-        {p.automatic
-          ? <span className={'badge ' + p.status}>自动批准 · {labels[p.status]}</span>
-          : <Badge status={p.status} />}
+        {p.automatic ? (
+          <span className={'badge ' + p.status}>自动批准 · {labels[p.status]}</span>
+        ) : (
+          <Badge status={p.status} />
+        )}
       </div>
       {p.kind !== 'note' && <h3>{p.before?.title || p.changes.title}</h3>}
       {p.kind === 'relation' && (
@@ -814,7 +825,23 @@ function Proposal({ p, selection, proposalIndex }) {
           {p.before?.fromName || names.fromName} 与 {p.before?.toName || names.toName}
         </p>
       )}
-      <ProposalChanges p={p} />
+      {meetingReview && meetingAction ? (
+        <>
+          {meetingAction.detail && <p>{meetingAction.detail}</p>}
+          <p className="meta">
+            {[
+              meetingAction.ownerSpeaker && '负责人 ' + meetingAction.ownerSpeaker,
+              meetingAction.planDate && '计划 ' + meetingAction.planDate,
+              meetingAction.dueDate && '截止 ' + meetingAction.dueDate,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+          <p className="summary-quote">“{p.guards.meeting.quote}”</p>
+        </>
+      ) : (
+        <ProposalChanges p={p} />
+      )}
       {p.kind === 'relation' && (
         <div className="notice">
           {p.op === 'delete'
@@ -895,7 +922,9 @@ function Proposal({ p, selection, proposalIndex }) {
                 p.before.id.slice(0, 8) +
                 ' · 版本 ' +
                 p.before.version
-            : '将新增一条' + labels[p.kind]}
+            : meetingReview
+              ? '批准时按所选去向创建，重复项不会写入'
+              : '将新增一条' + labels[p.kind]}
           。
         </p>
         <p>
@@ -950,7 +979,8 @@ function Proposal({ p, selection, proposalIndex }) {
         </div>
       )}
       {p.error && <div className="warning">{p.error}</div>}
-      {p.status === 'pending' && (
+      {meetingReview && <MeetingProposalReview proposal={p} />}
+      {p.status === 'pending' && !meetingReview && (
         <>
           {p.guards.reviewReason && <div className="notice">未自动执行。{p.guards.reviewReason}</div>}
           {p.guards.duplicates.map((d) => (
@@ -1007,7 +1037,7 @@ function Proposal({ p, selection, proposalIndex }) {
           <span>
             {formatDate(p.receipt.createdAt, true)} · 回执 {p.receipt.id.slice(0, 8)}
           </span>
-          {p.kind === 'extension' ? (
+          {meetingReview ? null : p.kind === 'extension' ? (
             p.receipt.after?.route && p.receipt.after?.installed !== false && !p.receipt.after?.deleted ? (
               <button className="link" onClick={() => go(p.receipt.after.route)}>
                 打开扩展工作台 <ArrowUpRight size={15} />

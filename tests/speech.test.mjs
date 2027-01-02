@@ -74,7 +74,7 @@ async function harness(t, options = {}) {
   const create = async (changes = {}) => {
     const { meeting } = await api('meetings', {
       op: 'create',
-      changes: { title: '采访录音', status: 'completed', speechOptions: {}, ...changes },
+      changes: { title: '采访录音', status: 'completed', speechOptions: { autoSummary: false }, ...changes },
     })
     return 'meetings/' + meeting.id
   }
@@ -245,7 +245,7 @@ test('问答只能引用本场可见发言，无法核实的引用不生成答�
     speechTestingOptions: { ready, run: async () => output() },
     speechAgent,
   })
-  const m = await create()
+  const m = await create({ speechOptions: { localOnly: false, autoSummary: false } })
   await api(m + '/audio', file())
   const d = await poll(m, 'done')
   const answer = await api(m + '/ask', { question: '交付时间？' })
@@ -296,7 +296,7 @@ test('数字分歧保留两个读法，确认前不作为行动或问答证据�
       return { answer: '无', references: [] }
     },
   })
-  const m = await create()
+  const m = await create({ speechOptions: { localOnly: false, autoSummary: false } })
   await api(m + '/audio', file())
   const d = await poll(m, 'done')
   const s = d.segments[0]
@@ -424,7 +424,7 @@ test(
   },
 )
 
-test('经授权的自动总结创建可追问对话，重新转写保留校对与编辑，不新增重复笔记', async (t) => {
+test('授权自动总结后创建可追问对话，重新转写保留校对与编辑，不新增重复笔记', async (t) => {
   let calls = 0
   const { api, pool, create, file, poll } = await harness(t, {
     speechTestingOptions: { ready, run: async () => output() },
@@ -434,7 +434,7 @@ test('经授权的自动总结创建可追问对话，重新转写保留校对�
       return { overview: '已明确下周交付。', actionItems: [] }
     },
   })
-  const m = await create({ speechOptions: { autoSummary: true, noteFolder: '会议/每周复盘' } })
+  const m = await create({ speechOptions: { localOnly: false, autoSummary: true, noteFolder: '会议/每周复盘' } })
   await api(m + '/audio', file())
   const detail = await poll(m, 'done')
   let current = await api(m)
@@ -542,4 +542,437 @@ test('同名会议各自同步到独立笔记，禁用同步和隐藏逐字稿�
     if (index === 3) assert.ok(!text.includes('独立记录'))
     else assert.deepEqual(text.match(/独立记录第\d条/g), ['独立记录第' + index + '条'])
   }
+})
+
+async function settledMeeting(api, path) {
+  for (let attempt = 0; attempt < 220; attempt++) {
+    const detail = await api(path)
+    if (
+      detail.audios.every(
+        ({ transcription: t }) =>
+          !t?.syncingNote && !t?.summarizing && !['running', 'queued'].includes(t?.status),
+      )
+    )
+      return detail
+    await wait(25)
+  }
+  assert.fail('录音、笔记或纪要未完成')
+}
+
+function proposedAction(segment, title, kind = 'task') {
+  return {
+    kind,
+    title,
+    detail: '整理并提供最终版',
+    ownerSpeaker: segment.speakerName,
+    planDate: '2027-01-06',
+    dueDate: '2027-01-08',
+    quote: segment.text,
+    segmentIds: [segment.id],
+  }
+}
+
+test('会后自动送审，四个去向只在用户批准后落库，同一提案重复批准只执行一次', async (t) => {
+  let calls = 0
+  const { api, pool, file } = await harness(t, {
+    speechTestingOptions: { ready, run: async () => output() },
+    meetingModel: async ({ segments }) => {
+      calls++
+      assert.deepEqual(
+        segments.map((s) => s.speakerName),
+        ['说话人 A', '说话人 B', '说话人 A'],
+      )
+      return {
+        overview: '已确认交付范围',
+        actionItems: [
+          proposedAction(segments[0], '提交报告'),
+          proposedAction(segments[1], '补齐数据'),
+          proposedAction(segments[2], '搭建资料库'),
+          proposedAction(segments[0], '安排验收', 'project'),
+          proposedAction(segments[1], '暂缓安排'),
+          { ...proposedAction(segments[2], '无依据的计划'), quote: '录音里没有说过' },
+        ],
+      }
+    },
+  })
+  await pool.query(
+    `INSERT INTO approval_settings(singleton,enabled) VALUES (true,ARRAY['task.create','project.create'])`,
+  )
+  const projectId = (await pool.query("INSERT INTO projects(title) VALUES ('研发') RETURNING id")).rows[0].id
+  const taskId = (
+    await pool.query(`INSERT INTO tasks(title,"projectId") VALUES ('整理需求',$1) RETURNING id`, [projectId])
+  ).rows[0].id
+  const { meeting } = await api('meetings', {
+    op: 'create',
+    changes: {
+      title: '研发同步',
+      speechOptions: { localOnly: false, autoSummary: true },
+      taskId,
+      consentConfirmed: true,
+    },
+  })
+  assert.equal(meeting.speechOptions.autoSummary, true)
+  assert.equal(meeting.speechOptions.speakers, 0)
+  const m = 'meetings/' + meeting.id
+  const upload = m + '/audio?captureId=' + randomUUID() + '&offsetMs=0&status=completed'
+  await api(upload, file())
+  const result = await settledMeeting(api, m)
+  assert.equal(result.meeting.status, 'completed')
+  assert.equal(calls, 1)
+  assert.equal(result.proposals.length, 5)
+  assert.ok(
+    result.proposals.every(
+      (p) => p.status === 'pending' && p.conversationId === result.meeting.summary.conversationId,
+    ),
+  )
+  assert.equal(result.meeting.summary.noteId, result.linkedNote.id)
+  const counts = async () =>
+    (
+      await pool.query(`SELECT
+      (SELECT count(*)::int FROM tasks) AS tasks, (SELECT count(*)::int FROM projects) AS projects,
+      (SELECT count(*)::int FROM task_subtasks) AS children, (SELECT count(*)::int FROM approvals) AS decisions`)
+    ).rows[0]
+  assert.deepEqual(await counts(), { tasks: 1, projects: 1, children: 0, decisions: 0 })
+  const ids = result.meeting.summary.actionItems.map((a) => a.proposalId)
+  assert.deepEqual(
+    ids,
+    result.proposals.map((p) => p.id),
+  )
+  assert.equal(result.proposals[0].guards.meeting.destination.mode, 'subtask')
+  assert.equal(result.proposals[3].guards.meeting.destination.mode, 'newProject')
+  const batch = await api('decide-batch', { ids, decision: 'approve' })
+  assert.ok(batch.results.every((p) => p.skipped && p.status === 'pending'))
+  const approve = (i, meetingDestination, status = 200) =>
+    api('decide', { id: ids[i], decision: 'approve', meetingDestination }, status)
+  await approve(0, { mode: 'project', targetId: randomUUID() }, 409)
+  await approve(1, { mode: 'subtask', targetId: randomUUID() }, 409)
+  await approve(1, { mode: 'task', targetId: projectId }, 400)
+  assert.equal((await counts()).decisions, 0)
+  const [first, retry] = await Promise.all(
+    [0, 1].map(() => approve(0, { mode: 'project', targetId: projectId })),
+  )
+  assert.equal(first.receipt.id, retry.receipt.id)
+  assert.equal(first.changes.projectId, projectId)
+  const sub = await approve(1, { mode: 'subtask', targetId: taskId })
+  assert.equal(sub.receipt.targetId, taskId)
+  assert.equal(sub.receipt.op, 'addSubtask')
+  assert.equal((await approve(2, { mode: 'newProject' })).kind, 'project')
+  assert.equal((await approve(3, { mode: 'task' })).kind, 'task')
+  assert.equal((await api('decide', { id: ids[4], decision: 'reject' })).status, 'rejected')
+  assert.deepEqual(await counts(), { tasks: 3, projects: 2, children: 1, decisions: 5 })
+  assert.deepEqual((await pool.query('SELECT "taskId",title FROM task_subtasks')).rows, [
+    { taskId, title: '补齐数据' },
+  ])
+  const tasks = (await pool.query('SELECT * FROM tasks WHERE id<>$1', [taskId])).rows
+  assert.equal(tasks.find((r) => r.title === '提交报告').projectId, projectId)
+  assert.equal(tasks.find((r) => r.title === '安排验收').projectId, null)
+  assert.ok(tasks.every((r) => r.dueDate === '2027-01-08' && r.planDate === '2027-01-06'))
+  assert.equal((await pool.query("SELECT * FROM projects WHERE title='搭建资料库'")).rowCount, 1)
+  assert.equal((await pool.query('SELECT * FROM approvals WHERE automatic')).rowCount, 0)
+  await api(upload, file())
+  assert.equal(calls, 1)
+  await api(m + '/summarize', {})
+  const refreshed = await api(m)
+  assert.deepEqual(
+    refreshed.meeting.summary.actionItems.map((a) => a.proposalId),
+    ids,
+  )
+  assert.equal(refreshed.proposals.length, 5)
+  assert.equal((await pool.query('SELECT * FROM conversations')).rowCount, 1)
+})
+
+test('暂停时不生成总结，结束后等待每段正式转写，确认重新转写的稿件后再更新', async (t) => {
+  const calls = []
+  const { api, create, file, poll } = await harness(t, {
+    speechTestingOptions: { ready, run: async () => output() },
+    meetingModel: async ({ segments }) => {
+      calls.push(segments)
+      return { overview: '已合并各次录音', actionItems: [] }
+    },
+  })
+  const changes = { status: 'recording', consentConfirmed: true, speechOptions: { localOnly: false, autoSummary: true } }
+  const m = await create(changes)
+  const take = (ms, status) =>
+    api(m + '/audio?captureId=' + randomUUID() + '&offsetMs=' + ms + '&status=' + status, file())
+  const first = await take(0, 'paused')
+  const paused = await settledMeeting(api, m)
+  assert.equal(paused.meeting.status, 'paused')
+  assert.equal(calls.length, 0)
+  await api('meetings', {
+    op: 'update',
+    id: paused.meeting.id,
+    version: paused.meeting.version,
+    changes: { status: 'recording' },
+  })
+  await take(7000, 'completed')
+  const done = await settledMeeting(api, m)
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].length, 6)
+  assert.equal(calls[0][3].startMs, 7000)
+  assert.equal(done.proposals.length, 0)
+  const job = m + '/audio/' + first.id + '/transcribe'
+  const rerun = await api(job, { op: 'start' })
+  await poll(m, 'review')
+  await api(m + '/summarize', {}, 409)
+  assert.equal(calls.length, 1)
+  await api(job, { op: 'apply', runId: rerun.runId })
+  const applied = await settledMeeting(api, m)
+  assert.equal(calls.length, 2)
+  assert.equal(calls[1][0].id, applied.segments[0].id)
+  assert.notEqual(calls[1][0].id, calls[0][0].id)
+  assert.equal(applied.summaryStale, false)
+  const second = await create(changes)
+  await api(second + '/audio?captureId=' + randomUUID() + '&offsetMs=0&status=paused', file())
+  const { meeting } = await settledMeeting(api, second)
+  assert.equal(calls.length, 2)
+  await api('meetings', {
+    op: 'update',
+    id: meeting.id,
+    version: meeting.version,
+    changes: { status: 'completed' },
+  })
+  assert.ok((await settledMeeting(api, second)).meeting.summary)
+  assert.equal(calls.length, 3)
+})
+
+test('自动总结开关与失败隔离，重试不丢失逐字稿，无需重复转写', async (t) => {
+  let calls = 0
+  const { api, create, file } = await harness(t, {
+    speechTestingOptions: { ready, run: async () => output() },
+    meetingModel: async () => {
+      if (++calls === 1) throw new Error('测试离线')
+      return { overview: '重试成功', actionItems: [] }
+    },
+  })
+  const off = await create({ speechOptions: { autoSummary: false } })
+  await api(off + '/audio', file())
+  const disabled = await settledMeeting(api, off)
+  assert.equal(disabled.meeting.summary, null)
+  assert.equal(disabled.segments.length, 3)
+  assert.equal(calls, 0)
+  const m = await create({ speechOptions: { localOnly: false, autoSummary: true } })
+  await api(m + '/audio', file())
+  const failure = await settledMeeting(api, m)
+  assert.equal(failure.audios[0].transcription.status, 'done')
+  assert.match(failure.audios[0].transcription.summaryError, /重试/)
+  assert.equal(failure.proposals.length, 0)
+  await api(m + '/summarize', {})
+  const retry = await api(m)
+  assert.equal(retry.meeting.summary.overview, '重试成功')
+  assert.equal(retry.audios[0].transcription.summaryError, undefined)
+  assert.equal(calls, 2)
+  assert.deepEqual(failure.segments, retry.segments)
+  // Viewing an older, opted-out meeting has no side effects. Enabling the
+  // feature explicitly uses the existing transcript without rerunning ASR.
+  const enable = async (meeting) =>
+    api('meetings', {
+      op: 'update',
+      id: meeting.id,
+      version: meeting.version,
+      changes: { speechOptions: { ...meeting.speechOptions, localOnly: false, autoSummary: true } },
+    })
+  await enable(disabled.meeting)
+  const enabled = await settledMeeting(api, off)
+  assert.equal(enabled.meeting.summary.overview, '重试成功')
+  assert.deepEqual(enabled.segments, disabled.segments)
+  assert.equal(calls, 3)
+  await enable(enabled.meeting)
+  await settledMeeting(api, off)
+  assert.equal(calls, 3)
+})
+
+test('审批时查重、核验归属和最新逐字稿，重写纪要会让过期的未审提案失效', async (t) => {
+  let title = '记得提交 PPT'
+  const { api, pool, create, file } = await harness(t, {
+    speechTestingOptions: { ready, run: async () => output() },
+    meetingModel: async ({ segments }) => ({
+      overview: '确认材料',
+      actionItems: [proposedAction(segments[0], title)],
+    }),
+  })
+  const rows = async (sql, args) => (await pool.query(sql, args)).rows
+  const [project, other] = await rows(
+    "INSERT INTO projects(title) VALUES ('方案甲'), ('方案乙') RETURNING id",
+  )
+  const [parent] = await rows(`INSERT INTO tasks(title, "projectId") VALUES ('已有待办', $1) RETURNING id`, [
+    project.id,
+  ])
+  const m = await create({ projectId: project.id, speechOptions: { localOnly: false, autoSummary: true } })
+  await api(m + '/audio', file())
+  const detail = await settledMeeting(api, m)
+  const [proposal] = detail.proposals
+  assert.deepEqual(proposal.guards.meeting.destination, { mode: 'project', targetId: project.id })
+  const attempt = (destination, code) =>
+    api('decide', { id: proposal.id, decision: 'approve', meetingDestination: destination }, code)
+  await rows(
+    `INSERT INTO tasks(title,"projectId",status) VALUES ('提交ppt',$1,'completed'),('提交ppt',NULL,'active')`,
+    [project.id],
+  )
+  await rows(`INSERT INTO projects(title) VALUES ('提交ＰＰＴ')`)
+  await rows(`INSERT INTO task_subtasks("taskId",title) VALUES ($1,'提交PPT')`, [parent.id])
+  for (const destination of [
+    { mode: 'task' },
+    { mode: 'newProject' },
+    { mode: 'project', targetId: project.id },
+  ]) {
+    assert.match((await attempt(destination, 409)).error, /重复/)
+  }
+  await api('meetings', {
+    op: 'update',
+    id: detail.meeting.id,
+    version: detail.meeting.version,
+    changes: { projectId: other.id, taskId: parent.id },
+  })
+  assert.match((await attempt({ mode: 'project', targetId: project.id }, 409)).error, /关联的项目已变化/)
+  assert.match((await attempt({ mode: 'subtask', targetId: parent.id }, 409)).error, /重复/)
+  assert.equal((await api(m)).proposals[0].status, 'pending')
+  assert.equal((await rows('SELECT id FROM approvals')).length, 0)
+  await api(m + '/segments', { op: 'update', id: detail.segments[0].id, text: '改为下周交附件。' })
+  assert.match((await attempt({ mode: 'project', targetId: other.id }, 409)).error, /纪要已变化/)
+  title = '改交附件'
+  await api(m + '/summarize', {})
+  const refreshed = await api(m)
+  assert.equal(refreshed.proposals.filter((p) => p.status === 'pending').length, 1)
+  assert.equal(refreshed.proposals.find((p) => p.id === proposal.id).status, 'failed')
+  const current = refreshed.proposals.find((p) => p.status === 'pending')
+  assert.equal(current.guards.meeting.quote, '改为下周交附件。')
+  assert.equal((await rows('SELECT id FROM approvals')).length, 0)
+  await api('meetings', { op: 'delete', id: refreshed.meeting.id, version: refreshed.meeting.version })
+  await api('decide', { id: current.id, decision: 'approve', meetingDestination: { mode: 'task' } }, 409)
+  assert.equal((await rows('SELECT id FROM approvals')).length, 0)
+  assert.equal((await rows("SELECT id FROM tasks WHERE title='改交附件'")).length, 0)
+})
+
+test('长会议等全部说话人和所有批次完成再发布，生成途中关联的项目可作为审批去向', async (t) => {
+  const gate = Promise.withResolvers()
+  const parts = []
+  const { api, pool, create, file } = await harness(t, {
+    speechTestingOptions: {
+      ready,
+      run: async () => ({
+        durationMs: 563000,
+        segments: Array.from({ length: 563 }, (_, i) => ({
+          text: '第' + i + '段发言',
+          originalText: '第' + i + '段发言',
+          speaker: i % 12,
+          startMs: i * 1000,
+          endMs: i * 1000 + 900,
+          reviewReason: '',
+        })),
+      }),
+    },
+    meetingModel: async ({ part, parts: total, segments }) => {
+      parts.push({
+        part,
+        total,
+        length: segments.length,
+        speakers: new Set(segments.map((s) => s.speakerName)).size,
+      })
+      if (part === 2) await gate.promise
+      return { overview: '议题' + part, actionItems: [proposedAction(segments.at(-1), '执行事项' + part)] }
+    },
+  })
+  const m = await create({ speechOptions: { localOnly: false, autoSummary: true } })
+  try {
+    await api(m + '/audio', file())
+    for (let attempt = 0; attempt < 150 && parts.length < 2; attempt++) await wait(30)
+    const partial = await api(m)
+    assert.equal(parts.length, 2)
+    assert.equal(partial.audios[0].transcription.summarizing, true)
+    assert.equal(partial.meeting.summary, null)
+    assert.equal(partial.proposals.length, 0)
+    const projectId = (await pool.query("INSERT INTO projects(title) VALUES ('新关联项目') RETURNING id"))
+      .rows[0].id
+    await api('meetings', {
+      op: 'update',
+      id: partial.meeting.id,
+      version: partial.meeting.version,
+      changes: { projectId },
+    })
+    gate.resolve()
+    const done = await settledMeeting(api, m)
+    assert.deepEqual(
+      parts.map((p) => p.length),
+      [180, 180, 180, 23],
+    )
+    assert.ok(parts.every((p, index) => p.part === index + 1 && p.total === 4 && p.speakers === 12))
+    assert.equal(done.segments.length, 563)
+    assert.equal(done.proposals.length, 4)
+    assert.ok(
+      done.proposals.every(
+        (p) => p.guards.meeting.destination.targetId === projectId && p.status === 'pending',
+      ),
+    )
+    assert.equal((await pool.query('SELECT * FROM conversations')).rowCount, 1)
+    assert.equal((await pool.query('SELECT * FROM tasks')).rowCount, 0)
+  } finally {
+    gate.resolve()
+  }
+})
+
+test('录音会议默认全程本机，旧版自动纪要设置、重转和手动请求不会触发 Agent', async (t) => {
+  let requests = 0
+  const external = async () => {
+    requests++
+    return { overview: '应始终被拦截', actionItems: [] }
+  }
+  const { api, create, file, pool } = await harness(t, {
+    speechTestingOptions: { ready, run: async () => output() },
+    meetingModel: external,
+    speechAgent: external,
+  })
+  await pool.query('UPDATE note_library SET "allowNew"=true, "agentEnabled"=true')
+  for (const legacy of [false, true]) {
+    const m = await create({ speechOptions: {} })
+    if (legacy) {
+      await pool.query('UPDATE meetings SET "speechOptions"=$2 WHERE id=$1', [
+        m.split('/')[1], { autoSummary: true, webCaption: true, autoTranscribe: true },
+      ])
+    }
+    const audio = await api(m + '/audio', file())
+    const detail = await settledMeeting(api, m)
+    assert.equal(detail.meeting.summary, null)
+    assert.equal(detail.segments.length, 3)
+    assert.equal(requests, 0)
+    assert.ok(detail.linkedNote)
+    const permission = async () =>
+      (await pool.query('SELECT "agentAllowed" FROM note_pages WHERE id=$1', [detail.linkedNote.id])).rows[0].agentAllowed
+    assert.equal(await permission(), false)
+    await pool.query('UPDATE note_pages SET "agentAllowed"=true WHERE id=$1', [detail.linkedNote.id])
+    await api(m + '/sync-note', {})
+    assert.equal(await permission(), false)
+    await api(m + '/summarize', {}, 403)
+    await api(m + '/ask', { question: '会议内容是什么？' }, 403)
+    await api(m + '/assist', { role: 'interpret', text: '测试' }, 403)
+    await api(m + '/assist', { role: 'recap', text: '测试' }, 403)
+    await api(m + '/audio/' + audio.id + '/transcribe', { op: 'start', options: { localOnly: false, autoSummary: true } }, 400)
+    assert.equal(requests, 0)
+  }
+})
+
+test('单次仅本机转写优先于旧会议对自动纪要的授权，应用重转结果时仍有效', async (t) => {
+  let requests = 0
+  const { api, create, file, poll } = await harness(t, {
+    speechTestingOptions: { ready, run: async () => output() },
+    meetingModel: async () => {
+      requests++
+      return { overview: '不应发起', actionItems: [] }
+    },
+  })
+  const m = await create({ speechOptions: { localOnly: false, autoSummary: true, autoTranscribe: false } })
+  const audio = await api(m + '/audio', file())
+  const path = m + '/audio/' + audio.id + '/transcribe'
+  await api(path, { op: 'start', options: { localOnly: true } })
+  const first = await settledMeeting(api, m)
+  assert.equal(first.segments.length, 3)
+  assert.equal(first.meeting.speechOptions.localOnly, true)
+  assert.equal(first.meeting.speechOptions.autoSummary, false)
+  await api(m + '/ask', { question: '会议内容是什么？' }, 403)
+  assert.equal(requests, 0)
+  const rerun = await api(path, { op: 'start', options: { localOnly: true, autoSummary: true } })
+  await poll(m, 'review')
+  const applied = await api(path, { op: 'apply', runId: rerun.runId })
+  assert.equal(applied.skipSummary, true)
+  assert.equal((await settledMeeting(api, m)).meeting.summary, null)
+  assert.equal(requests, 0)
 })

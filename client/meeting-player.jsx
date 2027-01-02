@@ -196,7 +196,9 @@ export function TranscriptionStatus({ audio, onJob, speech, busy, segments }) {
             }
           />
           <span className="meta">
-            {progress?.seconds
+            {progress?.context
+              ? '正在结合前后发言复听 · ' + progress.phrases + ' 段'
+              : progress?.seconds
               ? '已处理 ' + formatTimestampMs(progress.seconds * 1000) + ' · ' + progress.phrases + ' 段'
               : '可以离开会议页，服务会在后台继续。'}
           </span>
@@ -205,8 +207,14 @@ export function TranscriptionStatus({ audio, onJob, speech, busy, segments }) {
       {t?.recognition && (
         <p className="meta">本次转写 · {t.recognition.engine}
           {t.recognition.refined > 0 && ' · 高精度识别 ' + t.recognition.refined + ' 段'}
+          {t.recognition.fireRed > 0 && ' · 中文精听 ' + t.recognition.fireRed + ' 段'}
+          {t.recognition.fireRedMlx > 0 && '（本机 GPU 加速 ' + t.recognition.fireRedMlx + ' 段）'}
+          {t.recognition.contextRevised > 0 && ' · 结合前后发言修正 ' + t.recognition.contextRevised + ' 段'}
+          {t.recognition.speakerReviews > 0 && ' · 已用 MOSS 复核说话人'}
+          {t.recognition.speakerReviewFallback > 0 && ' · 部分音频沿用原说话人分组'}
+          {t.recognition.fireRedFallback > 0 && ' · ' + t.recognition.fireRedFallback + ' 段中文精听不可用，已使用其他本机结果'}
           {t.recognition.fast > 0 && ' · 快速识别 ' + t.recognition.fast + ' 段'}
-          {t.recognition.fallback > 0 && '。其中 ' + t.recognition.fallback + ' 段高精度识别不可用，已保留快速识别结果。'}
+          {t.recognition.fallback > 0 && '。其中 ' + t.recognition.fallback + ' 段 Qwen 精听未返回有效文字，已使用其他本机结果。'}
         </p>
       )}
       {t?.error && <p className="meta">{t.error}</p>}

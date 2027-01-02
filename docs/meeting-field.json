@@ -1,0 +1,602 @@
+[
+  {
+    "filename": "1-17808-A-12.wav",
+    "group": "calibration",
+    "category": "crackling_fire",
+    "sha256": "e6a90f134fe2f2eaa759b2b01ec831d6f86e300522fb0a5d19e050df16c606af"
+  },
+  {
+    "filename": "3-145774-A-12.wav",
+    "group": "calibration",
+    "category": "crackling_fire",
+    "sha256": "126163ee53c9cfc620a9963303a56e5e8fb2e1a47da02ac0a8849f35244e0c8e"
+  },
+  {
+    "filename": "3-158476-A-12.wav",
+    "group": "calibration",
+    "category": "crackling_fire",
+    "sha256": "6d5eb5cbb48457fddc3647fa4750e1c5d3c8f5121756182206adfbf9c9eedc50"
+  },
+  {
+    "filename": "4-164661-A-12.wav",
+    "group": "calibration",
+    "category": "crackling_fire",
+    "sha256": "5dba3d3689ad470168a93c321674fb1d0e152a939bc034dcfe88c7a055e6d5f5"
+  },
+  {
+    "filename": "4-181563-A-12.wav",
+    "group": "calibration",
+    "category": "crackling_fire",
+    "sha256": "ddb4f826b26093badfbec99c52ae78fdf83b8f86a633864f220f7097660d7132"
+  },
+  {
+    "filename": "4-182368-A-12.wav",
+    "group": "calibration",
+    "category": "crackling_fire",
+    "sha256": "c3ba5793bb74cbf7e92b678bc41f7ad4ab925b175c77e8320a755d92e4d1bad8"
+  },
+  {
+    "filename": "4-182369-A-12.wav",
+    "group": "calibration",
+    "category": "crackling_fire",
+    "sha256": "886fca3ecfcbd5fbfb52cb83d4c490f9e865b58f7992282220354e1731a9f2a7"
+  },
+  {
+    "filename": "5-186924-A-12.wav",
+    "group": "calibration",
+    "category": "crackling_fire",
+    "sha256": "963758fc0a9bb51fbc0659ac0ab75f2aede097519f46b92efecac22baae215cc"
+  },
+  {
+    "filename": "5-189212-A-12.wav",
+    "group": "calibration",
+    "category": "crackling_fire",
+    "sha256": "bd9983a6e739ea7df03c9363b17834a71ba0b74cbb59d8766d48ccb0fedd2138"
+  },
+  {
+    "filename": "5-213802-A-12.wav",
+    "group": "calibration",
+    "category": "crackling_fire",
+    "sha256": "eb7d0d7bd9ccbfc6134370a8fbe776ea4cde5fcfa2f7b8fbf0959e686f70716b"
+  },
+  {
+    "filename": "1-17367-A-10.wav",
+    "group": "calibration",
+    "category": "rain",
+    "sha256": "d732acd2e0c7c40405968010f49f250740c86998fc416eff2ed5330fc8c89dea"
+  },
+  {
+    "filename": "1-21189-A-10.wav",
+    "group": "calibration",
+    "category": "rain",
+    "sha256": "5f15ab2d8f6ef9932909b1b75c8ac254cbea46c93b4b2f0f3542abdf09b9abc0"
+  },
+  {
+    "filename": "1-26222-A-10.wav",
+    "group": "calibration",
+    "category": "rain",
+    "sha256": "7a03695543a56d61464ea2bd87e0947bb994d38c914492c02be686693b6e1dac"
+  },
+  {
+    "filename": "1-29561-A-10.wav",
+    "group": "calibration",
+    "category": "rain",
+    "sha256": "4dc600962b53709664b27073f46ef2ad7d766ddad39c3ff04fcaf98442aae65b"
+  },
+  {
+    "filename": "1-50060-A-10.wav",
+    "group": "calibration",
+    "category": "rain",
+    "sha256": "cc8119be878eafdc69f7408dad614493a238174372eebf75e4c8314d1bb9807d"
+  },
+  {
+    "filename": "1-54958-A-10.wav",
+    "group": "calibration",
+    "category": "rain",
+    "sha256": "d93233d42dc57a3e81cb9ca446145f50cdc806f0174393b1055e5d9a327cef86"
+  },
+  {
+    "filename": "1-56311-A-10.wav",
+    "group": "calibration",
+    "category": "rain",
+    "sha256": "cf0dcbd49d979bf73992068b51db46cf3098995e66b3fb8ceb6ec276009aadc7"
+  },
+  {
+    "filename": "1-63871-A-10.wav",
+    "group": "calibration",
+    "category": "rain",
+    "sha256": "9ae1461223eaecf2df3818b51e0d7b5987ef497b17038594455bbcee6673d350"
+  },
+  {
+    "filename": "2-101676-A-10.wav",
+    "group": "calibration",
+    "category": "rain",
+    "sha256": "ef456a67e12d2e2c84513e9eb8bea769e343cd5e0bfe65a34dc96c526f260838"
+  },
+  {
+    "filename": "2-117625-A-10.wav",
+    "group": "calibration",
+    "category": "rain",
+    "sha256": "26c3b6b455aeb91f6f3d9a2b00f7e06bd1fc79609606ea2ae86272657dc02e88"
+  },
+  {
+    "filename": "1-35687-A-38.wav",
+    "group": "calibration",
+    "category": "clock_tick",
+    "sha256": "48f0b86e08a4349f66efed2b56405ba5b2b04cc01b8b5701465d9f283d4b5d8b"
+  },
+  {
+    "filename": "1-42139-A-38.wav",
+    "group": "calibration",
+    "category": "clock_tick",
+    "sha256": "169e283f52931f7de0c752e59a5b5149c96fc33ed7323031fe22392e1abab283"
+  },
+  {
+    "filename": "1-48413-A-38.wav",
+    "group": "calibration",
+    "category": "clock_tick",
+    "sha256": "e8aebc842de3e00fb0ba00f085e482fa8e9e43a4398d646341434e6c0f501bc3"
+  },
+  {
+    "filename": "1-62849-A-38.wav",
+    "group": "calibration",
+    "category": "clock_tick",
+    "sha256": "a78412e271e9bac017201211a97f8e67278d157f980c62a9680bdab90d444785"
+  },
+  {
+    "filename": "1-62850-A-38.wav",
+    "group": "calibration",
+    "category": "clock_tick",
+    "sha256": "62077d3dbf18bb92558998085d84778a6dd7390574c3080ef7b600158f2fd984"
+  },
+  {
+    "filename": "2-131943-A-38.wav",
+    "group": "calibration",
+    "category": "clock_tick",
+    "sha256": "069b85098b561472e16a15929fd1774827a13e0373feae1dc07d0d70d791d581"
+  },
+  {
+    "filename": "2-141584-A-38.wav",
+    "group": "calibration",
+    "category": "clock_tick",
+    "sha256": "b87b57fe9099b0eaf893274145d5237d2da3228dd9b641f473273dcd6759f3a3"
+  },
+  {
+    "filename": "3-142593-A-38.wav",
+    "group": "calibration",
+    "category": "clock_tick",
+    "sha256": "8eb0915dab65e09fd489c3ccac93e620892cb795abe4b16e7a103c5bbc92446b"
+  },
+  {
+    "filename": "3-143933-A-38.wav",
+    "group": "calibration",
+    "category": "clock_tick",
+    "sha256": "02809701aa82027a54a463637255b4e26ef3ccd1a47d69b59289e185b28ed675"
+  },
+  {
+    "filename": "3-150363-A-38.wav",
+    "group": "calibration",
+    "category": "clock_tick",
+    "sha256": "4d1d86984a7d2408c0719015f37ca12054b97cd2e8b9e7853462908122e6d424"
+  },
+  {
+    "filename": "1-54505-A-21.wav",
+    "group": "calibration",
+    "category": "sneezing",
+    "sha256": "94c62d8761cb68e3a7ee6c7c64ef5bdb4f14b5b32a5ae0d792cd7eebfdcb38c0"
+  },
+  {
+    "filename": "1-59324-A-21.wav",
+    "group": "calibration",
+    "category": "sneezing",
+    "sha256": "fe73df75398008f02288e9b4dfeb267814e357d9290339e5cea3dfaf03fdce74"
+  },
+  {
+    "filename": "2-119102-A-21.wav",
+    "group": "calibration",
+    "category": "sneezing",
+    "sha256": "38fbd04161595637bc147c898db64461961794931a7f1e7202430926a5cb8d0b"
+  },
+  {
+    "filename": "2-130978-A-21.wav",
+    "group": "calibration",
+    "category": "sneezing",
+    "sha256": "c11d9e1ea6af05182568e915c8e237ab6fee643ffb054fcbaa7d2961c1aa584a"
+  },
+  {
+    "filename": "2-130979-A-21.wav",
+    "group": "calibration",
+    "category": "sneezing",
+    "sha256": "6d8820a0d6362e67817faa206672b7599ab808877b7df702530b69aa22651813"
+  },
+  {
+    "filename": "2-82538-A-21.wav",
+    "group": "calibration",
+    "category": "sneezing",
+    "sha256": "c6a37c234e9c3333de6fc9b16e93db76060e9eee9b1e989970a3cbc0bfc1cb5a"
+  },
+  {
+    "filename": "2-93030-A-21.wav",
+    "group": "calibration",
+    "category": "sneezing",
+    "sha256": "e56f2b85d767caab2bf9ade0a4049bee154919d9650166a2c05c430face89347"
+  },
+  {
+    "filename": "3-142601-A-21.wav",
+    "group": "calibration",
+    "category": "sneezing",
+    "sha256": "ef15ba95b34a2a12a0b7f272d5b26422e828ceffa16613e3f89df1890d5f1d75"
+  },
+  {
+    "filename": "3-142605-A-21.wav",
+    "group": "calibration",
+    "category": "sneezing",
+    "sha256": "444b8bc04cef9c0ec40d33e3c163c54a98185e23bc76eab68d02ce8c8cdf7e21"
+  },
+  {
+    "filename": "3-143119-A-21.wav",
+    "group": "calibration",
+    "category": "sneezing",
+    "sha256": "bd5ca9e66497ab6b82c8c158d657011240040a7f9b5434fa73d40314b66433b2"
+  },
+  {
+    "filename": "1-172649-A-40.wav",
+    "group": "calibration",
+    "category": "helicopter",
+    "sha256": "23ad50d792907e1caa894e6e31bb623938ae0417606b830b433da11ca2ecb2f4"
+  },
+  {
+    "filename": "1-181071-A-40.wav",
+    "group": "calibration",
+    "category": "helicopter",
+    "sha256": "5faf5c216d7573ba4f0a07c5495d3666925c5287b97752341661614ea68d87dd"
+  },
+  {
+    "filename": "2-188822-A-40.wav",
+    "group": "calibration",
+    "category": "helicopter",
+    "sha256": "b5a49dab9e1ba8bf7c694ae863d3f73747102cd73b74d3a2060fe66e9796d91d"
+  },
+  {
+    "filename": "2-37806-A-40.wav",
+    "group": "calibration",
+    "category": "helicopter",
+    "sha256": "df941887d080de8487f8018f09091c040e82eae7a3a0cb7d532fb64ba64e04ef"
+  },
+  {
+    "filename": "3-150979-A-40.wav",
+    "group": "calibration",
+    "category": "helicopter",
+    "sha256": "41e05ff06cd2d710f748b0d10bf136fd6e11d489327cbeafed690918b417fc42"
+  },
+  {
+    "filename": "3-154926-A-40.wav",
+    "group": "calibration",
+    "category": "helicopter",
+    "sha256": "c21a6fadacf782bac2e8efab3815d2fe18ff0130239e671fb666acd2d52dfac5"
+  },
+  {
+    "filename": "3-68630-A-40.wav",
+    "group": "calibration",
+    "category": "helicopter",
+    "sha256": "f085e649b44c0ff59ce93228fd367da81c68f53e5f932fb3c2dbbcc66c997a66"
+  },
+  {
+    "filename": "4-125929-A-40.wav",
+    "group": "calibration",
+    "category": "helicopter",
+    "sha256": "adfb82d86a3b2a7ac8fcf85c98f6b222ef5b0e47991cf6c0047e3d99e2f11443"
+  },
+  {
+    "filename": "4-161579-A-40.wav",
+    "group": "calibration",
+    "category": "helicopter",
+    "sha256": "74bfa5c0c1d5926aa20fa25d4b57fc3cd445208a23200e282f5f603dc2d0fdc8"
+  },
+  {
+    "filename": "4-175000-A-40.wav",
+    "group": "calibration",
+    "category": "helicopter",
+    "sha256": "1955ca9fc02340cef8d66b125b0e2cdaabea757b1ee38fe9dc3df9646a50657e"
+  },
+  {
+    "filename": "1-100032-A-0.wav",
+    "group": "additional",
+    "category": "dog",
+    "sha256": "f40a849a2375c8c63312a73dd2dd6c74007301fcc21b4be2ece29a642831e3d8"
+  },
+  {
+    "filename": "1-30226-A-0.wav",
+    "group": "additional",
+    "category": "dog",
+    "sha256": "ca2626d2b49c7c20a3e0f9f8d7aa56f4497643c6bc264ff37764392be2b15753"
+  },
+  {
+    "filename": "1-32318-A-0.wav",
+    "group": "additional",
+    "category": "dog",
+    "sha256": "0e96f0bab8bbba81c98a8d7741cf258c8381c6481bac36961b8603a600a6c321"
+  },
+  {
+    "filename": "1-59513-A-0.wav",
+    "group": "additional",
+    "category": "dog",
+    "sha256": "b573fcbb4d3a8a05a857dc1ffdb09c687253ff3a03baa326460e291ce4cbfee7"
+  },
+  {
+    "filename": "2-114587-A-0.wav",
+    "group": "additional",
+    "category": "dog",
+    "sha256": "34d7f9c32c2cda9b6b68483028bb85326259d1c5f2956eac2ecc48b18b06f999"
+  },
+  {
+    "filename": "1-116765-A-41.wav",
+    "group": "additional",
+    "category": "chainsaw",
+    "sha256": "1199ff6d4f5040bf20f06a441276bcd6448b1e1de4f098ce3e47d856ee97ce33"
+  },
+  {
+    "filename": "1-47250-A-41.wav",
+    "group": "additional",
+    "category": "chainsaw",
+    "sha256": "81312e10f426ae6312c29a97fd4227ef36bcae323c520ddff4b8e890d458772d"
+  },
+  {
+    "filename": "2-68391-A-41.wav",
+    "group": "additional",
+    "category": "chainsaw",
+    "sha256": "fd9981a2adcd14a9b297e1bae44b268cfbbb9586a57219e1297c3fc470ec525b"
+  },
+  {
+    "filename": "3-118972-A-41.wav",
+    "group": "additional",
+    "category": "chainsaw",
+    "sha256": "c98d58cf863f4b16e9c9416f4a3b253f69eed3f4fc3b0ce22ae3f7f2dedf43d2"
+  },
+  {
+    "filename": "4-149294-A-41.wav",
+    "group": "additional",
+    "category": "chainsaw",
+    "sha256": "6f17cda330dc854816ff6fa810a4535882077f1db34f7da8f6a046661164b958"
+  },
+  {
+    "filename": "2-72970-A-10.wav",
+    "group": "additional",
+    "category": "rain",
+    "sha256": "f6d91324daa8863100c7f922b20727c86d46c27249cce9e15d66305e623e56b8"
+  },
+  {
+    "filename": "2-73027-A-10.wav",
+    "group": "additional",
+    "category": "rain",
+    "sha256": "42eba8ebc797e9fa843e8dbfb907c58ea8c8976277997d5f6e726b1bd3fe4111"
+  },
+  {
+    "filename": "2-73260-A-10.wav",
+    "group": "additional",
+    "category": "rain",
+    "sha256": "206b445eaf57f739c09185695e82bc0c3e7b9f68215ad9f7cb4374f7648e9acc"
+  },
+  {
+    "filename": "2-81731-A-10.wav",
+    "group": "additional",
+    "category": "rain",
+    "sha256": "25d3a915368db5e4175b1d51dea34bfad02d909039a051cbf72c0f39a0f34667"
+  },
+  {
+    "filename": "2-82367-A-10.wav",
+    "group": "additional",
+    "category": "rain",
+    "sha256": "2cce637e5f60368db490c8ec980eb0cc7dbdd623c077bcd456a2fb60afdd4820"
+  },
+  {
+    "filename": "1-27724-A-1.wav",
+    "group": "additional",
+    "category": "rooster",
+    "sha256": "3bb615f722d94caa848f64bf4da365fde52dc93a732b0d017d38fe9e1474649f"
+  },
+  {
+    "filename": "1-34119-A-1.wav",
+    "group": "additional",
+    "category": "rooster",
+    "sha256": "4085bfea267b1ecfcdd95b666e2f0c6a5fdf152794740834a24c54c75967f5fe"
+  },
+  {
+    "filename": "1-44831-A-1.wav",
+    "group": "additional",
+    "category": "rooster",
+    "sha256": "f8958a100e0b005c1421eac9b114d4dff6b0d7d58caf24ba933a2c6ae5343d26"
+  },
+  {
+    "filename": "2-71162-A-1.wav",
+    "group": "additional",
+    "category": "rooster",
+    "sha256": "0e66be15bafedfc302c7a14003083c8296388bc983aa93f257c709e780da6ac8"
+  },
+  {
+    "filename": "2-81270-A-1.wav",
+    "group": "additional",
+    "category": "rooster",
+    "sha256": "ffbbe318c72dca7a09901a60088fd1cd1337ebde994ef32c4fe40fa829c2ca14"
+  },
+  {
+    "filename": "2-125966-A-11.wav",
+    "group": "additional",
+    "category": "sea_waves",
+    "sha256": "86643b7df512575db786b21b70092f27050b81e01f459f7fcbcb862314827e51"
+  },
+  {
+    "filename": "2-133863-A-11.wav",
+    "group": "additional",
+    "category": "sea_waves",
+    "sha256": "a5dc90f79b7bfbe1b1b8279d5f5542be82af3fa32502ba57518d1302e9e38a9f"
+  },
+  {
+    "filename": "4-182613-A-11.wav",
+    "group": "additional",
+    "category": "sea_waves",
+    "sha256": "c8b796cb2da15e66ee4c6611f82c02a13f7eadd3629fc8f4b000d4574864c8e6"
+  },
+  {
+    "filename": "4-204618-A-11.wav",
+    "group": "additional",
+    "category": "sea_waves",
+    "sha256": "5df6ab900126bb95c8ea660cb15a668d3325f1770a081dfbe28e3bd37adf2dc0"
+  },
+  {
+    "filename": "5-208810-A-11.wav",
+    "group": "additional",
+    "category": "sea_waves",
+    "sha256": "ab3b06f58d545c4d7e4f543f5a1cc1b193f57be9bc76b3a5b1537ee0098a6bcb"
+  },
+  {
+    "filename": "3-144692-A-21.wav",
+    "group": "additional",
+    "category": "sneezing",
+    "sha256": "c7c434ea67b02a56ea63337e9d7a823deca517a038a80a0cf01daed61d18dba5"
+  },
+  {
+    "filename": "3-156558-A-21.wav",
+    "group": "additional",
+    "category": "sneezing",
+    "sha256": "6d28e8680e1e333d864bdf850f3e4964429e4f4f3d55e50f39f2894050bd0f56"
+  },
+  {
+    "filename": "4-156843-A-21.wav",
+    "group": "additional",
+    "category": "sneezing",
+    "sha256": "915d649c4fbc6df93b6b6a94f45732e02e4a15728531ac114f867c969e989cbd"
+  },
+  {
+    "filename": "4-156844-A-21.wav",
+    "group": "additional",
+    "category": "sneezing",
+    "sha256": "6fbfe7a57440e68e7a3c1e46dc039df88cdf64f765c9eb2402e8352382078f78"
+  },
+  {
+    "filename": "4-157297-A-21.wav",
+    "group": "additional",
+    "category": "sneezing",
+    "sha256": "81500a8a8c1c56a714db75c93abb4a040a8e0bdd07ee920076a32c715452bc89"
+  },
+  {
+    "filename": "4-167642-A-21.wav",
+    "group": "additional",
+    "category": "sneezing",
+    "sha256": "38591180e9da943cd3e472e1ad80826a56308bf473f48ee6ebc909cf8584d543"
+  },
+  {
+    "filename": "4-171519-A-21.wav",
+    "group": "additional",
+    "category": "sneezing",
+    "sha256": "e639fa6e14d378ea3514bba8f0957b74174c88a9cec508d8925a5d8a138334db"
+  },
+  {
+    "filename": "4-185619-A-21.wav",
+    "group": "additional",
+    "category": "sneezing",
+    "sha256": "3c07f7c7150ca66a8f690bfc56ccbcdab63d94b870c2e0e9c6ec150f56316c91"
+  },
+  {
+    "filename": "5-202220-A-21.wav",
+    "group": "additional",
+    "category": "sneezing",
+    "sha256": "2c46cb7a03294173f92a577297bccfb8c1843ccbfbe7b1aacee02f8d29706859"
+  },
+  {
+    "filename": "5-220026-A-21.wav",
+    "group": "additional",
+    "category": "sneezing",
+    "sha256": "01d02b64a5bbf7bf29672883699b1ecebd16ed6f5bd138ad2fc905214b65b63b"
+  },
+  {
+    "filename": "3-164688-A-38.wav",
+    "group": "additional",
+    "category": "clock_tick",
+    "sha256": "9ab49e668972a4d80ce6afdc17b03e8093d9a63a151e4f07b14cf6322d5bf68c"
+  },
+  {
+    "filename": "3-170377-A-38.wav",
+    "group": "additional",
+    "category": "clock_tick",
+    "sha256": "19eb30064eb159ebaa25a91a2435ff5f3eea28a536c9e11ca983dcbd8ce6d93b"
+  },
+  {
+    "filename": "3-170383-A-38.wav",
+    "group": "additional",
+    "category": "clock_tick",
+    "sha256": "04e08776e964a521d01760abfced1577572fc873f43a93a0039f41dcf61f9e68"
+  },
+  {
+    "filename": "3-171041-A-38.wav",
+    "group": "additional",
+    "category": "clock_tick",
+    "sha256": "2101ae519c1e5ac0fb0cd6a516346fc1361fb277077b2998c9666c12465811c7"
+  },
+  {
+    "filename": "4-175945-A-38.wav",
+    "group": "additional",
+    "category": "clock_tick",
+    "sha256": "e21894f4cd41eeb1423fe7d6eadda4dfd32cbd686c639bbadbf3ab3bbb90bc28"
+  },
+  {
+    "filename": "4-179984-A-38.wav",
+    "group": "additional",
+    "category": "clock_tick",
+    "sha256": "c39eef951ebd527500e4c8bae4e7d5c6638017dc093125f0d46d462573a8fea5"
+  },
+  {
+    "filename": "4-181865-A-38.wav",
+    "group": "additional",
+    "category": "clock_tick",
+    "sha256": "0321714c36d8186de7b7089f372b853d76ffdd68f84c42872adb8ea3ba6c8f61"
+  },
+  {
+    "filename": "4-188033-A-38.wav",
+    "group": "additional",
+    "category": "clock_tick",
+    "sha256": "7a76b052b1344dfdebd234ed10b1e4a7d167e4bc7575dc2938fef7f9e1ad1a06"
+  },
+  {
+    "filename": "4-191327-A-38.wav",
+    "group": "additional",
+    "category": "clock_tick",
+    "sha256": "f68408749999319178d1dba0d2f107bf91ffd92262c18610429ce74ed16cc25e"
+  },
+  {
+    "filename": "4-198965-A-38.wav",
+    "group": "additional",
+    "category": "clock_tick",
+    "sha256": "0beb5ea6f39bbd91bcca7e433ba2b96f0dbcfb8f5f8b988ee98a3370a7be795d"
+  },
+  {
+    "filename": "4-193480-A-40.wav",
+    "group": "additional",
+    "category": "helicopter",
+    "sha256": "1cf1759e082bf6f1ff9387cefa9cd7050f05154ed8c5e0dc490f43ee9a6dc1b5"
+  },
+  {
+    "filename": "5-177957-A-40.wav",
+    "group": "additional",
+    "category": "helicopter",
+    "sha256": "923786a6b83adcee780dc8afa78e3c4c1329ab6c679543bb08a0f56821f21f60"
+  },
+  {
+    "filename": "5-191131-A-40.wav",
+    "group": "additional",
+    "category": "helicopter",
+    "sha256": "498f75725d397a2253c6fdc687f48773f2ed19a0e44c22463767f4ed186c3cc1"
+  },
+  {
+    "filename": "5-205898-A-40.wav",
+    "group": "additional",
+    "category": "helicopter",
+    "sha256": "8d688e82f3ff6f075be0479c57c8a5cdffa09c2ed46dd3950f3682208b94dd21"
+  },
+  {
+    "filename": "5-220955-A-40.wav",
+    "group": "additional",
+    "category": "helicopter",
+    "sha256": "0f65b8ca406c78dffd82f8e7e4deed7613154de9ee58856b90327e0cf356ad18"
+  }
+]

@@ -4,7 +4,7 @@ import { sourceDigest } from './meeting-summary.mjs'
 import { check, one, tx } from './db.mjs'
 import { manageNotes, noteLimit } from './notes.mjs'
 import { noteKey, notePath } from '../shared/note-links.mjs'
-import { formatTimestampMs } from '../shared/meetings.mjs'
+import { formatTimestampMs, meetingLocalOnly } from '../shared/meetings.mjs'
 
 const NOTE_START = (id) => `<!-- soulstack:meeting:${id}:start -->`
 const NOTE_END = (id) => `<!-- soulstack:meeting:${id}:end -->`
@@ -137,7 +137,7 @@ export async function syncMeetingNote(db, detail) {
   // Follow a note that its owner moved or renamed. A similarly named meeting
   // or a pre-existing personal note must not receive this transcript.
   const existing = linked
-    ? await one(db, 'SELECT id,path,version,markdown FROM note_pages WHERE id=$1 AND "deletedAt" IS NULL', [
+    ? await one(db, 'SELECT id,path,version,markdown,"agentAllowed" FROM note_pages WHERE id=$1 AND "deletedAt" IS NULL', [
         linked.id,
       ])
     : null
@@ -152,19 +152,25 @@ export async function syncMeetingNote(db, detail) {
   )
     path += ' · ' + meeting.id.slice(0, 8)
   const markdown = managedMarkdown(meeting.id, noteBody(detail), existing?.markdown)
-  if (existing?.markdown === markdown) return { note: existing, path: existing.path, created: false }
+  const hasAudio = meeting.hasAudio ?? (detail.audios ? detail.audios.length > 0 : true)
+  const privateNote = meetingLocalOnly(meeting, hasAudio)
+  const permission = privateNote ? { agentAllowed: false } : {}
+  if (existing?.markdown === markdown && !(privateNote && existing.agentAllowed))
+    return { note: existing, path: existing.path, created: false }
   const result = await manageNotes(
     db,
     existing
-      ? { op: 'update', id: existing.id, version: existing.version, path: existing.path, markdown }
-      : { op: 'create', path, markdown },
+      ? { op: 'update', id: existing.id, version: existing.version, path: existing.path, markdown, ...permission }
+      : { op: 'create', path, markdown, ...permission },
   )
   return { note: result.note, path: result.note.path, created: !existing }
 }
 
 async function loadDetail(db, meetingId) {
   check(z.uuid().safeParse(meetingId).success, '会议编号无效。')
-  const meeting = await one(db, 'SELECT * FROM meetings WHERE id=$1', [meetingId])
+  const meeting = await one(db,
+    `SELECT m.*, EXISTS (SELECT 1 FROM meeting_audios a WHERE a."meetingId"=m.id) AS "hasAudio"
+      FROM meetings m WHERE m.id=$1`, [meetingId])
   check(meeting, '未找到该会议记录。', 404)
   const speakers = (
     await db.query(

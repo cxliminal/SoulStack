@@ -16,6 +16,7 @@ export async function approvalSettings(db) {
 }
 
 export function permitsProposal(enabled, p) {
+  if (p.guards.meeting) return false
   if (!enabled.includes(p.kind + '.' + p.op)) return false
   if (removesExtensionData(p) || p.guards.duplicates.length || p.guards.conflicts?.length) return false
   if (p.guards.attachmentIds?.length && !enabled.includes(p.kind + '.attach')) return false

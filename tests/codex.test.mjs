@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { crc32, deflateSync } from 'node:zlib'
-import { generate, runAutomation, suggestTags, listModels } from '../server/codex.mjs'
+import { generate, runAutomation, suggestTags, listModels, summarizeMeeting } from '../server/codex.mjs'
 
 const input = {
   text: '今晚八点提醒我去吃麦当劳',
@@ -131,6 +131,51 @@ test('Codex 的提案协议支持按小时重复和独立的结束时间', async
   )
   const fields = call.schema.properties.actions.items.properties.changes.items.properties.field.enum
   assert.ok(fields.includes('repeatUntil'))
+})
+
+test('会议总结只发送带说话人和时间的正式文字，行动项仅引用本批次发言', async (t) => {
+  const segments = [
+    { id: 'first', startMs: 100, speakerName: '说话人 A', text: '明天一起看排期。' },
+    { id: 'second', startMs: 2300, speakerName: '说话人 B', text: '我来整理排期。' },
+  ]
+  const item = {
+    kind: 'task',
+    title: '整理排期',
+    ownerSpeaker: '说话人 B',
+    detail: '',
+    planDate: null,
+    dueDate: null,
+    segmentIds: ['second'],
+    quote: segments[1].text,
+  }
+  const inspect = await fake(t, {
+    reply: {
+      overview: '商定整理排期。',
+      chapters: [{ title: '排期', text: '确认分工', segmentIds: ['first', 'second'] }],
+      discussions: [],
+      decisions: [],
+      information: [],
+      actionItems: [item, { ...item, segmentIds: ['outside'] }],
+      openQuestions: [],
+    },
+  })
+  const result = await summarizeMeeting({
+    meetingTitle: '运营例会',
+    language: 'zh',
+    now: input.now,
+    part: 1,
+    parts: 2,
+    speakers: segments.map((s) => ({ label: s.speakerName, displayName: s.speakerName, personId: 'omit-this' })),
+    segments: segments.map((s) => ({ ...s, originalText: 'omit-this', audioId: 'omit-this' })),
+  })
+  const call = await inspect()
+  const payload = JSON.parse(call.input)
+  assert.deepEqual(payload.segments, segments)
+  assert.equal(payload.parts, 2)
+  assert.doesNotMatch(call.input, /omit-this/)
+  assert.deepEqual(call.images, [])
+  assert.deepEqual(result.actionItems, [item])
+  assert.ok(call.schema.properties.actionItems.items.required.includes('quote'))
 })
 
 test('readonly automation schema declares an object-shaped empty actions array', async (t) => {

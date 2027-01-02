@@ -11,6 +11,7 @@ export const initialOptions = {
   speakers: 0,
   terms: '',
   source: 'mic',
+  localOnly: true,
   autoSummary: false,
   autoTranscribe: true,
   webCaption: false,
@@ -140,6 +141,36 @@ export function OptionsPanel({
               : '两端各自判断说话人，人数选择仅供单路录音参考。'}
         </p>
       )}
+      <label className="meeting-toggle">
+        <input
+          type="checkbox"
+          checked={options.localOnly !== false}
+          onChange={(e) => patch({ localOnly: e.target.checked, autoSummary: false })}
+        />
+        仅在本机处理这场会议
+      </label>
+      {options.localOnly !== false ? (
+        <p className="meta">字幕和逐字稿只用本机模型。不会把会议内容发给 Agent，未安装模型时仅保存原音。</p>
+      ) : (
+        <>
+          <label className="meeting-toggle">
+            <input
+              type="checkbox"
+              checked={options.autoTranscribe && options.autoSummary}
+              disabled={!options.autoTranscribe}
+              onChange={(e) => patch({ autoSummary: e.target.checked })}
+            />
+            转写并区分说话人后自动生成纪要和待审提案
+          </label>
+          <p className="meta">
+            {!options.autoTranscribe
+              ? '开启自动转写后，可自动生成纪要。'
+              : options.autoSummary
+                ? '当前 Agent 会处理逐字稿、标记和备注，可能使用在线模型。待办和项目需你批准后才会创建。'
+                : '录音仍在本机转写。使用纪要、问答或翻译时，当前 Agent 可能将会议文字发送给在线模型。'}
+          </p>
+        </>
+      )}
       <details className="meeting-advanced" open={expanded || undefined}>
         <summary>
           <SlidersHorizontal size={15} /> {recording ? '设备、术语与纪要' : '转写选项与术语'}
@@ -172,14 +203,9 @@ export function OptionsPanel({
             <input
               type="checkbox"
               checked={options.autoTranscribe}
-              onChange={(e) =>
-                patch({
-                  autoTranscribe: e.target.checked,
-                  autoSummary: e.target.checked && options.autoSummary,
-                })
-              }
+              onChange={(e) => patch({ autoTranscribe: e.target.checked })}
             />
-              保存录音后自动转写并区分说话人
+            保存录音后自动转写并区分说话人
           </label>
           <label className="meeting-toggle">
             <input
@@ -210,25 +236,8 @@ export function OptionsPanel({
               </label>
             </>
           )}
-          <label className="meeting-toggle">
-            <input
-              type="checkbox"
-              checked={options.autoSummary}
-              disabled={!options.autoTranscribe}
-              onChange={(e) => patch({ autoSummary: e.target.checked })}
-            />
-            转写完成后让当前 Agent 生成纪要
-          </label>
-          <p className="meta">生成纪要会把文字和备注交给所选 Agent，可能使用在线模型。默认关闭。</p>
-          {recording && options.source === 'mic' && !speech?.ready && (
-            <label className="meeting-toggle">
-              <input
-                type="checkbox"
-                checked={options.webCaption}
-                onChange={(e) => patch({ webCaption: e.target.checked })}
-              />
-              无本机模型时使用浏览器字幕，可能联网
-            </label>
+          {options.localOnly !== false && options.autoNoteSync && (
+            <p className="meta">本机会议同步的笔记会关闭 Agent 读取权限。</p>
           )}
           <SpeechStatus meeting speech={speech} />
         </div>
@@ -268,7 +277,7 @@ export function MeetingVenue({ venue, setVenue }) {
 
 export function OptionsDialog({ meeting, onSaved, speech, device, onClose }) {
   const [venue, setVenue] = useState(meeting.venue || '')
-  const [options, setOptions] = useState({ ...initialOptions, ...meeting.speechOptions })
+  const [options, setOptions] = useState({ ...initialOptions, autoSummary: false, ...meeting.speechOptions })
   const [selected, setSelected] = useState(device)
   const [language, setLanguage] = useState(meeting.language)
   const [error, setError] = useState('')
@@ -326,7 +335,15 @@ export function OptionsDialog({ meeting, onSaved, speech, device, onClose }) {
           device={selected}
           setDevice={setSelected}
         />
-        <p className="meta">新设置会在下次录音、转写或生成纪要时生效，不会改动现有逐字稿。</p>
+        <p className="meta">
+          {meeting.status === 'completed' &&
+          options.localOnly === false &&
+          options.autoSummary &&
+          options.autoTranscribe &&
+          (!meeting.speechOptions?.autoSummary || meeting.speechOptions.autoTranscribe === false)
+            ? '保存后，已转写的录音会用现有逐字稿补生成或更新纪要。'
+            : '新设置会在下次录音、转写或生成纪要时生效，不会改动现有逐字稿。'}
+        </p>
       </EditorForm>
     </Modal>
   )

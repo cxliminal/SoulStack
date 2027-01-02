@@ -108,6 +108,7 @@ try {
   }
 
   app = appFor(pool, {
+    clientRoot: process.env.SS_TEST_DIST || undefined,
     permissions: async () => ({ status: 'granted' }),
     listModels: async () => [],
     meetingModel,
@@ -155,7 +156,12 @@ try {
     const at = Date.parse(day + 'T' + clock + '+08:00')
     const minute = 60_000
     await timed.clock.install({ time: new Date(at - 6 * minute) })
+    // The page shell can render before the first workspace request finishes.
+    // Advancing a minute during that request trips its 30-second abort signal.
+    const loaded = timed.waitForResponse(url + '/api/state')
     await timed.goto(url + '/#meetings')
+    await (await loaded).finished()
+    await timed.getByText(/本机连接已中断/).waitFor({ state: 'detached' })
     await timed.getByRole('heading', { name: '会议助手' }).waitFor()
     const notice = timed.getByLabel('会议录音提示')
     await timed.clock.pauseAt(new Date(at - 5 * minute - 500))
@@ -177,7 +183,12 @@ try {
   await dialog.getByLabel('会议主题').fill('Q2 架构与双语产品评审')
   const submitBtn = dialog.getByRole('button', { name: '进入会议并准备录音' })
   assert.equal(await submitBtn.isDisabled(), true, '未勾选知情确认时不可开启录音')
-  await dialog.getByRole('checkbox').check()
+  assert.ok(await dialog.getByLabel('仅在本机处理这场会议').isChecked())
+  await dialog.getByLabel('仅在本机处理这场会议').uncheck()
+  assert.equal(await dialog.getByLabel(/自动生成纪要和待审提案/).isChecked(), false)
+  await dialog.locator('.meeting-advanced summary').click()
+  await dialog.getByLabel('保存录音后自动转写并区分说话人').uncheck()
+  await dialog.getByLabel(/我已获准录制/).check()
   assert.equal(await submitBtn.isDisabled(), false)
   await submitBtn.click()
 
@@ -253,23 +264,20 @@ try {
   await mkdir('.local', { recursive: true })
   await page.screenshot({ path: '.local/meetings-desktop.png', fullPage: true })
 
-  // 9. One-click enqueue first action item to approval proposals -> jump to chat -> verify back-ref & approve
-  await page
-    .locator('[data-summary-section="actionItems"] .summary-item')
-    .first()
-    .getByRole('button', { name: '一键加入待审批' })
-    .click()
+  // 9. The report automatically queues both proposals in the summary turn.
+  assert.equal(await page.locator('[data-meeting-proposal]').count(), 2)
+  assert.equal((await pool.query('SELECT count(*) FROM approvals')).rows[0].count, '0')
   const goApproveBtn = page
     .locator('[data-summary-section="actionItems"] .summary-item')
     .first()
-    .getByRole('button', { name: /前往审批/ })
+    .getByRole('button', { name: '在对话中审查' })
   await goApproveBtn.waitFor()
   await goApproveBtn.click()
 
   // On chat proposal card: back-reference button is visible and jumps straight back to highlighted segment
   const backRefBtn = page.locator('.meeting-backref-btn').first()
   await backRefBtn.waitFor()
-  await page.locator('.proposal').first().getByRole('button', { name: '批准' }).click()
+  await page.locator('.proposal').first().getByRole('button', { name: '批准并创建' }).click()
   await page.locator('.proposal.executed').first().waitFor()
 
   // Jump back from approved proposal to exact meeting utterance

@@ -39,6 +39,8 @@ import { guardFieldPatch } from './person-fields.mjs'
 import { guardRelationType } from './relation-types.mjs'
 import { createTurn, attachmentContext } from './attachments.mjs'
 import { checkMeetingEvidence } from './meeting-summary.mjs'
+import { meetingDetail } from './meetings.mjs'
+import { approveMeetingProposal } from './meeting-proposals.mjs'
 import { ensureThreadForTurn, recordThreadTurn } from './threads.mjs'
 import { ensureDefaultWorkspaceDirs, resolveThreadWorkspaceDirs } from './workspaces.mjs'
 import { canVoiceConfirmProposals } from '../shared/voice.mjs'
@@ -1084,7 +1086,7 @@ async function requireVoiceTarget(db, id) {
 
 export async function decide(
   pool,
-  { id, decision, choice = null, parentId = null, voice = false, noteDraft },
+  { id, decision, choice = null, parentId = null, voice = false, noteDraft, meetingDestination },
 ) {
   check(z.uuid().safeParse(id).success && ['approve', 'reject', 'pair'].includes(decision), '审批请求无效')
   const res = await tx(pool, async (db) => {
@@ -1096,7 +1098,7 @@ export async function decide(
       check(decision === 'approve' && !choice && !voice, '只能在手动批准时编辑笔记。')
       await editNoteProposal(db, id, noteDraft)
     }
-    if (decision !== 'pair') return recordDecision(db, id, decision, choice)
+    if (decision !== 'pair') return recordDecision(db, id, decision, choice, false, meetingDestination)
     const child = await one(db, 'SELECT * FROM proposals WHERE id=$1', [id])
     check(
       child?.kind === 'project' && child.op === 'cancel' && parentId && child.dependsOn === parentId,
@@ -1163,8 +1165,8 @@ async function checkWaitingChild(db, p, parent) {
   }
 }
 
-async function recordDecision(db, id, decision, choice, batch = false) {
-  const proposal = await applyDecision(db, id, decision, choice, batch)
+async function recordDecision(db, id, decision, choice, batch = false, meetingDestination) {
+  const proposal = await applyDecision(db, id, decision, choice, batch, false, meetingDestination)
   if (!['pending', 'waiting'].includes(proposal.status)) {
     await db.query(
       `UPDATE automation_runs r
@@ -1178,11 +1180,15 @@ async function recordDecision(db, id, decision, choice, batch = false) {
   return proposal
 }
 
-async function applyDecision(db, id, decision, choice, batch, automatic = false) {
+async function applyDecision(db, id, decision, choice, batch, automatic = false, meetingDestination) {
   const read = (id) => one(db, 'SELECT * FROM proposals WHERE id=$1', [id])
   const p = await read(id)
   check(p, '未找到提案', 404)
   if (p.status !== 'pending') return p
+  const meetingReview = p.guards.meeting?.destination && decision === 'approve'
+  check(meetingDestination === undefined || meetingReview, '该提案不支持选择会议行动项去向。')
+  if (meetingReview)
+    check(!batch && !automatic && !choice, '请逐项核对会议行动项的去向并批准。', 409)
   if (batch && decision === 'approve' && removesExtensionData(p))
     check(false, '清空扩展数据不可撤销，请核对后单独确认。')
   if (p.kind === 'relation' && decision === 'approve') await relationReady(db, p)
@@ -1221,6 +1227,10 @@ async function applyDecision(db, id, decision, choice, batch, automatic = false)
     const depLabel = p.kind === 'learningPlan' ? '学习计划' : p.kind === 'learningStage' ? '学习阶段' : '项目'
     await block(`所依赖的新建${depLabel}已被拒绝，未执行。`)
     return read(id)
+  }
+  if (meetingReview) {
+    const detail = await meetingDetail(db, p.guards.meeting.meetingId)
+    return approveMeetingProposal(db, p, detail, meetingDestination)
   }
   const parent = p.dependsOn ? await read(p.dependsOn) : null
   if (batch && p.dependsOn) {

@@ -1,3 +1,4 @@
+import { meetingLocalOnly } from '../shared/meetings.mjs'
 import { speechTargets } from '../shared/speech.mjs'
 import { z } from 'zod'
 import { check, tx } from './db.mjs'
@@ -68,10 +69,11 @@ export async function askMeeting(pool, id, body, { selection, agent = runAgentSt
   const { question, previous, speakerId } = parsed.data
   const detail = await tx(pool, (db) => meetingDetail(db, id), false)
   check(!detail.meeting.deletedAt, '请先恢复会议。', 409)
+  check(!meetingLocalOnly(detail.meeting, detail.audios.length > 0), '本机模式下不会将会议交给 Agent。', 403)
   const all = detail.segments.filter((s) => !speakerId || s.speakerId === speakerId)
   check(all.length, '还没有可供引用的发言。')
   const verifiedText = all.filter((s) => !s.alternativeText)
-  check(verifiedText.length, '发言中有数字待复核，请先校对再提问。')
+  check(verifiedText.length, '发言有待复核的内容，请先校对再提问。')
   const selected = passages(verifiedText, question + ' ' + (previous.at(-1)?.question || ''))
   const segments = selected.map(({ id, speakerName, text, startMs }) => ({ id, speakerName, text, startMs }))
   const partial = all.length > segments.length
@@ -122,6 +124,15 @@ const assist = z.strictObject({
     .default([]),
 })
 const spoken = z.strictObject({ text: z.string().trim().min(1).max(3000) })
+export async function assistMeeting(pool, id, body, options) {
+  check(z.uuid().safeParse(id).success, '会议编号无效。')
+  const { rows } = await pool.query('SELECT "speechOptions" FROM meetings WHERE id=$1 AND "deletedAt" IS NULL', [id])
+  check(rows.length, '会议已删除或不存在。', 404)
+  check(!meetingLocalOnly(rows[0]), '本机模式下不会将会议交给 Agent。', 403)
+  check(['recap', 'interpret'].includes(body?.role), '请选择回顾或翻译。')
+  return speechAssist(body, options)
+}
+
 export async function speechAssist(body, { selection, agent = runAgentStep, signal }) {
   const parsed = assist.safeParse(body)
   check(parsed.success, '请检查对话模式、文字长度和语言。')

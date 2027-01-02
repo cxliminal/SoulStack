@@ -1,12 +1,17 @@
-import { createHash } from 'node:crypto'
-import { createReadStream } from 'node:fs'
-import { copyFile, mkdir, mkdtemp, rename, rm, stat } from 'node:fs/promises'
+import { access, copyFile, mkdir, mkdtemp, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { check } from './db.mjs'
-import { installPrecision, precisionStatus, setPrecisionMode } from './speech-precision-pack.mjs'
+import { installSpeakerReview, speakerReviewStatus, setSpeakerReview } from './speech-speakers.mjs'
+import { fireRedStatus, installFireRed, setFireRedMode } from './speech-fire-red.mjs'
+import {
+  installPrecision,
+  precisionStatus,
+  setPrecisionMode,
+  verifiedFile,
+} from './speech-precision-pack.mjs'
 
 const exec = promisify(execFile)
 const files = {
@@ -20,24 +25,24 @@ const reviewFiles = {
   'model.int8.onnx': '53813ee1d41722cc6370a571c887e6d0b391d25b8312cf714a31af85ea603812',
   'tokens.txt': '59aba8873a2ed1e122c25fee421e25f283b63290efbde85c1f01a853d83cb6e6',
 }
+const soundFiles = {
+  'model.int8.onnx': '69304b8a1b96bbe6b7d16c24079f0732c65faf3568a14cb82a8238c709afe76c',
+  'class_labels_indices.csv': 'cdd1049833c4b86127c2773ac0d14a2754b6a6d0d1798002ed5c66e699708429',
+}
+const soundUrl =
+  'https://huggingface.co/k2-fsa/sherpa-onnx-zipformer-small-audio-tagging-2024-04-15/resolve/c24f9d0fdf7d0b8c0c4f9733aa0cac51fda10c95/'
+const soundsDisabled = () => join(speechDir(), '.meeting-sounds-disabled')
 const secondary = 'sherpa-onnx-paraformer-zh-int8-2025-10-07'
 const asr = 'sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17'
 const segment = 'sherpa-onnx-pyannote-segmentation-3-0'
 const url = 'https://github.com/k2-fsa/sherpa-onnx/releases/download/'
 const base = () => join(process.env.SOUL_HOME || join(homedir(), '.local/share/soulstack'), 'speech-models')
 export const speechDir = () => process.env.SOULSTACK_SPEECH_DIR || join(base(), 'v1')
-const verified = new Map()
 async function verify(path, expected) {
   const s = await stat(path)
   if (!s.isFile() || s.size > 280 * 1024 * 1024) return false
-  const key = [s.ino, s.mtimeMs, s.size, expected].join('/')
-  if (verified.get(path) === key) return true
-  const hash = createHash('sha256')
-  for await (const data of createReadStream(path)) hash.update(data)
-  if (hash.digest('hex') !== expected) return false
-  if (verified.size > 32) verified.clear()
-  verified.set(path, key)
-  return true
+  // Concurrent requests at launch must share the same digest check.
+  return verifiedFile(path, { size: s.size, hash: expected })
 }
 async function valid(dir, manifest = files) {
   return (
@@ -47,26 +52,54 @@ async function valid(dir, manifest = files) {
   ).every(Boolean)
 }
 let installing
-export async function speechStatus() {
+export async function speechStatus({ interactive = false } = {}) {
   const ready = await valid(speechDir())
   const review = ready && (await valid(join(speechDir(), 'zh-review'), reviewFiles))
-  const extra = await precisionStatus(speechDir())
+  const [extra, meeting, eventsInstalled, speakers] = await Promise.all([
+    precisionStatus(speechDir()),
+    fireRedStatus(speechDir()),
+    valid(join(speechDir(), 'meeting-sounds-v1'), soundFiles),
+    // Neither warm-up nor live captions read the offline speaker model.
+    interactive ? { speakerReview: false } : speakerReviewStatus(speechDir()),
+  ])
+  const events =
+    ready &&
+    eventsInstalled &&
+    (await access(soundsDisabled()).then(
+      () => false,
+      (e) => e.code === 'ENOENT',
+    ))
   return {
     ...extra,
+    ...meeting,
+    ...speakers,
+    speakerReview: ready && extra.precision && speakers.speakerReview,
+    eventsInstalled,
+    events,
+    fireRed: ready && meeting.fireRed,
     precision: ready && extra.precision,
     ready,
     review,
     installing: !!installing,
     canInstall: !process.env.SOULSTACK_SPEECH_DIR,
-    engine: (extra.precision && ready ? 'Qwen3-ASR 1.7B · ' : '') + 'SenseVoice · Silero · pyannote · 3D-Speaker' + (review ? ' · Paraformer' : ''),
+    engine:
+      (meeting.fireRed && ready ? 'FireRedASR2 · ' : '') +
+      (extra.precision && ready ? 'Qwen3-ASR 1.7B · ' : '') +
+      'SenseVoice · Silero · pyannote · 3D-Speaker' +
+      (review ? ' · Paraformer' : '') +
+      (events ? ' · Zipformer' : '') +
+      (ready && extra.precision && speakers.speakerReview ? ' · MOSS' : ''),
   }
 }
 
-async function install(source, review = false) {
+async function install(source, pack) {
   check(!process.env.SOULSTACK_SPEECH_DIR, '请在自定义语音模型目录内完成安装。')
-  if (review) check(await valid(speechDir()), '请先安装基础语音模型。')
-  const target = review ? join(speechDir(), 'zh-review') : speechDir()
-  const manifest = review ? reviewFiles : files
+  if (pack !== 'base') check(await valid(speechDir()), '请先安装基础语音模型。')
+  const [target, manifest] = {
+    base: [speechDir(), files],
+    review: [join(speechDir(), 'zh-review'), reviewFiles],
+    events: [join(speechDir(), 'meeting-sounds-v1'), soundFiles],
+  }[pack]
   if (await valid(target, manifest)) return
   await mkdir(base(), { recursive: true, mode: 0o700 })
   const tmp = await mkdtemp(join(base(), 'install-'))
@@ -91,7 +124,7 @@ async function install(source, review = false) {
         '15',
         '--max-time',
         '600',
-        url + relative,
+        (pack === 'events' ? soundUrl : url) + relative,
         '-o',
         path,
       ],
@@ -103,7 +136,12 @@ async function install(source, review = false) {
   try {
     if (source) {
       for (const name of Object.keys(manifest)) await copyFile(join(source, name), join(folder, name))
-    } else if (review) {
+    } else if (pack === 'events') {
+      for (const [name, hash] of Object.entries(soundFiles)) {
+        const file = await download(name + '?download=true', name, hash)
+        await rename(file, join(folder, name))
+      }
+    } else if (pack === 'review') {
       const file = await download(
         'asr-models/' + secondary + '.tar.bz2',
         'para.tar.bz2',
@@ -184,6 +222,57 @@ async function install(source, review = false) {
     await rm(tmp, { recursive: true, force: true })
   }
 }
+export async function configureMeetingSounds(enabled) {
+  check(!process.env.SOULSTACK_SPEECH_DIR, '请在自定义语音模型目录内管理环境声复核。')
+  check(
+    typeof enabled === 'boolean' && (await valid(join(speechDir(), 'meeting-sounds-v1'), soundFiles)),
+    '请先安装环境声复核。',
+  )
+  if (enabled) await rm(soundsDisabled(), { force: true })
+  else await writeFile(soundsDisabled(), '', { mode: 0o600 })
+  return speechStatus()
+}
+
+export async function setupMeetingSounds(source) {
+  await runInstall(async () => {
+    await install(source, 'events')
+    await rm(soundsDisabled(), { force: true })
+  })
+  return speechStatus()
+}
+
+export async function configureFireRed(enabled) {
+  check(!process.env.SOULSTACK_SPEECH_DIR, '请在自定义语音模型目录内管理中文识别。')
+  await setFireRedMode(speechDir(), enabled)
+  return speechStatus()
+}
+
+export async function setupFireRed(source) {
+  check(!process.env.SOULSTACK_SPEECH_DIR, '请在自定义语音模型目录内完成安装。')
+  await runInstall(async () => {
+    check(await valid(speechDir()), '请先安装基础语音模型。')
+    await installFireRed(speechDir(), source)
+  })
+  return speechStatus()
+}
+
+export async function configureSpeakerReview(enabled) {
+  check(!process.env.SOULSTACK_SPEECH_DIR, '请在自定义语音模型目录内管理说话人复核。')
+  if (enabled) check((await precisionStatus(speechDir())).precision, '请先开启高精度识别。')
+  await setSpeakerReview(speechDir(), enabled)
+  return speechStatus()
+}
+
+export async function setupSpeakerReview(source) {
+  check(!process.env.SOULSTACK_SPEECH_DIR, '请在自定义语音模型目录内完成安装。')
+  await runInstall(async () => {
+    check(await valid(speechDir()), '请先安装基础语音模型。')
+    check((await precisionStatus(speechDir())).precision, '请先开启高精度识别。')
+    await installSpeakerReview(speechDir(), source)
+  })
+  return speechStatus()
+}
+
 export async function configurePrecision(enabled) {
   check(!process.env.SOULSTACK_SPEECH_DIR, '请在自定义语音模型目录内管理精度。')
   await setPrecisionMode(speechDir(), enabled)
@@ -192,20 +281,24 @@ export async function configurePrecision(enabled) {
 
 export async function setupPrecision(source) {
   check(!process.env.SOULSTACK_SPEECH_DIR, '请在自定义语音模型目录内完成安装。')
-  if (installing) await installing
-  check(await valid(speechDir()), '请先安装基础语音模型。')
-  installing ??= installPrecision(speechDir(), source).finally(() => {
-    installing = null
+  await runInstall(async () => {
+    check(await valid(speechDir()), '请先安装基础语音模型。')
+    await installPrecision(speechDir(), source)
   })
-  await installing
   return speechStatus()
 }
 
-export async function setupSpeech(source, review = false) {
-  if (installing) await installing
-  installing ??= install(source, review).finally(() => {
+// Requests for different optional packs can arrive together. Each one
+// must actually check its own files after the previous install has finished.
+async function runInstall(task) {
+  while (installing) await installing.catch(() => {})
+  installing = task().finally(() => {
     installing = null
   })
-  await installing
+  return installing
+}
+
+export async function setupSpeech(source, review = false) {
+  await runInstall(() => install(source, review ? 'review' : 'base'))
   return speechStatus()
 }

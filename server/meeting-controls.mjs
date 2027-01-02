@@ -6,6 +6,7 @@ export const speechOptions = z.strictObject({
   speakers: z.number().int().min(0).max(16).default(0),
   terms: z.string().max(2400).default(''),
   source: z.enum(['mic', 'system', 'both']).default('mic'),
+  localOnly: z.boolean().optional(),
   autoSummary: z.boolean().default(false),
   template: z.enum(['meeting', 'interview', 'lecture', 'brief']).default('meeting'),
   autoTranscribe: z.boolean().default(true),
@@ -13,7 +14,11 @@ export const speechOptions = z.strictObject({
   autoNoteSync: z.boolean().default(true),
   includeTranscriptInNote: z.boolean().default(true),
   noteFolder: z.string().trim().max(200).default('会议'),
-})
+}).transform((settings) => ({
+  ...settings,
+  webCaption: false,
+  autoSummary: settings.localOnly === false && settings.autoSummary,
+}))
 
 const control = z.discriminatedUnion('op', [
   z.strictObject({

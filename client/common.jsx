@@ -47,6 +47,7 @@ export const labels = {
   toId: '另一方',
   milestone: '里程碑',
   create: '新建',
+  addSubtask: '添加子项到',
   append: '追加到',
   update: '修改',
   attach: '添加附件到',

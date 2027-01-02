@@ -98,24 +98,26 @@ export async function taskDetails(db, taskId) {
   }
 }
 
-export async function manageSubtask(db, taskId, body = {}) {
+export async function appendSubtask(db, taskId, title) {
   await requireTask(db, taskId)
+  const clean = typeof title === 'string' ? title.trim() : ''
+  check(clean.length >= 1 && clean.length <= 300, '子步骤内容需在 1 到 300 个字符之间。')
+  return one(
+    db,
+    `INSERT INTO task_subtasks("taskId", title, ordinal)
+     SELECT $1::uuid, $2, COALESCE(MAX(ordinal), -1) + 1 FROM task_subtasks WHERE "taskId"=$1
+     RETURNING *`,
+    [taskId, clean],
+  )
+}
+
+export async function manageSubtask(db, taskId, body = {}) {
   const { op, id, title, done, direction } = body || {}
   if (op === 'create') {
-    const clean = typeof title === 'string' ? title.trim() : ''
-    check(clean.length >= 1 && clean.length <= 300, '子步骤内容需在 1 到 300 个字符之间。')
-    const max = await one(
-      db,
-      'SELECT COALESCE(MAX(ordinal), -1)::int AS max FROM task_subtasks WHERE "taskId" = $1',
-      [taskId],
-    )
-    await db.query('INSERT INTO task_subtasks("taskId", title, ordinal) VALUES ($1, $2, $3)', [
-      taskId,
-      clean,
-      (max?.max ?? -1) + 1,
-    ])
+    await appendSubtask(db, taskId, title)
     return taskDetails(db, taskId)
   }
+  await requireTask(db, taskId)
   check(uuid.safeParse(id).success, '子步骤编号无效。')
   const item = await one(db, 'SELECT * FROM task_subtasks WHERE id = $1 AND "taskId" = $2', [id, taskId])
   check(item, '未找到该子步骤。', 404)

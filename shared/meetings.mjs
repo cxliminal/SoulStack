@@ -1,3 +1,10 @@
+// Older records did not store an explicit choice. Protect every recording,
+// including resumed sessions and imported audio. A typed legacy transcript
+// without a recording can still be used for a manually requested summary.
+export function meetingLocalOnly(meeting, hasAudio = true) {
+  return meeting.speechOptions?.localOnly ?? (hasAudio || ['recording', 'paused'].includes(meeting.status))
+}
+
 export const MEETING_STATUSES = ['recording', 'paused', 'completed', 'cancelled']
 export const MEETING_LANGUAGES = ['zh-en', 'zh', 'en', 'yue', 'ja', 'ko']
 export const MEETING_ACTION_KINDS = ['task', 'project', 'learningPlan', 'person', 'relation']
@@ -14,6 +21,30 @@ export const MEETING_LANGUAGE_LABELS = {
 export { MEETING_STATUS_LABELS } from './meeting-status.mjs'
 
 export const AUDIO_LIMIT_BYTES = 256 * 1024 * 1024 // 256 MB per audio file
+
+const normalizeActionTitle = (value) =>
+  String(value || '').normalize('NFKC').trim().replace(/^(去|要|记得)/, '').replace(/\s+/g, '').toLocaleLowerCase()
+
+export function sameActionTitle(a, b) {
+  return normalizeActionTitle(a) === normalizeActionTitle(b)
+}
+
+// Follow the creation receipt without rebinding the original meeting. Adding a
+// subtask points at its parent, but did not create that parent.
+export function meetingOrigin({ proposals, meetings }, recordId) {
+  const source = proposals?.find((p) =>
+    p.guards?.meeting && p.status === 'executed' &&
+    p.receipt?.op === 'create' && p.receipt.targetId === recordId,
+  )?.guards.meeting
+  if (!source) return null
+  const meeting = meetings?.find((m) => m.id === source.meetingId && !m.deletedAt)
+  if (!meeting) return null
+  return {
+    id: meeting.id,
+    title: meeting.title,
+    route: 'meetings/' + meeting.id + (source.segmentId ? '/' + source.segmentId : ''),
+  }
+}
 
 export function speakerLabelFor(index) {
   const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'

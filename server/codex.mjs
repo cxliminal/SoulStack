@@ -455,7 +455,7 @@ async function run(
   data,
   selection = { provider: DEFAULT_PROVIDER, model: null, effort: 'low' },
   images = [],
-  { persistSession = false, sessionId = null, workspaceDirs = [], signal } = {},
+  { persistSession = false, sessionId = null, workspaceDirs = [], signal, minTimeout = 0 } = {},
 ) {
   const providerHint = providerIds.includes(selection?.provider) ? selection.provider : DEFAULT_PROVIDER
   const parsed = selectionSchema.safeParse(selection)
@@ -563,7 +563,7 @@ async function run(
         '-',
       ],
       JSON.stringify(data),
-      baseTimeout,
+      Math.max(baseTimeout, minTimeout),
       homeDir,
       signal,
     )
@@ -1126,7 +1126,9 @@ export async function summarizeMeeting(
       text: s.text,
     })),
   }
-  const { data: parsed } = await run(meetingSummarySchema, meetingInstructions, payload, selection)
+  const { data: parsed } = await run(meetingSummarySchema, meetingInstructions, payload, selection, [], {
+    minTimeout: 180_000,
+  })
   const filterSegs = (ids) => [...new Set((ids || []).filter((id) => validIds.has(id)))]
   return {
     overview: parsed.overview.trim(),

@@ -35,6 +35,7 @@ import { useStack, api, go, labels, Busy, Empty, formatDate } from './common'
 import { Modal, EditorForm } from './page-shell'
 import {
   MEETING_LANGUAGE_LABELS,
+  meetingLocalOnly,
   MEETING_STATUS_LABELS,
   formatTimestampMs,
   parseTimestampToMs,
@@ -59,6 +60,7 @@ import {
 import { ChapterList, LiveLines, LiveAssistant, Questions } from './meeting-assistant'
 import { AudioPlayer, PlaybackTools, TranscriptionStatus, Markers, SentenceReview } from './meeting-player'
 import { ExportDialog } from './meeting-export'
+import { MeetingProposalReview } from './meeting-proposal'
 import { readText } from '../shared/meeting-reading.mjs'
 import './meetings.css'
 import './meeting-studio.css'
@@ -624,7 +626,7 @@ function isProcessingAudio({ transcription }) {
 }
 
 function MeetingStudio({ id, focusSegmentId, mini, retainRecording, dismissMini, minimize }) {
-  const { live, refresh, toast } = useStack()
+  const { live, refresh, toast, data } = useStack()
   const [detail, setDetail] = useState(null)
   const activeRecorder = useRecordingActivity()
   const speech = useSpeechStatus()
@@ -684,14 +686,13 @@ function MeetingStudio({ id, focusSegmentId, mini, retainRecording, dismissMini,
   const [syncingNote, setSyncingNote] = useState(false)
   const [actionSyncIds, setActionSyncIds] = useState(null)
 
-  // Live capture state (MediaRecorder + Web Speech API)
+  // Live capture state (MediaRecorder and local PCM captions)
   const [capturing, setCapturing] = useState(false)
   const [recPaused, setRecPaused] = useState(false)
   const [elapsedMs, setElapsedMs] = useState(0)
   const [micLevel, setMicLevel] = useState(0)
   const [interimText, setInterimText] = useState('')
   const [captureNotice, setCaptureNotice] = useState('')
-  const [activeSpeakerId, setActiveSpeakerId] = useState('')
   const [savingCapture, setSavingCapture] = useState(false)
   useRecordingSilence(savingCapture || (capturing && !recPaused))
 
@@ -706,11 +707,9 @@ function MeetingStudio({ id, focusSegmentId, mini, retainRecording, dismissMini,
   const pendingSeek = useRef(null)
   const audioCtxRef = useRef(null)
   const rafRef = useRef(null)
-  const recognitionRef = useRef(null)
-  const speechRetry = useRef(null)
+  const captionEpoch = useRef(0)
   const timerRef = useRef(null)
   const elapsedRef = useRef(0)
-  const activeSpeakerRef = useRef('')
   const recPausedRef = useRef(false)
   const capturingRef = useRef(false)
   const languageRef = useRef('zh-en')
@@ -726,10 +725,6 @@ function MeetingStudio({ id, focusSegmentId, mini, retainRecording, dismissMini,
       setDetail(res)
       setError('')
       languageRef.current = res.meeting.language
-      if (!res.speakers.some((s) => s.id === activeSpeakerRef.current) && res.speakers[0]) {
-        activeSpeakerRef.current = res.speakers[0].id
-        setActiveSpeakerId(res.speakers[0].id)
-      }
       setAppendSpeakerId((prev) =>
         res.speakers.some((s) => s.id === prev) ? prev : res.speakers[0]?.id || '',
       )
@@ -747,6 +742,13 @@ function MeetingStudio({ id, focusSegmentId, mini, retainRecording, dismissMini,
   }
 
   const hasPendingAudio = detail?.audios?.some(isProcessingAudio)
+  const latestVersion = data.meetings?.find((m) => m.id === id)?.version
+  useEffect(() => {
+    // The final polling read may overlap the commit of the report, or a
+    // second window may finish generating it while this view stays open.
+    if (!hasPendingAudio && detail?.meeting.status === 'completed' && latestVersion > detail.meeting.version)
+      void loadDetail(true)
+  }, [id, latestVersion, detail?.meeting.version, hasPendingAudio])
   useEffect(() => {
     if (!hasPendingAudio) return
     let cancelled = false,
@@ -756,7 +758,10 @@ function MeetingStudio({ id, focusSegmentId, mini, retainRecording, dismissMini,
       if (cancelled) return
       if (next && !next.audios.some(isProcessingAudio)) {
         await refresh()
-        if (next.audios.some((a) => a.transcription?.status === 'done')) setCaptions([])
+        if (!capturingRef.current && next.audios.some((a) => a.transcription?.status === 'done')) {
+          captionEpoch.current++
+          setCaptions([])
+        }
         return
       }
       timer = setTimeout(check, 1300)
@@ -880,19 +885,16 @@ function MeetingStudio({ id, focusSegmentId, mini, retainRecording, dismissMini,
     return elapsedRef.current
   }
 
-  function endRecognition() {
-    sessionRef.current?.captions?.stop()
-    if (sessionRef.current) sessionRef.current.captions = null
+  function endRecognition(drain = false) {
+    const session = sessionRef.current
+    if (session) {
+      session.captionGeneration = (session.captionGeneration || 0) + 1
+      if (drain) void session.captions?.finish()
+      else session.captions?.stop()
+      session.captions = null
+    }
+    setInterimText('')
     setLocalActive(false)
-    clearTimeout(speechRetry.current)
-    speechRetry.current = null
-    const rec = recognitionRef.current
-    recognitionRef.current = null
-    if (!rec) return
-    rec.onend = null
-    try {
-      rec.stop()
-    } catch {}
   }
 
   function teardownCapture() {
@@ -924,117 +926,37 @@ function MeetingStudio({ id, focusSegmentId, mini, retainRecording, dismissMini,
     setInterimText('')
   }
 
-  function startSpeechRecognition(lang) {
-    endRecognition()
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition
-    if (!SR) {
-      setCaptureNotice(
-        '当前浏览器未开放实时语音转写接口（Web Speech API）。录音仍在继续，结束后可直接保存原音频，并手动补充或粘贴逐字稿。',
-      )
-      return
-    }
-    try {
-      const rec = new SR()
-      rec.continuous = true
-      rec.interimResults = true
-      rec.lang = speechLangFor(lang)
-      let failures = 0
-      let startedAt = performance.now()
-      let received = false
-      let failure = ''
-      rec.onresult = async (event) => {
-        if (recPausedRef.current || rec !== recognitionRef.current) return
-        received = true
-        let interim = ''
-        for (let i = event.resultIndex; i < event.results.length; i++) {
-          const r = event.results[i]
-          const transcript = r[0]?.transcript?.trim()
-          if (!transcript) continue
-          if (r.isFinal) {
-            const ts = elapsedNow()
-            try {
-              await api('meetings/' + id + '/segments', {
-                op: 'append',
-                speakerId: activeSpeakerRef.current || undefined,
-                startMs: Math.max(sessionRef.current?.offsetMs || 0, ts - 2500),
-                endMs: ts,
-                text: transcript,
-                language: languageRef.current,
-                source: 'live',
-              })
-              await loadDetail(true)
-            } catch {
-              setCaptureNotice('实时转写保存失败，音频仍在录制。请在结束后核对逐字稿。')
-            }
-          } else {
-            interim += transcript
-          }
-        }
-        setInterimText(interim)
-      }
-      const inactive = () => rec !== recognitionRef.current || !capturingRef.current || recPausedRef.current
-      const giveUp = (message) => {
-        rec.onend = null
-        recognitionRef.current = null
-        setInterimText('')
-        setCaptureNotice(message)
-      }
-      rec.onerror = (event) => {
-        if (inactive()) return
-        failure = event.error
-        if (['not-allowed', 'service-not-allowed'].includes(failure)) {
-          giveUp('实时语音转写权限未就绪，已保留纯音频录制，你也可以手动录入或导入逐字稿。')
-        } else if (['language-not-supported', 'audio-capture', 'bad-grammar'].includes(failure)) {
-          giveUp('实时语音转写不可用，仍在保存音频。可在结束后补充逐字稿。')
-        }
-      }
-      rec.onend = () => {
-        if (inactive()) return
-        const shortRun = performance.now() - startedAt < 3000
-        failures = received || (!shortRun && (!failure || failure === 'no-speech')) ? 0 : failures + 1
-        if (failures > 3) {
-          giveUp('实时转写连续断开，已停止重连。音频仍在录制，暂停后继续可重试转写。')
-          return
-        }
-        clearTimeout(speechRetry.current)
-        speechRetry.current = setTimeout(
-          () => {
-            if (inactive()) return
-            received = false
-            failure = ''
-            startedAt = performance.now()
-            try {
-              rec.start()
-            } catch {
-              giveUp('实时转写无法重连，音频仍在录制。')
-            }
-          },
-          250 * 2 ** failures,
-        )
-      }
-      recognitionRef.current = rec
-      rec.start()
-    } catch {
-      endRecognition()
-      setCaptureNotice('实时语音转写未能启动，录音仍正常进行。')
-    }
-  }
-
   async function startCaptions(lang, source, session) {
     const options = source.meeting.speechOptions || {}
+    const generation = session.captionGeneration = (session.captionGeneration || 0) + 1
+    const epoch = captionEpoch.current
+    const current = () => session === sessionRef.current && session.captionGeneration === generation &&
+      capturingRef.current && !recPausedRef.current
     const speech = speechRef.current || (await api('speech').catch(() => null))
-    if (!capturingRef.current || session !== sessionRef.current || recPausedRef.current) return
+    if (!current()) return
     if (speech?.ready && options.autoTranscribe !== false && session.meter) {
       try {
+        // Warm only local recognizers, without waiting on them to start capture.
+        void api('speech', { op: 'warm', caption: true, language: lang }).catch(() => {})
         const controller = await localCaptions(audioCtxRef.current, session.meter, {
           language: lang,
           terms: options.terms,
+          separateInputs: session.separateInputs,
+          precision: speech.precision,
           elapsed: elapsedNow,
           onPartial: setInterimText,
-          onLine: (line) => setCaptions((prev) => [...prev, line]),
+          onLine: (line) => {
+            if (mounted.current && captionEpoch.current === epoch) {
+              setCaptions((prev) => {
+                const next = [...prev, line]
+                // On two sources the longer sentence can finish second.
+                return prev.at(-1)?.startMs > line.startMs ? next.sort((a, b) => a.startMs - b.startMs) : next
+              })
+            }
+          },
           onWarning: setCaptureNotice,
         })
-        if (!capturingRef.current || session !== sessionRef.current || recPausedRef.current) {
+        if (!current()) {
           controller.stop()
           return
         }
@@ -1043,8 +965,7 @@ function MeetingStudio({ id, focusSegmentId, mini, retainRecording, dismissMini,
       } catch {
         setCaptureNotice('实时字幕暂不可用，音频仍在录制，可在结束后转写。')
       }
-    } else if (options.webCaption && options.source === 'mic' && !speech?.ready) startSpeechRecognition(lang)
-    else
+    } else
       setCaptureNotice(
         options.autoTranscribe === false
           ? '本次仅保存原音，结束后可以手动转写。'
@@ -1104,6 +1025,7 @@ function MeetingStudio({ id, focusSegmentId, mini, retainRecording, dismissMini,
         return
       }
       inputRef.current = inputs
+      captionEpoch.current++
       const stream = inputs.stream
       setCaptions([])
       mediaStreamRef.current = stream
@@ -1121,7 +1043,10 @@ function MeetingStudio({ id, focusSegmentId, mini, retainRecording, dismissMini,
         inputs.separateInputs,
       )
       const stopped = Promise.withResolvers()
-      const session = { take, offsetMs, base: offsetMs, since: performance.now(), release, recorder, stopped }
+      const session = {
+        take, offsetMs, base: offsetMs, since: performance.now(), release, recorder, stopped,
+        separateInputs: !!inputs.separateInputs && latest.meeting.speechOptions?.speakers !== 1,
+      }
       recorder.ondataavailable = (ev) => {
         if (!ev.data?.size) return
         const size = take.append(ev.data, elapsedNow())
@@ -1225,18 +1150,24 @@ function MeetingStudio({ id, focusSegmentId, mini, retainRecording, dismissMini,
     const nextPaused = !recPausedRef.current
     try {
       if (nextPaused) {
-        session.recorder.pause()
-        session.base = elapsedNow()
-        session.since = null
-        inputRef.current?.pause(true)
-        if (session.captions) session.captions.pause(true)
-        else endRecognition()
+        if (!session.captions) endRecognition()
+        inputRef.current.pause(true, () => {
+          session.recorder.pause()
+          // Keep the clock tied to encoded media, including accepted
+          // system audio. Rapid resume can cancel this callback.
+          session.base = elapsedNow()
+          session.since = null
+          setElapsedMs(session.base)
+          session.captions?.pause(true)
+        })
       } else {
         inputRef.current?.pause(false)
-        session.recorder.resume()
-        session.since = performance.now()
+        if (session.recorder.state === 'paused') {
+          session.recorder.resume()
+          session.since = performance.now()
+        }
       }
-      reportRecorder(id, session.recorder.state)
+      reportRecorder(id, nextPaused ? 'paused' : session.recorder.state)
       recPausedRef.current = nextPaused
       setRecPaused(nextPaused)
       setElapsedMs(elapsedNow())
@@ -1248,7 +1179,7 @@ function MeetingStudio({ id, focusSegmentId, mini, retainRecording, dismissMini,
       toast(error.message)
       return
     }
-    // Apply pause/resume to the recorder immediately even when PostgreSQL
+    // Apply pause/resume to the inputs immediately even when PostgreSQL
     // is still acknowledging the last change. Only serialize persistence.
     const durationSeconds = Math.ceil(elapsedNow() / 1000)
     const current = () => sessionRef.current === session && !finishing.current
@@ -1281,16 +1212,19 @@ function MeetingStudio({ id, focusSegmentId, mini, retainRecording, dismissMini,
     if (starting.current && !sessionRef.current) return Promise.resolve(false)
     const session = sessionRef.current
     setSavingCapture(true)
+    let tail
     if (session) {
-      session.base = elapsedNow()
-      session.since = null
       capturingRef.current = false
-      endRecognition()
+      tail = inputRef.current?.finishInput?.()
       clearInterval(timerRef.current)
     }
     finishing.current = Promise.resolve()
       .then(async () => {
         if (session) {
+          if (tail) await tail
+          session.base = elapsedNow()
+          session.since = null
+          endRecognition(true)
           if (session.recorder.state !== 'inactive') session.recorder.stop()
           reportRecorder(id, 'inactive')
           await session.stopped.promise
@@ -1381,9 +1315,9 @@ function MeetingStudio({ id, focusSegmentId, mini, retainRecording, dismissMini,
         changes: { language: nextLang },
       })
       await loadDetail(true)
-      if (capturingRef.current && !recPausedRef.current) {
-        endRecognition()
-        void startCaptions(nextLang, detail, sessionRef.current)
+      if (capturingRef.current && sessionRef.current) {
+        endRecognition(true)
+        if (!recPausedRef.current) void startCaptions(nextLang, detail, sessionRef.current)
       }
     } catch (err) {
       toast(err.message)
@@ -1395,8 +1329,7 @@ function MeetingStudio({ id, focusSegmentId, mini, retainRecording, dismissMini,
     try {
       const spk = await api('meetings/' + detail.meeting.id + '/speakers', { op: 'create' })
       await loadDetail(true)
-      activeSpeakerRef.current = spk.id
-      setActiveSpeakerId(spk.id)
+      setAppendSpeakerId(spk.id)
       toast('已添加 ' + spk.displayName)
     } catch (err) {
       toast(err.message)
@@ -1692,6 +1625,15 @@ function MeetingStudio({ id, focusSegmentId, mini, retainRecording, dismissMini,
   const summary = meeting.summary
   const summaryThreadId = summary?.threadId === meeting.threadId ? meeting.threadId : null
   const proposalById = new Map(proposals.map((p) => [p.id, p]))
+  for (const p of data.proposals)
+    if (proposalById.get(p.id)?.status === 'pending' && p.status !== 'pending') proposalById.set(p.id, p)
+  const pendingActions = (summary?.actionItems || []).filter((item) =>
+    proposalById.get(item.proposalId)?.status === 'pending')
+  const localOnly = meetingLocalOnly(meeting, audios.length > 0)
+  const autoSummary = !localOnly && meeting.speechOptions?.autoSummary && meeting.speechOptions.autoTranscribe !== false
+  const selectedTab = localOnly && assistTab === 'ask' ? 'summary' : assistTab
+  const reviewDraft = audios.some((a) => a.transcription?.status === 'review')
+  const summaryError = audios.some((a) => a.transcription?.summaryError)
   const unqueuedActionIds = (summary?.actionItems || [])
     .filter((i) => !i.proposalId && !i.linkedRecord)
     .map((i) => i.id)
@@ -2042,33 +1984,9 @@ function MeetingStudio({ id, focusSegmentId, mini, retainRecording, dismissMini,
               </div>
             </div>
 
-            {!localActive && meeting.speechOptions?.webCaption && (
-              <div className="meeting-rec-speakers">
-                <span className="meta">当前发言人：</span>
-                {speakers.map((s) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    className={'speaker-pill-btn ' + (activeSpeakerId === s.id ? 'active' : '')}
-                    onClick={() => {
-                      activeSpeakerRef.current = s.id
-                      setActiveSpeakerId(s.id)
-                      setAppendSpeakerId(s.id)
-                    }}
-                  >
-                    {s.displayName}
-                  </button>
-                ))}
-                <button type="button" className="speaker-pill-btn" onClick={addSpeaker}>
-                  + 添加说话人
-                </button>
-              </div>
-            )}
-
             {capturing && elapsedMs > 5000 && micLevel >= 96 && (
               <span className="meta">音量偏大，可稍微远离麦克风。</span>
             )}
-            {!localActive && interimText && <div className="meeting-live-caption">{interimText}</div>}
             {captureNotice && <div className="notice">{captureNotice}</div>}
           </section>
         )}
@@ -2077,7 +1995,7 @@ function MeetingStudio({ id, focusSegmentId, mini, retainRecording, dismissMini,
           <div className="meeting-grid live-grid">
             {capturing && <LiveLines partial={interimText} lines={captions} paused={recPaused} />}
             <LiveAssistant
-              active={localActive}
+              active={localActive && !localOnly}
               meeting={meeting}
               onEdit={editTranscript}
               lines={captions}
@@ -2178,7 +2096,7 @@ function MeetingStudio({ id, focusSegmentId, mini, retainRecording, dismissMini,
                           <summary>查看实时预览 · {captions.length} 段</summary>
                           {captions.map((c) => (
                             <p key={c.id}>
-                              {formatTimestampMs(c.startMs)}　{c.text}
+                              {formatTimestampMs(c.startMs)}　{c.inputChannel && (c.inputChannel === 'mic' ? '麦克风 · ' : '系统声 · ')}{c.text}
                             </p>
                           ))}
                         </details>
@@ -2480,7 +2398,7 @@ function MeetingStudio({ id, focusSegmentId, mini, retainRecording, dismissMini,
                             />
                             {seg.alternativeText && (
                               <div className="meeting-alternative">
-                                <p>数字复核建议　{seg.alternativeText}</p>
+                                <p>另一种读法　{seg.alternativeText}</p>
                                 <div className="row wrap">
                                   <button
                                     className="link"
@@ -2494,14 +2412,14 @@ function MeetingStudio({ id, focusSegmentId, mini, retainRecording, dismissMini,
                                     type="button"
                                     onClick={() => setEditingSegText(seg.alternativeText)}
                                   >
-                                    用复核结果填入
+                                    填入另一种读法
                                   </button>
                                   <button
                                     className="link"
                                     type="button"
                                     onClick={() => setEditingSegText(seg.text)}
                                   >
-                                    用初稿填入
+                                    还原当前文字
                                   </button>
                                 </div>
                               </div>
@@ -2569,13 +2487,13 @@ function MeetingStudio({ id, focusSegmentId, mini, retainRecording, dismissMini,
                   </>
                 )}
                 <div className="meeting-assist-tabs" role="group" aria-label="会议分析">
-                  {Object.entries({ summary: '纪要', chapters: '章节与发言', ask: '问会议' }).map(
+                  {Object.entries({ summary: '纪要', chapters: '章节与发言', ...(!localOnly && { ask: '问会议' }) }).map(
                     ([key, label]) => (
                       <button
                         type="button"
                         className="meeting-pill"
                         key={key}
-                        aria-pressed={assistTab === key}
+                        aria-pressed={selectedTab === key}
                         disabled={
                           key !== 'summary' && (!segments.length || (key === 'ask' && !!meeting.deletedAt))
                         }
@@ -2586,7 +2504,7 @@ function MeetingStudio({ id, focusSegmentId, mini, retainRecording, dismissMini,
                     ),
                   )}
                 </div>
-                {assistTab === 'chapters' && (
+                {selectedTab === 'chapters' && (
                   <ChapterList
                     detail={detail}
                     onJump={jumpToSegments}
@@ -2598,12 +2516,12 @@ function MeetingStudio({ id, focusSegmentId, mini, retainRecording, dismissMini,
                     }}
                   />
                 )}
-                {!meeting.deletedAt && segments.length > 0 && (
-                  <div hidden={assistTab !== 'ask'}>
+                {!localOnly && !meeting.deletedAt && segments.length > 0 && (
+                  <div hidden={selectedTab !== 'ask'}>
                     <Questions detail={detail} onJump={jumpToSegments} />
                   </div>
                 )}
-                {assistTab === 'summary' && (
+                {selectedTab === 'summary' && (
                   <>
                     {detail.summaryStale && (
                       <div className="notice">发言或会议资料已变更，建议更新纪要后再创建待办。</div>
@@ -2613,7 +2531,7 @@ function MeetingStudio({ id, focusSegmentId, mini, retainRecording, dismissMini,
                         <Sparkles size={15} />
                         {templates[meeting.speechOptions?.template] || '会议纪要'}
                       </h2>
-                      {!meeting.deletedAt && (
+                      {!localOnly && !meeting.deletedAt && (
                         <div className="row wrap">
                           {summaryThreadId && (
                             <button
@@ -2628,21 +2546,42 @@ function MeetingStudio({ id, focusSegmentId, mini, retainRecording, dismissMini,
                           <button
                             type="button"
                             className="primary"
-                            disabled={aiBusy || hasPendingAudio || segments.length === 0}
+                            disabled={aiBusy || hasPendingAudio || reviewDraft || segments.length === 0}
                             onClick={runSummary}
                           >
                             {aiBusy ? <Busy /> : <Sparkles size={14} />}
-                            {summary ? '重新生成总结' : 'AI 生成总结'}
+                            {aiBusy ? '正在生成纪要和提案'
+                              : autoSummary && hasPendingAudio ? '转写后自动生成'
+                                : summaryError ? '重试生成总结' : summary ? '重新生成总结' : 'AI 生成总结'}
                           </button>
                         </div>
                       )}
                     </div>
 
+                    {reviewDraft && autoSummary && (
+                      <p className="meta">确认采用新稿或保留旧稿后，将根据最终逐字稿生成纪要。</p>
+                    )}
+                    {pendingActions.length > 0 && !meeting.deletedAt && (
+                      <button
+                        type="button"
+                        className="link"
+                        onClick={() => document.querySelector('[data-action-id="' + pendingActions[0].id + '"]')
+                          ?.scrollIntoView({ block: 'center', behavior: 'smooth' })}
+                      >
+                        <ListChecks size={15} /> 审查 {pendingActions.length} 项行动提案
+                      </button>
+                    )}
                     {!summary ? (
                       <div className="meeting-summary-start">
                         <p className="meta">
-                          {hasPendingAudio
-                            ? '正在处理录音。完成后可生成纪要。'
+                          {localOnly
+                            ? '仅在本机处理。可按章节回听原音、查看发言分布和校对逐字稿。'
+                            : aiBusy
+                            ? '正在根据正式逐字稿和说话人整理会议，完成后可审查行动提案。'
+                            : hasPendingAudio || (autoSummary && isRecordingMode)
+                            ? autoSummary
+                              ? '会议结束并完成转写后将自动生成纪要。行动项经你批准后才会创建。'
+                              : '正在处理录音。完成后可生成纪要。'
                             : segments.length
                               ? '按议题整理决定、信息同步、讨论、行动项和待确认问题，每条都能回到原话。'
                               : '录音或导入逐字稿后，可生成纪要和行动项。'}
@@ -2652,7 +2591,7 @@ function MeetingStudio({ id, focusSegmentId, mini, retainRecording, dismissMini,
                           <span>{meeting.markers?.length || 0} 个标记</span>
                           <span>{reviewCount} 段待核对</span>
                         </div>
-                        <p className="meta">生成时由当前 Agent 处理逐字稿、标记和备注，可能使用在线模型。</p>
+                        {!localOnly && <p className="meta">生成时由当前 Agent 处理逐字稿、标记和备注，可能使用在线模型。</p>}
                         {!!segments.length && (
                           <ChapterList
                             detail={detail}
@@ -2809,11 +2748,16 @@ function MeetingStudio({ id, focusSegmentId, mini, retainRecording, dismissMini,
                           {summary.actionItems?.length ? (
                             summary.actionItems.map((item) => {
                               const prop = item.proposalId ? proposalById.get(item.proposalId) : null
+                              const routed = prop?.guards.meeting?.destination
+                              const kind = prop?.status === 'executed' ? prop.kind : item.kind
                               return (
                                 <div key={item.id} className="summary-item action" data-action-id={item.id}>
                                   <div className="line">
                                     <span className="meeting-pill action">
-                                      {labels[item.kind] || item.kind}
+                                      {routed && prop.status === 'pending'
+                                        ? '待审提案'
+                                        : routed?.mode === 'subtask' && prop.status === 'executed'
+                                          ? '待办子项' : labels[kind] || kind}
                                     </span>
                                     {item.ownerSpeaker && (
                                       <span className="meta">提及：{item.ownerSpeaker}</span>
@@ -2829,6 +2773,15 @@ function MeetingStudio({ id, focusSegmentId, mini, retainRecording, dismissMini,
                                     </div>
                                   )}
                                   {item.quote && <p className="summary-quote">“{item.quote}”</p>}
+                                  {routed && !meeting.deletedAt && (
+                                    <MeetingProposalReview
+                                      key={prop.id}
+                                      proposal={prop}
+                                      detail={detail}
+                                      disabled={hasPendingAudio || reviewDraft || aiBusy}
+                                      onRefresh={() => loadDetail(true)}
+                                    />
+                                  )}
                                   {item.linkedRecord && (
                                     <div className="meta meeting-action-linked">
                                       {item.linkedRecord.mode === 'project'
@@ -2854,11 +2807,14 @@ function MeetingStudio({ id, focusSegmentId, mini, retainRecording, dismissMini,
                                     {item.proposalId ? (
                                       <button
                                         type="button"
-                                        className="outline"
+                                        className={routed ? 'link' : 'outline'}
                                         onClick={() => go('chat/' + item.proposalId)}
                                       >
-                                        {prop ? labels[prop.status] || prop.status : '已加入待审批'} ·
-                                        前往审批 <ArrowUpRight size={14} />
+                                        {routed && prop.status === 'pending'
+                                          ? '在对话中审查'
+                                          : (prop ? labels[prop.status] || prop.status : '已加入待审批') +
+                                            (prop?.status === 'pending' ? ' · 前往审批' : ' · 查看提案')}
+                                        <ArrowUpRight size={14} />
                                       </button>
                                     ) : item.linkedRecord ? (
                                       <span className="meeting-pill">已同步</span>
@@ -3067,6 +3023,8 @@ export function MeetingsPage({ id, segmentId, mini, retainRecording, dismissMini
   }
 
   const all = data.meetings || []
+  const pendingProposals = new Set(data.proposals.filter((p) => p.status === 'pending').map((p) => p.id))
+  const pendingCount = (m) => m.summary?.actionItems?.filter((item) => pendingProposals.has(item.proposalId)).length || 0
   const activeMeetings = all.filter((m) => !m.deletedAt)
   const trashedMeetings = all.filter((m) => m.deletedAt)
   const source =
@@ -3082,6 +3040,8 @@ export function MeetingsPage({ id, segmentId, mini, retainRecording, dismissMini
               return !!m.segmentCount
             case 'summary':
               return !!m.summary
+            case 'pending':
+              return pendingCount(m) > 0
             case 'review':
               return ['failed', 'review'].includes(m.transcriptionStatus)
             default:
@@ -3159,6 +3119,7 @@ export function MeetingsPage({ id, segmentId, mini, retainRecording, dismissMini
               <option value="audio">有录音</option>
               <option value="transcript">有逐字稿</option>
               <option value="summary">已生成纪要</option>
+              <option value="pending">有待审提案</option>
               <option value="review">转写待处理</option>
             </select>
           )}
@@ -3174,6 +3135,7 @@ export function MeetingsPage({ id, segmentId, mini, retainRecording, dismissMini
             const stage = captureState(m, activeRecorder)
             const decisionCount = m.summary?.decisions?.length || 0
             const actionCount = m.summary?.actionItems?.length || 0
+            const pending = pendingCount(m)
             const questionCount = m.summary?.openQuestions?.length || 0
             return (
               <article key={m.id} className={'meeting-card ' + (stage === 'recording' ? 'is-recording' : '')}>
@@ -3206,7 +3168,11 @@ export function MeetingsPage({ id, segmentId, mini, retainRecording, dismissMini
                     {m.taskTitle && <span className="meeting-pill">待办 · {m.taskTitle}</span>}
                     {m.projectTitle && <span className="meeting-pill">项目 · {m.projectTitle}</span>}
                     {decisionCount > 0 && <span className="meeting-pill decision">决定 {decisionCount}</span>}
-                    {actionCount > 0 && <span className="meeting-pill action">拟议行动 {actionCount}</span>}
+                    {actionCount > 0 && (
+                      <span className="meeting-pill action">
+                        {pending ? '待审提案 ' + pending : '拟议行动 ' + actionCount}
+                      </span>
+                    )}
                     {questionCount > 0 && (
                       <span className="meeting-pill question">待确认 {questionCount}</span>
                     )}

@@ -1,7 +1,5 @@
 import { acquireAudioSession } from './meeting-capture.mjs'
-import { VoiceActivity } from '../shared/voice-activity.mjs'
-import { correctSpeech } from '../shared/speech.mjs'
-import { transcribeSamples } from './local-speech.mjs'
+export { localCaptions } from './meeting-captions.mjs'
 
 export function nativeAudio() {
   return window.webkit?.messageHandlers?.soulMeetingAudio
@@ -27,7 +25,7 @@ export async function captureSources({ source = 'mic', device = '', onLost, onWa
       } catch {}
     }
   }
-  const retain = (stream) => {
+  const retain = (stream, muteTrack = true) => {
     // Permission prompts may finish after leaving the page. A late stream
     // must be stopped here, even if cleanup already ran while waiting.
     if (closed) {
@@ -43,6 +41,7 @@ export async function captureSources({ source = 'mic', device = '', onLost, onWa
         },
         { once: true },
       )
+      if (!muteTrack) continue
       pauseList.push((paused) => {
         track.enabled = !paused
       })
@@ -73,8 +72,23 @@ export async function captureSources({ source = 'mic', device = '', onLost, onWa
               },
             }),
           )
-    const pause = (value) => {
+    let pauseTail
+    const pause = (value, onQuiet) => {
       for (const fn of pauseList) fn(value)
+      if (!value || !onQuiet) return pauseTail
+      // An immediate resume or stop supersedes this pause. The actual
+      // inputs are already muted, only the output may need to drain.
+      const current = pauseTail
+      if (!current) onQuiet()
+      else
+        current
+          .then(() => {
+            if (!closed && pauseTail === current) onQuiet()
+          })
+          .catch(() => {
+            if (!closed) onLost?.()
+          })
+      return current
     }
     if (source === 'mic') return { stream: mic, cleanup, pause }
     const ctx = new (window.AudioContext || window.webkitAudioContext)()
@@ -89,9 +103,21 @@ export async function captureSources({ source = 'mic', device = '', onLost, onWa
     // Leave microphone and remote speech on independent channels. This
     // preserves both sentences when people on the call speak over each other.
     const separateInputs = source === 'both'
+    // The native tap batches about 60 ms before sending. Give its next
+    // packet a little slack on the audio clock, and delay the microphone
+    // on the same clock to compensate for the packet and playout buffers.
+    // Browser captures already arrive as two MediaStreams.
+    const packetLead = separateInputs && !display ? 0.16 : 0.1
+    const micDelay = separateInputs && !display ? packetLead + 0.04 : 0
+    let finishInput
     if (separateInputs) {
       const lanes = ctx.createChannelMerger(2)
-      ctx.createMediaStreamSource(mic).connect(lanes, 0, 0)
+      const input = ctx.createMediaStreamSource(mic)
+      if (micDelay) {
+        const delay = ctx.createDelay(1)
+        delay.delayTime.value = micDelay
+        input.connect(delay).connect(lanes, 0, 0)
+      } else input.connect(lanes, 0, 0)
       bus.connect(lanes, 0, 1)
       lanes.connect(limiter)
     } else bus.connect(limiter)
@@ -118,7 +144,14 @@ export async function captureSources({ source = 'mic', device = '', onLost, onWa
         }
         node.buffer = buffer
         node.connect(bus)
-        if (cursor < ctx.currentTime || cursor > ctx.currentTime + 0.7) cursor = ctx.currentTime + 0.1
+        // A delayed burst can queue more than one second at once. Never
+        // restart inside audio already accepted on this timeline.
+        // Give the first packet room for jitter. A late batch is already
+        // buffered upstream. Start it on the next render quanta instead
+        // of adding the whole initial lead to the permanent track skew.
+        const now = ctx.currentTime
+        if (!cursor) cursor = now + packetLead
+        else if (cursor < now) cursor = now + 0.012
         node.start(cursor)
         cursor += buffer.duration
         lastPacket = Date.now()
@@ -132,13 +165,42 @@ export async function captureSources({ source = 'mic', device = '', onLost, onWa
         chunks.clear()
         cursor = 0
       }
+      const waitForPackets = () => {
+        if (closed || (!cursor && !micDelay)) return
+        const end = Math.max(cursor, micDelay ? ctx.currentTime + micDelay : 0) + 0.06
+        // Keep the pause boundary fixed on quick resume. On a suspended
+        // audio clock stop waiting after one interval without progress.
+        return new Promise((resolve) => {
+          const wait = () => {
+            const now = ctx.currentTime
+            const ms = Math.ceil((end - now) * 1000)
+            if (ms <= 0 || closed) return resolve()
+            setTimeout(
+              () => {
+                if (ms <= 900 || closed || ctx.currentTime <= now) return resolve()
+                wait()
+              },
+              Math.min(ms, 900),
+            )
+          }
+          wait()
+        })
+      }
       pauseList.push((value) => {
         paused = value
-        clear()
-        lastPacket = Date.now()
-        void hook.postMessage({ action: value ? 'pause' : 'resume', id }).catch(() => {
-          if (!closed) onLost?.()
+        pauseTail = value ? waitForPackets() : undefined
+        const pending = pauseTail
+        pending?.then(() => {
+          if (pending === pauseTail) clear()
         })
+        lastPacket = Date.now()
+        try {
+          Promise.resolve(hook.postMessage({ action: value ? 'pause' : 'resume', id })).catch(() => {
+            if (!closed) onLost?.()
+          })
+        } catch {
+          if (!closed) onLost?.()
+        }
       })
       window.addEventListener('soulstack:meeting-audio', receive)
       const monitor = setInterval(() => {
@@ -147,101 +209,40 @@ export async function captureSources({ source = 'mic', device = '', onLost, onWa
           lastPacket = Date.now()
         }
       }, 3000)
-      stopList.push(() => {
+      let stopped = false
+      async function releaseInput() {
+        if (stopped) return
+        stopped = true
         clearInterval(monitor)
         window.removeEventListener('soulstack:meeting-audio', receive)
+        // A detached WebKit handler can fail synchronously. Already accepted
+        // packets still belong in the recording, even after the bridge closes.
+        try {
+          await hook.postMessage({ action: 'stop', id })
+        } catch {}
+      }
+      stopList.push(() => {
+        void releaseInput()
         clear()
-        void hook.postMessage({ action: 'stop', id }).catch(() => {})
       })
+      // Close both sources synchronously. Only PCM received BEFORE stop
+      // remains on the Web Audio clock. Let those scheduled frames reach
+      // the recorder and caption worklets, with a bound for suspended tabs.
+      let tail
+      finishInput = () => {
+        if (tail) return tail
+        for (const track of mic?.getAudioTracks() || []) track.stop()
+        void releaseInput()
+        tail = paused ? pauseTail : waitForPackets()
+        pauseTail = undefined
+        return tail
+      }
       await hook.postMessage({ action: 'start', id })
       signal?.throwIfAborted()
     }
-    return { stream: retain(dest.stream), cleanup, pause, separateInputs }
+    return { stream: retain(dest.stream, !!display), cleanup, pause, separateInputs, finishInput }
   } catch (error) {
     cleanup()
     throw error
-  }
-}
-
-// Provisional captions are scoped to this capture. Final speaker IDs and
-// corrected timings come from the saved recording, once, after capture.
-export async function localCaptions(ctx, src, { language, terms, onPartial, onLine, onWarning, elapsed }) {
-  const gate = new VoiceActivity()
-  const controller = new AbortController()
-  let stopped = false
-  let paused = false
-  let queue = Promise.resolve()
-  let busy = 0
-  let preview = false
-  let lastWarning = 0
-  const warn = () => {
-    if (!stopped && Date.now() - lastWarning > 15000) {
-      lastWarning = Date.now()
-      onWarning('实时字幕暂时跟不上，原声继续录制，结束后可完整转写。')
-    }
-  }
-  function enqueue(frame) {
-    if (frame?.event !== 'final') return
-    const startMs = Math.max(0, Math.round(elapsed() - frame.duration))
-    if (busy >= 4) {
-      warn()
-      return
-    }
-    busy++
-    queue = queue
-      .then(async () => {
-        if (stopped) return
-        const text = await transcribeSamples(frame.samples, { language, signal: controller.signal, final: true, terms })
-        if (stopped || !text) return
-        onLine({ startMs, text: correctSpeech(text, terms), id: crypto.randomUUID() })
-      })
-      .catch(warn)
-      .finally(() => {
-        busy--
-      })
-  }
-  async function probe(frame) {
-    if (preview || busy) return
-    preview = true
-    try {
-      const text = await transcribeSamples(frame.samples, { language, signal: controller.signal })
-      if (!stopped && !paused && gate.generation === frame.generation && text)
-        onPartial(correctSpeech(text, terms))
-    } catch {
-      warn()
-    } finally {
-      preview = false
-    }
-  }
-  await ctx.audioWorklet.addModule('/pcm-worklet.js')
-  const worklet = new AudioWorkletNode(ctx, 'soulstack-pcm', { numberOfOutputs: 0 })
-  worklet.port.onmessage = ({ data }) => {
-    if (stopped || paused) return
-    const result = gate.push(data, { silence: 620, maximum: 10500, adaptive: false })
-    if (!result) return
-    if (result.event === 'partial') void probe(result)
-    if (result.event === 'final') {
-      enqueue(result)
-      onPartial('')
-    }
-  }
-  src.connect(worklet)
-  return {
-    pause(value) {
-      paused = value
-      if (value) {
-        enqueue(gate.finish())
-        onPartial('')
-      }
-    },
-    stop() {
-      stopped = true
-      controller.abort()
-      worklet.port.onmessage = null
-      try {
-        src.disconnect(worklet)
-        worklet.disconnect()
-      } catch {}
-    },
   }
 }

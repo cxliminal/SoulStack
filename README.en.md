@@ -19,14 +19,21 @@ In this demo the agent proposes two tasks with dates and priorities. Approve eit
 
 ## Latest features
 
-[Download the v0.2.0 source preview](https://github.com/cxliminal/SoulStack/releases/tag/v0.2.0) · [Changelog](CHANGELOG.md) · [Run from source](#run-from-source)
+[Download the v0.3.0 source preview](https://github.com/cxliminal/SoulStack/releases/tag/v0.3.0) · [Changelog](CHANGELOG.md) · [Run from source](#run-from-source)
+
+### v0.3.0 · Local meeting transcription and action approvals
+
+- **Read live captions and get a fresh transcript from the recording.** New meetings default to local-only processing. Install the speech models once to transcribe offline. You can also save audio now and transcribe it later. [Recording setup](docs/voice-meetings.md#第一次使用)
+- **Check what was said.** Replay a timestamp to verify names, numbers, units or negations. Supported devices can record and play back the microphone and system audio separately. [First comparison on public recordings](docs/meeting-pilot.md)
+- **Turn decisions into tasks.** If you allow an Agent to generate minutes, actions backed by a quote appear in both the meeting and its summary chat. Check the source, dates and destination before approving each action. [Four destinations](docs/meeting-integrations.md#行动项写到哪里)
+
+### More workspace features
 
 - **Local day planning**　In a read-only chat, send `今天先做什么？` or `明天先做什么？` on its own to ask what to do first today or tomorrow. SoulStack checks tasks and free time on your Mac and leaves the calendar untouched. You can preview and confirm time blocks separately.
 - **Hourly tasks**　Set a repeat interval of 1–168 whole hours and an optional end time. A two-hour reminder from 23:30 through 03:30 fires at 23:30, 01:30 and 03:30, subject to notification and quiet-hour settings.
 - **Global search**　Press ⌘ K and enter `"release checklist" #engineering` to match the full phrase and the exact tag. Use Back after opening a result to return to the search.
 - **Today widgets**　Drag cards, resize them to 1×1, 2×1 or 2×2, or align the task list with the weather panel. The workspace syncs custom cards, hidden items and positions. A full month and a 24-hour temperature chart fit beside tasks. [Widget guide](docs/today-and-folia.md)
 - **Three chat modes**　Read-only, work and native sessions share a composer and transcript layout. Type `/` in a native Codex session to see commands, or `$` to prepare a local shell command. Ending the session keeps its transcript. [Permission model](docs/agent-modes.md)
-- **Meeting follow-up**　Review speaker labels and ask follow-up questions in a meeting summary chat. Sync the transcript and minutes to a notebook folder. Confirmed project actions create tasks directly after duplicate checks. Actions from a task can become steps or progress notes. [Meeting workflow](docs/meeting-integrations.md)
 - **Evening reports**　The 19:00 template uses China Standard Time. Month-end takes priority, Sundays cover the whole week and Monday through Friday cover the day. Other Saturdays are skipped. [Automation defaults](docs/automatic-mechanisms.md)
 - **Folia player**　Install it from Extensions to play local audio or video with matching lyrics. Choose from 20 Folia styles, customize fonts and subtitle rows, follow word highlights and harmonies, adjust timing, or jump to a line. Sign in to QQ Music or KuGou by QR code. This device can remember the login for up to 30 days, subject to the provider’s authorization. Browse liked songs, personal playlists and saved playlists on QQ Music, then import or update playlists in your local library. A personal Navidrome library requires a server URL and API key. [Playback guide](docs/today-and-folia.md)
 - **45 wallpapers**　The collection includes 20 cinematic scenes and 12 zodiac reliefs. Choose still, gentle or flowing motion. The app respects reduced motion.
@@ -410,7 +417,15 @@ Choose browser or offline macOS recognition, hands-free or push-to-talk, playbac
 
 ## Meetings, transcripts and follow-up
 
-Link a meeting to its task, check each conclusion against the transcript, save minutes to notes and send actions for approval. Live transcription depends on browser speech support. Consider what transcript data may be sent before requesting an online summary.
+Suppose someone says, “Send the updated exhibition map to volunteers by Friday.” Find that line and replay it to check the date and owner before adding the task to the project.
+
+1. **Record.** Select the microphone, system audio or both. Confirm you have permission to record. Captions update as people speak. When the meeting ends, SoulStack transcribes the saved audio again.
+2. **Review.** Install the base speech pack in 语音设置. For Mandarin, add FireRedASR2 and Paraformer. Apple silicon Macs running macOS 15 or later can also use Qwen3-ASR 1.7B. Search by speaker or keyword, jump to a timestamp and correct a line while keeping its original wording.
+3. **Choose whether to use an Agent.** Local-only mode supports recording, transcription, replay, corrections and export. If you enable minutes, Q&A or translation, the selected Agent may send meeting text to an online service. The request for minutes does not include the recording.
+
+In an initial comparison on 21 public Mandarin meeting clips with 16,719 reference characters, character error rates fell from **15.22% to 9.28%** for finalized live captions and from **10.35% to 8.43%** for transcripts. The comparison includes development samples and covers several iterations. Independent evaluation of the final build is incomplete. Check overlapping speech and short numbers in noisy rooms against the audio.
+
+[Setup and hardware](docs/voice-meetings.md) · [Initial results and reproduction steps](docs/meeting-pilot.md) · [Notes and action approvals](docs/meeting-integrations.md)
 
 **Meeting workspace**
 
@@ -476,7 +491,7 @@ Create a note, append to an existing one or link it, keeping checkboxes and link
 
 **Approve follow-up actions**
 
-Send proposed tasks, projects, study plans or contacts for review individually or in bulk, then check the source and dates in chat.
+Check the source quote, due date and destination in the meeting or its summary chat. Each task or project needs individual approval. You can also submit study plans and contact suggestions for review.
 
 ![Approve follow-up actions](docs/images/meeting-approval.webp)
 

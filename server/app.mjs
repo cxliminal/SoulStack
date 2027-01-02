@@ -85,11 +85,11 @@ import {
   handleMcpRequest,
 } from './mcp-core.mjs'
 import { probeExternalMcpServer } from './mcp-client.mjs'
-import { askMeeting, searchMeetings, speechAssist } from './speech-assist.mjs'
+import { askMeeting, assistMeeting, searchMeetings, speechAssist } from './speech-assist.mjs'
 import { mediaTools } from './media/tools.mjs'
-import { speechStatus, setupSpeech, setupPrecision, configurePrecision } from './speech-models.mjs'
+import { speechStatus, setupSpeech, setupPrecision, configurePrecision, setupFireRed, configureFireRed, setupMeetingSounds, configureMeetingSounds, setupSpeakerReview, configureSpeakerReview } from './speech-models.mjs'
 import { createPrecisionService } from './speech-precision.mjs'
-import { transcribeLocal, createSpeechWorker } from './speech-runtime.mjs'
+import { transcribeLocal, createSpeechWorker, createFireRedService } from './speech-runtime.mjs'
 import { changeTranscript } from './meeting-controls.mjs'
 import { meetingTranscriber } from './meeting-transcript.mjs'
 import { inspectSentence } from './meeting-clip.mjs'
@@ -97,7 +97,6 @@ import { probeAudio, preparePreview, closePreviews } from './speech-media.mjs'
 import { receiveMeetingAudio, removeAudioFile, streamMeetingAudio, audioPathFor } from './meeting-audio.mjs'
 import {
   meetingsList,
-  meetingDetail,
   manageMeeting,
   attachMeetingAudio,
   getMeetingAudio,
@@ -245,16 +244,18 @@ export function appFor(
   let maintenanceMode = false
   const activeWrites = new Set()
   const precision = createPrecisionService()
-  const voiceWorker = createSpeechWorker(precision)
+  const fireRed = createFireRedService()
+  const voiceWorker = createSpeechWorker(precision, fireRed)
   let precisionWarm = false
-  const summarize = (id) =>
+  const summarize = (id, automatic) =>
     generateMeetingSummary(pool, id, {
+      automatic,
       model: meetingModel,
       withConversation: true,
       resolveSelection: () => settings.resolve(),
       now: clock?.() || local(),
     })
-  const transcripts = meetingTranscriber(pool, { activeWrites, precision, summary: summarize, ...speechTestingOptions })
+  const transcripts = meetingTranscriber(pool, { activeWrites, precision, fireRed, summary: summarize, ...speechTestingOptions })
   async function speechInfo() {
     const [speech, tools] = await Promise.all([speechStatus(), mediaTools()])
     if (speech.precision && !precisionWarm) {
@@ -531,11 +532,14 @@ export function appFor(
   app.post('/api/meetings/:id/ask', async (req, res) =>
     res.json(await askMeeting(pool, req.params.id, req.body, assistOptions(res))),
   )
+  app.post('/api/meetings/:id/assist', async (req, res) =>
+    res.json(await assistMeeting(pool, req.params.id, req.body, assistOptions(res))),
+  )
   app.post('/api/voice/assist', async (req, res) =>
     res.json(await speechAssist(req.body, assistOptions(res))),
   )
   app.get('/api/meetings/:id', async (req, res) => {
-    res.json(transcripts.decorate(await tx(pool, (db) => meetingDetail(db, req.params.id), false)))
+    res.json(await transcripts.readDetail(req.params.id))
   })
   async function refreshMeetingNote(id) {
     // A separate transaction keeps a note conflict from undoing transcript edits.
@@ -546,7 +550,9 @@ export function appFor(
     }
   }
   app.post('/api/meetings', async (req, res) => {
-    const result = await tx(pool, (db) => manageMeeting(db, req.body, clock?.() || local()))
+    const result = await tx(pool, (db) =>
+      manageMeeting(db, req.body, clock?.() || local(), transcripts.scheduleSummary),
+    )
     if (req.body?.op === 'update' &&
         ['title', 'taskId', 'projectId', 'speechOptions'].some((key) => key in (req.body.changes || {})))
       await refreshMeetingNote(result.meeting.id)
@@ -586,6 +592,8 @@ export function appFor(
   app.post('/api/meetings/:id/audio/:audioId/transcribe', async (req, res) => {
     const result = await transcripts.change(req.params.id, req.params.audioId, req.body)
     if (req.body?.op === 'apply') await refreshMeetingNote(req.params.id)
+    if (['apply', 'discard'].includes(req.body?.op) && !result.skipSummary)
+      transcripts.scheduleSummary(req.params.id)
     res.json(result)
   })
   app.post('/api/meetings/:id/transcript', async (req, res) => {
@@ -622,7 +630,9 @@ export function appFor(
     res.json(result)
   })
   app.post('/api/meetings/:id/summarize', async (req, res) => {
-    res.json(await summarize(req.params.id))
+    const result = await transcripts.summarize(req.params.id)
+    check(result, '会议内容或设置已变化，请刷新后重试。', 409)
+    res.json(result)
   })
   app.post('/api/meetings/:id/sync-note', async (req, res) => {
     const result = await syncMeetingTranscriptNote(pool, req.params.id)
@@ -716,6 +726,30 @@ export function appFor(
   })
   app.get('/api/speech', async (req, res) => res.json(await speechInfo()))
   app.post('/api/speech', async (req, res) => {
+    if (req.body?.op === 'sounds') {
+      await setupMeetingSounds()
+      return res.json(await speechInfo())
+    }
+    if (req.body?.op === 'sounds-mode') {
+      await configureMeetingSounds(req.body.enabled)
+      return res.json(await speechInfo())
+    }
+    if (req.body?.op === 'speaker-review') {
+      await setupSpeakerReview()
+      return res.json(await speechInfo())
+    }
+    if (req.body?.op === 'speaker-review-mode') {
+      await configureSpeakerReview(req.body.enabled)
+      return res.json(await speechInfo())
+    }
+    if (req.body?.op === 'fire-red') {
+      await setupFireRed()
+      return res.json(await speechInfo())
+    }
+    if (req.body?.op === 'fire-red-mode') {
+      await configureFireRed(req.body.enabled)
+      return res.json(await speechInfo())
+    }
     if (req.body?.op === 'precision') {
       await setupPrecision()
       return res.json(await speechInfo())
@@ -729,12 +763,15 @@ export function appFor(
       return res.json(await speechInfo())
     }
     check(req.body?.op === 'warm', '语音操作无效。')
-    const status = await speechStatus()
+    const status = await speechStatus({ interactive: true })
     check(status.ready, '本机语音模型未就绪。', 503)
-    if (status.precision) void precision.read({ warm:true }, {interactive:true})
+    if (status.precision) void precision.read({ warm: true }, { interactive: true })
+    const caption = req.body.caption === true
+    if (caption && status.precision && status.fireRed && ['zh', 'zh-en'].includes(req.body.language))
+      void fireRed.warm()
     res.json(
       await voiceWorker.run({
-        review: status.review,
+        review: status.review && !caption,
         language: typeof req.body.language === 'string' ? req.body.language : 'zh-en',
       }),
     )
@@ -773,7 +810,7 @@ export function appFor(
   })
   app.post('/api/voice/transcribe', async (req, res) => {
     const upload = await readVoiceUpload(req)
-    if (req.query.engine !== 'local') return res.json(await voiceTranscribe(upload))
+    if (req.query.engine !== 'local' && req.query.caption !== '1') return res.json(await voiceTranscribe(upload))
     const controller = new AbortController()
     res.on('close', () => {
       if (!res.writableEnded) controller.abort()
@@ -782,6 +819,8 @@ export function appFor(
       signal: controller.signal,
       language: req.query.language,
       partial: req.query.partial === '1',
+      caption: req.query.caption === '1',
+      stream: req.query.stream,
     })
     if (!controller.signal.aborted) res.json(result)
   })
@@ -1170,6 +1209,7 @@ export function appFor(
     workAgent.close()
     voiceWorker.close()
     precision.close()
+    fireRed.close()
     return Promise.all([
       musicClosed,
       native.close(),

@@ -30,11 +30,37 @@ export const audioLanguages = {
   'en-US': 'en',
 }
 
+// Search 60 ms windows on a 10 ms grid in 16 kHz mono audio. Work in
+// sample indices so two contiguous clips always share a single cut.
+// A flat noise floor should not move a well-defined speaker handoff.
+export function quietCut(samples, from, to, preferred) {
+  const half = 480
+  let best = preferred
+  let minimum = Infinity
+  let original = Infinity
+  let total = 0
+  let count = 0
+  for (let i = Math.max(half, from); i <= Math.min(to, samples.length - half); i += 160) {
+    let energy = 0
+    for (let j = i - half; j < i + half; j++) energy += samples[j] * samples[j]
+    if (i === preferred) original = energy
+    total += energy
+    count++
+    if (energy < minimum || (energy === minimum && Math.abs(i - preferred) < Math.abs(best - preferred))) {
+      best = i
+      minimum = energy
+    }
+  }
+  // Moving an existing internal cut requires at least a 10 dB drop.
+  // A live buffer ending at the preferred cut has no following samples.
+  return minimum * count < total * 0.4 && minimum * 10 < original ? best : preferred
+}
+
 // Adjacent speakers often overlap at a handoff. Cut once inside that
 // overlap, flag the affected pieces and keep their timestamps disjoint.
 // A short interjection fully nested in a larger turn cannot be isolated
 // from mono audio. Keep the outer voice, with an overlap warning.
-export function turnPieces(ranges, turns, duration) {
+export function turnPieces(ranges, turns, duration, samples) {
   const pieces = []
   for (const range of ranges) {
     let start = range.start
@@ -55,6 +81,21 @@ export function turnPieces(ranges, turns, duration) {
       prev = t
     }
     if (end > start) pieces.push({ start, end })
+  }
+  // A long monologue can reach the detector's duration limit mid-word.
+  // Only move that cut inside a single speaker's turn, never across people.
+  if (samples) {
+    for (let i = 1; i < pieces.length; i++) {
+      const prev = pieces[i - 1]
+      const next = pieces[i]
+      if (next.start !== prev.end || prev.end - prev.start < 6 || next.end - next.start < 3) continue
+      const left = speakerFor(prev.start, prev.end, turns).speaker
+      if (left < 0 || left !== speakerFor(next.start, next.end, turns).speaker) continue
+      const at = Math.round(prev.end * 16000)
+      const radius = 0.5 * 16000
+      const cut = quietCut(samples, at - radius, at + radius, at)
+      if (cut !== at) prev.end = next.start = cut / 16000
+    }
   }
   return pieces
 }

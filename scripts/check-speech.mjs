@@ -25,6 +25,7 @@ const errors = [],
   roles = [],
   images = []
 const app = appFor(pool, {
+  clientRoot: process.env.SS_TEST_DIST || undefined,
   listModels: async () => [],
   voiceList: async () => [],
   permissions: async () => ({ status: 'denied' }),
@@ -188,6 +189,9 @@ try {
   const dialog = page.locator('[data-page-surface]')
   const speakerCount = dialog.getByRole('combobox', { name: '区分说话人', exact: true })
   await dialog.locator('input[type=file]').setInputFiles(join(fixtures, 'story.wav'))
+  assert.ok(await dialog.getByLabel('仅在本机处理这场会议').isChecked())
+  await dialog.getByLabel('仅在本机处理这场会议').uncheck()
+  await dialog.getByLabel(/自动生成纪要和待审提案/).check()
   await dialog.getByLabel('会议主题').fill('项目会议 · 语音实测')
   await dialog.getByLabel('会议地点（可选）').fill('青竹会议室')
   await speakerCount.selectOption('1')
@@ -207,6 +211,7 @@ try {
   await shot('import')
   await btn('导入会议文件').click()
   await waitForTranscription()
+  await page.getByText('周会安排', { exact: true }).first().waitFor()
   await page.locator('.segment-text').filter({ hasText: '项目会议' }).first().waitFor()
   assert.match(await page.locator('.transcript-list').innerText(), /王老师（测试）/)
   assert.equal(roles.length, 0)
@@ -219,7 +224,7 @@ try {
   })
   await page.locator('.meeting-playback-tools').getByText('标记').click()
   await page.locator('.meeting-mark').first().waitFor()
-  await btn('AI 生成总结').click()
+  await btn('重新生成总结').click()
   await page.getByText('周会安排', { exact: true }).first().waitFor()
   await shot('result')
   await btn('章节与发言').click()
@@ -303,7 +308,7 @@ try {
       .getByText(/上午10点/)
       .waitFor()
     await page.waitForFunction(() => !document.querySelector('.toast .toast-text'))
-    await btn('用复核结果填入').scrollIntoViewIfNeeded()
+    await btn('填入另一种读法').scrollIntoViewIfNeeded()
     await shot('review')
     const currentDraft = page.getByLabel('编辑发言文本')
     const previousText = await currentDraft.inputValue()
@@ -329,7 +334,7 @@ try {
     assert.notEqual(await currentDraft.inputValue(), previousText)
     await btn('还原已保存内容').click()
     assert.equal(await currentDraft.inputValue(), previousText)
-    await btn('用复核结果填入').click()
+    await btn('填入另一种读法').click()
     await btn('保存校对').click()
     await page.locator('.segment-text').filter({ hasText: '上午10点' }).waitFor()
     console.log('✓ 中文双模型独立复核，0 点与 10 点保留差异，用户点选校对后生效')
@@ -377,16 +382,20 @@ try {
   console.log('✓ 中文名 MP4 仅转写音轨、兼容播放可定位，下载仍使用原始文件名')
   await page.goto(base + '/#meetings')
   await btn('开始会议录音').click()
+  assert.ok(await dialog.getByLabel('仅在本机处理这场会议').isChecked())
+  assert.equal(await dialog.getByLabel(/自动生成纪要和待审提案/).count(), 0)
   await dialog.getByLabel('会议主题').fill('本机字幕验证')
   await dialog.locator('.consent-box input').check()
   await btn('进入会议并准备录音').click()
   await page.locator('.meeting-live-lines').waitFor()
   await play('story')
+  // The sample lasts about 8 seconds. Give the first local recognition
+  // request its normal 45-second budget even with a cold speech worker.
   await page
     .locator('.meeting-live-list')
     .getByText(/提醒我/)
     .first()
-    .waitFor()
+    .waitFor({ timeout: 55_000 })
   await page.getByLabel('录音随记').fill('上线时间')
   await btn('标记重点').click()
   await page.locator('.meeting-mark').first().waitFor()
@@ -405,7 +414,11 @@ try {
   await btn('停止并保存录音').click()
   await waitForTranscription()
   assert.ok(await noMic())
-  console.log('✓ Web Audio 测试语音通过实时字幕、标记、暂停和续录、停止释放音轨、保存后完整转写')
+  assert.match(await page.locator('.transcript-list').innerText(), /项目会议/)
+  assert.equal(await btn('打开会议对话').count(), 0)
+  assert.equal(await btn('问会议').count(), 0)
+  assert.equal(await page.locator('[data-meeting-proposal]').count(), 0)
+  console.log('✓ Web Audio 测试语音通过实时字幕、标记、暂停和续录、停止释放音轨、本机保存后完整转写、未触发 Agent')
   // Inject the same PCM packets WebKit would receive from the Mac tap.
   // No real system permission or screen content is used by this check.
   await page.evaluate(() => {

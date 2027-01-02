@@ -15,6 +15,20 @@
 | 字体 | [Bodoni Moda](https://github.com/indestructible-type/Bodoni) 与 [Space Grotesk](https://github.com/floriankarsten/space-grotesk) 由 Fontsource npm 包提供，许可为 SIL OFL 1.1。 |
 | 图标 | [Lucide](https://lucide.dev/license) 由 lucide-react 提供，含 ISC 与源自 Feather 的 MIT 条款。 |
 
+## 本机会议识别与复测
+
+以下模型由用户单独安装。源码仓库中没有这些权重，识别时从本地目录加载。下载和离线导入使用同一套文件校验。
+
+| 组件 | 上游与用途 |
+| --- | --- |
+| 基础识别与中文复核 | [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 运行 SenseVoice、Silero VAD、Paraformer、pyannote 分段和 3D-Speaker 说话人向量模型。具体文件见 [speech-models.mjs](server/speech-models.mjs)。各模型保留其原许可。 |
+| 中文会议精听 | [FireRedASR2-AED](https://huggingface.co/FireRedTeam/FireRedASR2-AED) 的 [sherpa-onnx INT8 发布包](https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models)，用于普通话精听和长句复核。模型卡标注 Apache-2.0。 |
+| 高精度识别 | [Qwen3-ASR 1.7B](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) 的 [MLX 8-bit 版本](https://huggingface.co/mlx-community/Qwen3-ASR-1.7B-8bit)，模型卡标注 Apache-2.0。运行环境和权重版本见 [安装清单](server/speech-precision-manifest.json)。 |
+| 环境声复核 | [Zipformer Small Audio Tagging](https://huggingface.co/k2-fsa/sherpa-onnx-zipformer-small-audio-tagging-2024-04-15)，用于区分人声和背景声。模型卡标注 Apache-2.0。 |
+| 说话人复核 | [OpenMOSS 团队的 MOSS-Transcribe-Diarize](https://huggingface.co/OpenMOSS-Team/MOSS-Transcribe-Diarize/tree/10304d926740cf5a5cee05a268086e3265197910)，在本机用 MLX 计算说话人时间段。模型卡标注 Apache-2.0。 |
+
+[会议复测](docs/meeting-evaluation.md)使用的公开语料和音频需另备。仓库只提供抽样清单、校验值、测试脚本和统计结果。中文会议选用 [AISHELL-4](https://www.openslr.org/111/) 和 [AliMeeting](https://www.openslr.org/119/)，中英混说选用 [ASCEND](https://huggingface.co/datasets/CAiRE/ASCEND)，三者标注 CC BY-SA 4.0。普通话朗读选用 [AISHELL-1](https://www.openslr.org/33/)，标注 Apache-2.0。环境声抽样来自 Karol J. Piczak 的 [ESC-50](https://github.com/karolpiczak/ESC-50#license)，完整数据集标注 CC BY-NC，逐段来源见该项目的许可文件。
+
 ## 构建和分发
 
 源码仓库不含 `node_modules`、PostgreSQL、Node.js、模型 CLI 或媒体下载工具的二进制文件。依赖版本和声明见 [package-lock.json](package-lock.json)。运行 `npm ci` 后可查看各依赖的原始许可文件。

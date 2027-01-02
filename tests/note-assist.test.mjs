@@ -63,7 +63,7 @@ test('按次发送允许的章节、笔记和资料，禁用隐式操作，采�
     '夹/附件.txt',
     Buffer.from('附件正文'),
   ])
-  const meeting = await insert("INSERT INTO meetings(title) VALUES('周会')")
+  const meeting = await insert("INSERT INTO meetings(title,status) VALUES('周会','completed')")
   const speaker = await insert(
     `INSERT INTO meeting_speakers("meetingId",label,"displayName") VALUES ($1,'A','小林')`,
     [meeting],
@@ -83,6 +83,12 @@ test('按次发送允许的章节、笔记和资料，禁用隐式操作，采�
   for (const type of ['project', 'task', 'segment']) {
     assert.equal((await read('choices', { id: page.id, epoch: page.epoch, type })).items.length, 1)
   }
+  const access = async (value) =>
+    pool.query('UPDATE meetings SET "speechOptions"=$2 WHERE id=$1', [meeting, value])
+  await access({ localOnly: true })
+  assert.equal((await read('choices', { id: page.id, epoch: page.epoch, type: 'segment' })).items.length, 0)
+  await read('preview', plan, 409)
+  await access({ localOnly: false })
   const preview = await read('preview', plan)
   assert.equal(preview.sources.length, 6)
   assert.doesNotMatch(JSON.stringify(preview), /批注|私人/)

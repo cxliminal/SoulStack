@@ -454,6 +454,19 @@
   position: sticky;
   top: 12px;
 }
+@media (min-width: 981px) {
+  /* A positioned pseudo-element would scroll away with a long report. */
+  .shell main .meeting-review-grid .meeting-side > .meeting-panel {
+    border: var(--rim);
+    background: var(--frost), var(--diffusion);
+    box-shadow: var(--wet-edge);
+    -webkit-backdrop-filter: var(--glass);
+    backdrop-filter: var(--glass);
+  }
+  .shell main .meeting-review-grid .meeting-side > .meeting-panel::before {
+    display: none;
+  }
+}
 @media (max-width: 980px) {
   .recording-workspace .meeting-review-grid,
   .recording-workspace .live-grid {

@@ -1,0 +1,270 @@
+[
+  {
+    "group": "archive",
+    "name": "M_R003S04C01",
+    "key": "archive-M_R003S04C01",
+    "start": 0,
+    "end": 480,
+    "sha256PCM": "5eec9c3fd54a5bce2d0c88c3de7f559e438c8a7de26d452e0501671852b6ff3f",
+    "sha256Labels": "f24acd08d759311241cc03511af8a873229fdbc185ed077ff838b1dcd429453f"
+  },
+  {
+    "group": "archive",
+    "name": "L_R003S04C02",
+    "key": "archive-L_R003S04C02",
+    "start": 0,
+    "end": 480,
+    "sha256PCM": "5a73693bdc65b9c5d25c69ac4db55a655acb170486ca21ae356e6c3eec4cf6ea",
+    "sha256Labels": "dd741087ef9798eb6ad6fb182259b21e99bb95057ecd91d9958db89fc427332a"
+  },
+  {
+    "group": "archive",
+    "name": "S_R004S03C01",
+    "key": "archive-S_R004S03C01",
+    "start": 0,
+    "end": 2327.119,
+    "sha256PCM": "0669c448d0e2ff086b56601f30805f1a31f22c3efc47eb51605d58b4ff9fcb7d",
+    "sha256Labels": "32d7983c42d60f62f20c9a4a29d05b9df79832bc2cdcd19813b13ab36ffb2443"
+  },
+  {
+    "name": "R8001_M8004_MS801",
+    "key": "ali-R8001_M8004_MS801",
+    "group": "external",
+    "start": 0,
+    "end": 133.83,
+    "sha256PCM": "84a192b591ba284a19214ab76e55f37b948527f5aafdc7eb1c2cf2d210373c9b",
+    "sha256Labels": "7baf1bcb7893393c6c15a17dadcc688892fc42e97eff40759b88e08d57c1a295",
+    "sha256Grid": "e5fe941174fe4140bb5923b7caf2cbdd68d8d2a86086e4f00c68afc90d09dbad",
+    "labelFile": "R8001_M8004.TextGrid"
+  },
+  {
+    "name": "R8003_M8001_MS801",
+    "key": "ali-R8003_M8001_MS801",
+    "group": "external",
+    "start": 0,
+    "end": 126.74,
+    "sha256PCM": "a443e88e3d66681606859cd777f357cd9a6fad6373a41a528b14d316a26553e0",
+    "sha256Labels": "1f69c4c4b9e5282759d6d8cc8521b30a99098ce3eb3f67df9bf3064803a5f8d5",
+    "sha256Grid": "a015bbcc642596ad8e40de7578208510e920832d15320aa109a0e9e3256d7235",
+    "labelFile": "R8003_M8001.TextGrid"
+  },
+  {
+    "name": "R8007_M8010_MS803",
+    "key": "ali-R8007_M8010_MS803",
+    "group": "external",
+    "start": 0,
+    "end": 115.15,
+    "sha256PCM": "fde24517c1bb873bb8c510d1e90c45c4bd463c2bad705873c20c58bb0abd1398",
+    "sha256Labels": "056be96664d0fe50d67f01c6b17b106e74059414f46dd4662e831afa12589a71",
+    "sha256Grid": "0ab9ae505fd81a283e645ce9896610c57e34e747e5551144f98f0cbac0604e44",
+    "labelFile": "R8007_M8010.TextGrid"
+  },
+  {
+    "name": "R8007_M8011_MS806",
+    "key": "ali-R8007_M8011_MS806",
+    "group": "external",
+    "start": 0,
+    "end": 114.66,
+    "sha256PCM": "7d442cb87b760bcc2ed8795b7be112ff55bedfc1f47c541057d9765b459f4c91",
+    "sha256Labels": "48949761574b9a5a6f48e0d6bbb4b84fa9474fd6551025915982bebe03afb1ae",
+    "sha256Grid": "4baea9f7b9ef4182c4fceeb3a10d0ea966359b214fa04ae54434fab084b8c316",
+    "labelFile": "R8007_M8011.TextGrid"
+  },
+  {
+    "name": "R8008_M8013_MS807",
+    "key": "ali-R8008_M8013_MS807",
+    "group": "external",
+    "start": 0,
+    "end": 123.26,
+    "sha256PCM": "575d01d61bd2b18584eae1e49bda4efadd45759f9385029f0121e1b27f0ba72f",
+    "sha256Labels": "10bbd2469c75548b80943ed3aca8e2effc16117fe91ce8e0855fd01560a8545a",
+    "sha256Grid": "b0f938c81b95728bd38f7aec655f6804ca4dcc3182bb0facb8d05a9a84293869",
+    "labelFile": "R8008_M8013.TextGrid"
+  },
+  {
+    "name": "R8009_M8018_MS809",
+    "key": "ali-R8009_M8018_MS809",
+    "group": "external",
+    "start": 0,
+    "end": 123.445,
+    "sha256PCM": "de3606b388c49bc950d1388fd2e182e701b38c4f82c84a1ec2269809467e9225",
+    "sha256Labels": "35e4d753c2bbeff2b6d296777b6dfda443e46af6fe4251f2e49b886486aa17a2",
+    "sha256Grid": "be91df9d87f0f988ade6d1b2fdba82f4533a4e994fb22f8935f27b4bd7d0300e",
+    "labelFile": "R8009_M8018.TextGrid"
+  },
+  {
+    "name": "R8009_M8019_MS810",
+    "key": "ali-R8009_M8019_MS810",
+    "group": "external",
+    "start": 0,
+    "end": 120.16,
+    "sha256PCM": "ebeb61dbdc7f985c4c242550460a14d7670b4ebb2c48f822ca2364d8e05562ba",
+    "sha256Labels": "2a61865951ef69fdc277450f62c26c4f869f9c0bfe495d57e787528c09091c94",
+    "sha256Grid": "dd85bfb2b920ac064b61e1fb8a09ab378a9e10422b48d23cd3030e2f02271b7c",
+    "labelFile": "R8009_M8019.TextGrid"
+  },
+  {
+    "name": "R8009_M8020_MS810",
+    "key": "ali-R8009_M8020_MS810",
+    "group": "external",
+    "start": 0,
+    "end": 122.825,
+    "sha256PCM": "f938fe6d4c44d3373806327b4848b612fbe85927a9a23b04ec47e4cc902508f6",
+    "sha256Labels": "3d0b59efcfd4a99f26e5fde7e8e14e56049b27cd5f21cd29a9bde131f1c1a62c",
+    "sha256Grid": "6d82a5c11a1d237b8f462aeca2844dd969b5b473e13b7fa2bb45722a2f12e032",
+    "labelFile": "R8009_M8020.TextGrid"
+  },
+  {
+    "name": "L_R003S01C02",
+    "key": "middle-L_R003S01C02",
+    "group": "middle",
+    "start": 1182.027,
+    "end": 1271.735,
+    "sha256PCM": "eabbbfa4b02165cb62d0bb528479d529524627046f3ffc9db5fd962ca69e7c7e",
+    "sha256Labels": "87160d7d5a44f43a0af4288c52f80f39a72b7be1801b20d19f8b80c0dc581588"
+  },
+  {
+    "name": "L_R003S02C02",
+    "key": "middle-L_R003S02C02",
+    "group": "middle",
+    "start": 1158.745,
+    "end": 1245.346,
+    "sha256PCM": "84078ac53244c6c84eda8920e13efa17fe775fb7ec0c418bfa56e19fde478fe7",
+    "sha256Labels": "b4fabc7e9d22fac4db8dbea2abfb811c39d1ed35dfd209fe7caa9b7ff5bea357"
+  },
+  {
+    "name": "L_R003S03C02",
+    "key": "middle-L_R003S03C02",
+    "group": "middle",
+    "start": 1174.317,
+    "end": 1261.267,
+    "sha256PCM": "db295f299d604c8d522656453b0ba7c1b01115b18a75fd50f9079ea5c24f6dc3",
+    "sha256Labels": "3be4e94d650da472bbc1093ccbe27f39c8efb19763ef687670969c12e168b6af"
+  },
+  {
+    "name": "L_R004S01C01",
+    "key": "middle-L_R004S01C01",
+    "group": "middle",
+    "start": 1111.9,
+    "end": 1201.389,
+    "sha256PCM": "2e5de7f7f784c16e3e7d1ae1c4ed4f3d36c79df2b6d98d41e77197e0475b5f90",
+    "sha256Labels": "eb923835d9cb8bedb887d820da1d71789cd76e6a7574119c934bc5b214d236ef"
+  },
+  {
+    "name": "L_R004S02C01",
+    "key": "middle-L_R004S02C01",
+    "group": "middle",
+    "start": 1117.986,
+    "end": 1212.594,
+    "sha256PCM": "d9337cd41459918da422bb112180d7352389a62bffb10c2e9a4a536a9f671e5f",
+    "sha256Labels": "764fe11eb5d21137d5fa9769c4fd26d6178dabb40a635c1f0a54d37a6b816482"
+  },
+  {
+    "name": "L_R004S03C01",
+    "key": "middle-L_R004S03C01",
+    "group": "middle",
+    "start": 1120.861,
+    "end": 1212.876,
+    "sha256PCM": "3d68cb1713b67a16e48fad2a9627b67a13d002c0de49be7329ee2075a0e8a761",
+    "sha256Labels": "74412a5445899fd24716c2f233af5cbdebbb4d6ce3310fce899e765de38ab320"
+  },
+  {
+    "name": "L_R004S06C01",
+    "key": "middle-L_R004S06C01",
+    "group": "middle",
+    "start": 1136.778,
+    "end": 1218.638,
+    "sha256PCM": "f938db10e94cfc827970b69c99b6b0b544ebc4ddab3721b52508ecb15bac4609",
+    "sha256Labels": "25e5b26c56b23aa25e0e8adc9132b8074cff14a3b8e04c2f2c3f5f344fcef1b0"
+  },
+  {
+    "name": "M_R003S01C01",
+    "key": "middle-M_R003S01C01",
+    "group": "middle",
+    "start": 1145.759,
+    "end": 1232.389,
+    "sha256PCM": "3714e2faa83578a17cdde563b8d78b9baf80b9d2225b8dee679b146054080025",
+    "sha256Labels": "8ad1827abd715069c6c500f5b78be57eee0c2ef69d3372aea826c15f7f7433c7"
+  },
+  {
+    "name": "M_R003S02C01",
+    "key": "middle-M_R003S02C01",
+    "group": "middle",
+    "start": 1180.796,
+    "end": 1271.71,
+    "sha256PCM": "38c5670b8f290ca17b134fdcd173050a608766b2255be1ec8014677e41692020",
+    "sha256Labels": "8932ac3052bfd9fc3dbf7f6215ef3ca45e477b9b2bb81ffa3637d39680e14eec"
+  },
+  {
+    "name": "M_R003S05C01",
+    "key": "middle-M_R003S05C01",
+    "group": "middle",
+    "start": 1189.155,
+    "end": 1279.555,
+    "sha256PCM": "b01925948dfbfff847959689e014abbe61d10c4a248ddea9b4701b57dfd86f81",
+    "sha256Labels": "14c8f0922df006ccd19aa68b1c439876e3a63a4b3a9f8f2071f9a0295bf0d2a3"
+  },
+  {
+    "name": "S_R003S01C01",
+    "key": "middle-S_R003S01C01",
+    "group": "middle",
+    "start": 1110.8,
+    "end": 1201.294,
+    "sha256PCM": "7a751e9ee2695fae5a5aa27efba53ff17d50cf575573233f56820f216f781c14",
+    "sha256Labels": "2c0a1caf6b8ea4a06da57e3d38edde5ad1d99ee8e41aa53a0d4cfcec0d4f39eb"
+  },
+  {
+    "name": "S_R003S02C01",
+    "key": "middle-S_R003S02C01",
+    "group": "middle",
+    "start": 1187.231,
+    "end": 1288.827,
+    "sha256PCM": "15df0dfe995ff9359972fafb741163a4068bec4ae3cfebb4c156203a9520113f",
+    "sha256Labels": "d9e719898ba04a729bd40d9b7383120dfd1cc9cf5c0378fbac07b58025283792"
+  },
+  {
+    "name": "S_R003S03C01",
+    "key": "middle-S_R003S03C01",
+    "group": "middle",
+    "start": 1122.348,
+    "end": 1211.46,
+    "sha256PCM": "463046ba93ab343e9febe386e0d9daebc74f3756251a37ddb1535cd2590fac34",
+    "sha256Labels": "1dcf1d0ae004cc3c6a2d6b1965beb0546e71bc4957825752ce753aee60313c08"
+  },
+  {
+    "name": "S_R003S04C01",
+    "key": "middle-S_R003S04C01",
+    "group": "middle",
+    "start": 1186.057,
+    "end": 1274.659,
+    "sha256PCM": "973138069b3bfa3acf4e0302a6bac04dea72247f771ed650f7429768c91a4966",
+    "sha256Labels": "3a64bc4bb3552759099fe6f35d6db4b96aa255e5e347ebf7de37f23c0cc092bb"
+  },
+  {
+    "name": "S_R004S01C01",
+    "key": "middle-S_R004S01C01",
+    "group": "middle",
+    "start": 1213.152,
+    "end": 1278.708,
+    "sha256PCM": "851713b1f9b7a7068ab7f48ed6a7b1daf949c61558b48e908e123e7305de56c7",
+    "sha256Labels": "744f6320c1c3a9ba6a7073d2fc32d861db08b7c85bc6dce29a1c9177054bce99"
+  },
+  {
+    "name": "S_R004S02C01",
+    "key": "middle-S_R004S02C01",
+    "group": "middle",
+    "start": 1149.319,
+    "end": 1249.447,
+    "sha256PCM": "4ee0727ee73db9e1ce3a06baf1645d2c084fc9ecf7bde885b9c2834ab93ab1df",
+    "sha256Labels": "cadb579dfef7ddb3d27985156d9ed142ba25e3e64ad9c00969c5923a86d2d19f"
+  },
+  {
+    "name": "S_R004S04C01",
+    "key": "middle-S_R004S04C01",
+    "group": "middle",
+    "start": 1068.261,
+    "end": 1157.482,
+    "sha256PCM": "aa73727ea4c29d85873f2f22a9641b512172780297e87778c5e7afd845e18172",
+    "sha256Labels": "212e627a047507c019a30e7c1eeaceefcdd42a16e17eedef0f544c2e4ed64a4d"
+  }
+]

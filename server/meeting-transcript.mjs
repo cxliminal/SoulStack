@@ -3,11 +3,11 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { check, one, tx } from './db.mjs'
 import { audioPathFor } from './meeting-audio.mjs'
-import { getMeetingAudio, manageMeetingSpeaker } from './meetings.mjs'
+import { getMeetingAudio, manageMeetingSpeaker, meetingDetail } from './meetings.mjs'
 import { mediaTools } from './media/tools.mjs'
 import { speechStatus } from './speech-models.mjs'
 import { createSpeechWorker } from './speech-runtime.mjs'
-import { MEETING_LANGUAGES } from '../shared/meetings.mjs'
+import { MEETING_LANGUAGES, meetingLocalOnly } from '../shared/meetings.mjs'
 
 import { activeMeeting, speechOptions } from './meeting-controls.mjs'
 import { syncMeetingTranscriptNote } from './meeting-integrations.mjs'
@@ -148,8 +148,10 @@ export async function applyTranscript(db, meeting, audio, state, manual = false,
     [meeting.id, audio.id, state.language, JSON.stringify(data)],
   )
   await db.query(
-    'UPDATE meetings SET version=version+1, "updatedAt"=now(),"durationSeconds"=greatest("durationSeconds",$2) WHERE id=$1',
-    [meeting.id, Math.ceil((audio.offsetMs + state.durationMs) / 1000)],
+    `UPDATE meetings SET version=version+1, "updatedAt"=now(), "durationSeconds"=greatest("durationSeconds",$2),
+      "speechOptions"=CASE WHEN $3 THEN "speechOptions" || '{"localOnly":true,"autoSummary":false,"webCaption":false}'::jsonb
+                           ELSE "speechOptions" END WHERE id=$1`,
+    [meeting.id, Math.ceil((audio.offsetMs + state.durationMs) / 1000), state.localOnly === true],
   )
   return saveState(db, audio, {
     ...metadata,
@@ -161,15 +163,59 @@ export async function applyTranscript(db, meeting, audio, state, manual = false,
   })
 }
 
-export function meetingTranscriber(pool, { run, ready = speechStatus, summary, activeWrites, precision } = {}) {
-  const worker = createSpeechWorker(precision)
+export function meetingTranscriber(pool, { run, ready = speechStatus, summary, activeWrites, precision, fireRed } = {}) {
+  const worker = createSpeechWorker(precision, fireRed)
   // A read can overlap the completion transaction. Use this process's ID,
   // never the disappearance of an in-memory job, to detect a past restart.
   const sessionId = randomUUID()
   const pending = new Map()
+  const summaries = new Map()
   let closed = false
   let tail = Promise.resolve()
   const activeKey = (audio) => audio.transcription?.runId
+  // Recognition is serialized for the local worker. Agent calls run separately
+  // so a long report never blocks the next recording. Recheck the whole meeting
+  // if another take finishes while the previous report is being generated.
+  function summarize(meetingId, automatic = false) {
+    const current = summaries.get(meetingId)
+    if (current) {
+      if (automatic) current.recheck = true
+      return current.promise
+    }
+    const job = { recheck: false }
+    activeWrites?.add(job)
+    summaries.set(meetingId, job)
+    job.promise = (async () => {
+      try {
+        return await summary(meetingId, automatic)
+      } catch (error) {
+        if (!automatic) throw error
+        // Never downgrade a successfully applied transcript on Agent failure.
+        if (!job.recheck) {
+          await tx(pool, (db) =>
+            db.query(
+              `UPDATE meeting_audios SET transcription=transcription || $2::jsonb
+             WHERE id=(SELECT id FROM meeting_audios WHERE "meetingId"=$1
+               AND transcription->>'status' IN ('done','discarded') ORDER BY "createdAt" DESC LIMIT 1)`,
+              [meetingId, { summaryError: '原音和逐字稿已保存，自动纪要生成失败，请重试。' }],
+            ),
+          )
+        }
+        throw error
+      } finally {
+        summaries.delete(meetingId)
+        activeWrites?.delete(job)
+        if (job.recheck) scheduleSummary(meetingId)
+      }
+    })()
+    return job.promise
+  }
+  function scheduleSummary(meetingId) {
+    if (closed || !summary) return
+    void summarize(meetingId, true).catch((error) => {
+      console.warn('会议摘要处理未完成。', error.code || error.status || error.name)
+    })
+  }
   async function perform(meetingId, audio, job) {
     const { controller, runId, options, language } = job
     const signal = controller.signal
@@ -203,6 +249,9 @@ export function meetingTranscriber(pool, { run, ready = speechStatus, summary, a
             language,
             separateInputs: audio.separateInputs,
             review: models.review === true,
+            events: models.events === true,
+            fireRed: models.fireRed === true,
+            speakerReview: models.speakerReview === true,
             precision: models.precision === true,
           },
           durationSeconds: audio.durationSeconds,
@@ -226,14 +275,19 @@ export function meetingTranscriber(pool, { run, ready = speechStatus, summary, a
           row.id,
           Math.ceil(durationMs / 1000),
         ])
-        return applyTranscript(db, meeting, row, {
+        const applied = await applyTranscript(db, meeting, row, {
           runId,
           durationMs,
           draft,
           language,
           phrases: draft.length,
           recognition,
+          // Once a local-only transcript is applied it shares the meeting's
+          // notes and source references. Keep those private on subsequent reads.
+          ...(job.options.localOnly === true && { localOnly: true }),
+          ...(job.skipSummary ? { skipSummary: true } : {}),
         })
+        return { ...applied, autoSummary: !meetingLocalOnly(meeting) && meeting.speechOptions?.autoSummary && !job.skipSummary }
       })
       if (result?.status === 'done' && !closed && !signal.aborted) {
         try {
@@ -242,32 +296,7 @@ export function meetingTranscriber(pool, { run, ready = speechStatus, summary, a
           // The transcript remains available in the meeting if note syncing is unavailable.
         }
       }
-      if (
-        result?.status === 'done' &&
-        options.autoSummary &&
-        summary &&
-        !closed &&
-        !signal.aborted &&
-        (
-          await one(
-            pool,
-            `SELECT status FROM meetings WHERE id=$1 AND "deletedAt" IS NULL AND "speechOptions"->>'autoSummary'='true'`,
-            [meetingId],
-          )
-        )?.status === 'completed'
-      ) {
-        job.summarizing = true
-        try {
-          await summary(meetingId)
-        } catch {
-          await save((db, m, a) =>
-            saveState(db, a, {
-              ...a.transcription,
-              summaryError: '原音和文字已保存，智能纪要未生成，请手动重试。',
-            }),
-          )
-        }
-      }
+      if (result?.status === 'done' && result.autoSummary && !signal.aborted) scheduleSummary(meetingId)
     } catch (error) {
       await save((db, m, a) =>
         saveState(db, a, {
@@ -301,8 +330,10 @@ export function meetingTranscriber(pool, { run, ready = speechStatus, summary, a
         check(meeting.status !== 'cancelled', '会议已取消。')
         check(!pending.has(activeKey(audio)) && !current?.draft, '该录音已在处理或仍有待核对的结果。', 409)
         const options = params.options || speechOptions.parse(meeting.speechOptions)
+        if (options.localOnly !== true && body.options?.autoSummary === undefined)
+          options.autoSummary = !meetingLocalOnly(meeting) && meeting.speechOptions?.autoSummary === true
         check(
-          !options.autoSummary || meeting.speechOptions?.autoSummary,
+          !options.autoSummary || (!meetingLocalOnly(meeting) && meeting.speechOptions?.autoSummary),
           '请先在会议设置中允许自动生成纪要。',
         )
         const language = params.language || meeting.language
@@ -319,22 +350,40 @@ export function meetingTranscriber(pool, { run, ready = speechStatus, summary, a
       check(current.status === 'review', '当前没有待核对的转写结果。', 409)
       if (params.op === 'apply')
         return applyTranscript(db, meeting, audio, current, true, params.restoreRemoved)
-      return saveState(db, audio, { status: 'discarded', runId: current.runId })
+      return saveState(db, audio, {
+        status: 'discarded',
+        runId: current.runId,
+        skipSummary: current.skipSummary,
+      })
     })
     if (params.op !== 'start') return result
     const { audio, state, language, options, runId } = result
-    const job = { controller: new AbortController(), runId, language, options }
+    const job = {
+      controller: new AbortController(),
+      runId,
+      language,
+      options,
+      // A local-only override must also survive the review / apply step.
+      skipSummary: options.localOnly === true || body.options?.autoSummary === false,
+    }
     activeWrites?.add(job)
     pending.set(runId, job)
     tail = tail.then(() => perform(meetingId, audio, job))
     return state
   }
-  function decorate(detail) {
+  async function readDetail(meetingId) {
+    // The repeatable-read snapshot may predate the commit that finishes a job.
+    // Preserve its busy state across that read so the client polls once more
+    // instead of treating an old report (or no report) as the final result.
+    const reading = new Map(pending)
+    const summarizing = summaries.has(meetingId)
+    const detail = await tx(pool, (db) => meetingDetail(db, meetingId), false)
     for (const audio of detail.audios) {
       const t = audio.transcription
       if (!t) continue
-      const job = pending.get(t.runId)
-      if (job?.summarizing) t.summarizing = true
+      const job = pending.get(t.runId) || reading.get(t.runId)
+      if ((summarizing || summaries.has(meetingId)) && ['done', 'discarded'].includes(t.status))
+        t.summarizing = true
       else if (job?.syncingNote && t.status === 'done') t.syncingNote = true
       else if (job?.progress && ['running', 'queued'].includes(t.status)) t.progress = job.progress
       else if (t.sessionId !== sessionId && ['queued', 'running'].includes(t.status)) {
@@ -346,13 +395,16 @@ export function meetingTranscriber(pool, { run, ready = speechStatus, summary, a
   }
   return {
     change,
-    decorate,
+    scheduleSummary,
+    summarize,
+    readDetail,
     sessionId,
     async close() {
       closed = true
       for (const job of pending.values()) job.controller.abort()
       worker.close()
       await tail
+      await Promise.allSettled([...summaries.values()].map((job) => job.promise))
     },
   }
 }

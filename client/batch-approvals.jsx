@@ -7,9 +7,11 @@ import { targetChanged } from './proposal-guards.mjs'
 import './batch-approvals.css'
 
 const action = (p) =>
-  p.kind === 'extension' && p.op === 'create' && p.changes?.autoInstall !== false
-    ? '创建并安装行业扩展'
-    : labels[p.op] + labels[p.kind]
+  p.guards.meeting?.destination
+    ? '会议行动项'
+    : p.kind === 'extension' && p.op === 'create' && p.changes?.autoInstall !== false
+      ? '创建并安装行业扩展'
+      : labels[p.op] + labels[p.kind]
 const peopleDeps = (p) => (p.guards.people || []).map((e) => e.proposalId).filter(Boolean)
 
 function Checkbox({ group, selection, name, children }) {
@@ -103,7 +105,8 @@ function preview(selected, data, decision, lookup, proposalIndex) {
   const notes = new Map()
   if (approving) {
     for (const p of selected) {
-      if (targetChanged(p, lookup, data, proposalIndex)) skip.set(p.id, '目标已变化，请重新生成提案')
+      if (p.guards.meeting?.destination) skip.set(p.id, '请逐项核对会议行动项的去向并批准')
+      else if (targetChanged(p, lookup, data, proposalIndex)) skip.set(p.id, '目标已变化，请重新生成提案')
       else if (removesExtensionData(p)) skip.set(p.id, '清空扩展数据不可撤销，请单独确认')
       else if (p.guards.duplicates?.length) skip.set(p.id, '有同名同时间待办，请单独确认是否另建')
       else if (p.guards.project && lookup(p.guards.project.id)?.version !== p.guards.project.version)

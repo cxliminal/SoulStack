@@ -1096,7 +1096,7 @@ function App() {
       await finishTurn(key, created, turn, preview.attachments)
     }
   }
-  async function decide(p, decision, { voice = false, noteDraft, onError } = {}) {
+  async function decide(p, decision, { voice = false, noteDraft, meetingDestination, onError } = {}) {
     if (approvalBusy.current) return
     if (decision !== 'reject') cancelTap()
     approvalBusy.current = true
@@ -1107,6 +1107,7 @@ function App() {
         decision,
         parentId: p.dependsOn,
         choice: p.guards?.duplicates?.length && decision === 'approve' ? 'another' : null,
+        ...(meetingDestination && decision === 'approve' ? { meetingDestination } : {}),
         ...(p.kind === 'note' && decision === 'approve' && noteDraft ? { noteDraft } : {}),
         ...(voice ? { voice: true } : {}),
       })

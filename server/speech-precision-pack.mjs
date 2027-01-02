@@ -26,7 +26,7 @@ const markerValue = createHash('sha256')
 
 // The 2.46 GB model can be queried from the live caption path. Hash once per
 // file identity, sharing in-flight checks without accepting incomplete files.
-async function verifiedFile(path, asset) {
+export async function verifiedFile(path, asset) {
   const s = await stat(path).catch(() => null)
   if (!s?.isFile() || s.size !== asset.size) return false
   const key = [s.dev, s.ino, s.mtimeMs, s.ctimeMs, s.size, asset.hash].join('/')
@@ -93,8 +93,8 @@ async function download(url, dest, size, from) {
 
 // Resume interrupted downloads at a 32 MiB boundary. A partial file cannot
 // become executable or be selected for inference, even after a restart.
-async function weights(url, path, asset, advance) {
-  const size = 32 * 1024 * 1024
+export async function weights(url, path, asset, advance, chunkMb = 32) {
+  const size = chunkMb * 1024 * 1024
   const pending = [], parts = []
   for (let at = 0; at < asset.size; at += size) {
     const part = { path: path + '.part-' + at, n: Math.min(size, asset.size - at), at }
@@ -106,7 +106,9 @@ async function weights(url, path, asset, advance) {
     while (pending.length) {
       const part = pending.shift()
       try {
-        await download(url, part.path, part.n, part.at)
+        // Some release CDNs cache ranges under the full asset URL.
+        const partUrl = asset.rangeKey ? url + '?part=' + part.at : url
+        await download(partUrl, part.path, part.n, part.at)
         advance(part.n)
       } catch (e) {
         pending.length = 0
